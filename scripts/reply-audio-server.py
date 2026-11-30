@@ -2876,7 +2876,7 @@ body.playing .player{border-color:color-mix(in srgb,var(--accent) 35%,var(--line
 /* Focus mode: the spoken word alone, in one fixed spot, so the eyes never travel along a line. One
    letter of each word (a little left of its middle, where the eye recognises a word fastest) is red
    and always sits on the centre line, between two focal lines with a tick above and below it. The
-   phrase it belongs to runs small underneath for context. The caption lines stay laid out, unseen. */
+   caption lines stay laid out, unseen. */
 .ccfx{display:none;position:absolute;left:0;right:0;top:calc(var(--ccy) - .2 * var(--ccfs));pointer-events:none;
   --ccff:min(calc(var(--ccfs) * 1.25),8.5cqw);--ccorp:#e5484d}
 .cc.focus .ccfx{display:block}.cc.focus .ccls{visibility:hidden}.cc.focus>*{--ccpr:0px}
@@ -2886,9 +2886,6 @@ body.playing .player{border-color:color-mix(in srgb,var(--accent) 35%,var(--line
 .ccfw{display:grid;grid-template-columns:1fr auto 1fr;align-items:baseline;white-space:pre;
   font-size:var(--ccff);font-weight:600;line-height:1.5;letter-spacing:-.01em;color:var(--ink)}
 .ccfw>span:first-child{text-align:right}.ccfw>b{font-weight:700;color:var(--ccorp)}
-.ccff{width:min(560px,84cqw);margin:12px auto 0;text-align:center;font-size:max(14px,calc(var(--ccff) * .32));line-height:1.4;
-  color:color-mix(in srgb,var(--ink) 42%,transparent);text-wrap:balance}
-.ccff .on{color:var(--ink);font-weight:600}
 .cc.paused .ccfx{opacity:.55}
 .cc.paused .ccl.cur:not(.out){opacity:.5}.cc.paused .ccvs{opacity:.85}
 .cc.withv{background:radial-gradient(ellipse 90% 62% at 50% 50%,color-mix(in srgb,var(--bg) 97%,transparent) 0%,color-mix(in srgb,var(--bg) 92%,transparent) 58%,transparent 100%)}
@@ -3666,7 +3663,7 @@ html[data-theme="violet"][data-scheme="dark"] .card{box-shadow:var(--shadow),ins
 </header>
 <div id="ptr"><div class="ptrp" id="ptrp" role="status"><span class="pspin"></span><span id="ptrt"></span></div></div>
 <main><div id="todo"></div><div id="tree"><div class="empty">Loading…</div></div></main>
-<div class="cc" id="cc" hidden><div class="ccvs" aria-hidden="true"></div><div class="ccls" aria-hidden="true"></div><div class="ccfx" aria-hidden="true"><div class="ccfl"></div><div class="ccfw"><span></span><b></b><span></span></div><div class="ccfl"></div><div class="ccff"></div></div><div class="ccsize" role="group" aria-label="Caption options"><button id="ccm" title="Smaller captions" aria-label="Smaller captions">A−</button><button id="ccp" title="Larger captions" aria-label="Larger captions">A+</button><span class="ccsep" aria-hidden="true"></span><button id="ccf" class="cctog" title="One word at a time in a fixed spot, with a red letter to rest your eyes on" aria-label="Focus mode" aria-pressed="false">Focus</button><button id="ccl" class="cctog" title="Keep the phrase just spoken above the current one" aria-label="Show previous phrase" aria-pressed="true">Prev<span class="cclong"> line</span></button><span class="ccsep" aria-hidden="true"></span><button id="cce" class="ccsy" title="Light words earlier" aria-label="Light words earlier">−</button><span id="ccsv" class="ccsv" title="Caption sync">Sync</span><button id="ccd" class="ccsy" title="Light words later" aria-label="Light words later">+</button></div></div>
+<div class="cc" id="cc" hidden><div class="ccvs" aria-hidden="true"></div><div class="ccls" aria-hidden="true"></div><div class="ccfx" aria-hidden="true"><div class="ccfl"></div><div class="ccfw"><span></span><b></b><span></span></div><div class="ccfl"></div></div><div class="ccsize" role="group" aria-label="Caption options"><button id="ccm" title="Smaller captions" aria-label="Smaller captions">A−</button><button id="ccp" title="Larger captions" aria-label="Larger captions">A+</button><span class="ccsep" aria-hidden="true"></span><button id="ccf" class="cctog" title="One word at a time in a fixed spot, with a red letter to rest your eyes on" aria-label="Focus mode" aria-pressed="false">Focus</button><button id="ccl" class="cctog" title="Keep the phrase just spoken above the current one" aria-label="Show previous phrase" aria-pressed="true">Prev<span class="cclong"> line</span></button><span class="ccsep" aria-hidden="true"></span><button id="cce" class="ccsy" title="Light words earlier" aria-label="Light words earlier">−</button><span id="ccsv" class="ccsv" title="Caption sync">Sync</span><button id="ccd" class="ccsy" title="Light words later" aria-label="Light words later">+</button></div></div>
 <div class="scrim" id="scrim" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="stitle" hidden>
   <div class="shead"><div class="grow"><div class="slabel" id="swho"></div><div class="stitle" id="stitle"></div></div>
@@ -4179,7 +4176,7 @@ seek.addEventListener('change',()=>{if(dur())audio.currentTime=seek.value/1000*d
 // its phrase. Everything follows seeking and playback speed through currentTime.
 const ccScripts=new Map();let ccOn=false,ccChunks=null,ccFile='',ccIdx=-1,ccWi=-2,ccRaf=0;
 try{ccOn=localStorage.getItem('replies-cc')==='1'}catch(_){}
-let ccFocusOn=false;try{ccFocusOn=localStorage.getItem('replies-cc-focus')==='1'}catch(_){}
+let ccFocusOn=true;try{ccFocusOn=localStorage.getItem('replies-cc-focus')!=='0'}catch(_){}
 const CC_END=/[.!?…,;:—–]["”’)]*$/,CC_LEAD=.2,CC_SIZES=[.4,.5,.6,.7,.8,.9,1,1.15,1.3,1.5,1.75];
 function ccSplit(text){const words=text.split(/\s+/).filter(Boolean),out=[];let cur=[],len=0,first=0;
   words.forEach((w,i)=>{if(!cur.length)first=i;cur.push(w);len+=w.length+1;
@@ -4337,8 +4334,7 @@ $('#ccl').addEventListener('click',()=>ccPrevSet(!ccPrevOn));
 function ccOrp(w){const a=w.search(/[\p{L}\p{N}]/u);if(a<0)return[w,'',''];const n=w.slice(a).replace(/[^\p{L}\p{N}]+$/u,'').length;
   const k=a+(n<=1?0:n<=5?1:n<=9?2:n<=13?3:4);return[w.slice(0,k),w[k]||'',w.slice(k+1)]}
 function ccFocusDraw(c){if(!ccFocusOn||!c)return;const m=Math.max(0,ccWi),[pre,mid,post]=ccOrp(c.ws[m]||''),fw=$('#cc .ccfw').children;
-  fw[0].textContent=pre;fw[1].textContent=mid;fw[2].textContent=post;
-  $('#cc .ccff').innerHTML=c.ws.map((w,k)=>k===ccWi?`<span class="on">${esc(w)}</span>`:esc(w)).join(' ')}
+  fw[0].textContent=pre;fw[1].textContent=mid;fw[2].textContent=post}
 function ccFocusSet(on){ccFocusOn=on;try{localStorage.setItem('replies-cc-focus',on?'1':'0')}catch(_){}
   $('#ccf').setAttribute('aria-pressed',String(on));$('#cc').classList.toggle('focus',on);$('#ccl').disabled=on;
   if(ccChunks&&ccIdx>=0)ccFocusDraw(ccChunks.chunks[ccIdx]);ccFit()}
