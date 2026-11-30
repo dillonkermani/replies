@@ -4176,7 +4176,7 @@ seek.addEventListener('change',()=>{if(dur())audio.currentTime=seek.value/1000*d
 // its phrase. Everything follows seeking and playback speed through currentTime.
 const ccScripts=new Map();let ccOn=false,ccChunks=null,ccFile='',ccIdx=-1,ccWi=-2,ccRaf=0;
 try{ccOn=localStorage.getItem('replies-cc')==='1'}catch(_){}
-let ccFocusOn=true;try{ccFocusOn=localStorage.getItem('replies-cc-focus')!=='0'}catch(_){}
+let ccFocusOn=true;try{ccFocusOn=localStorage.getItem('replies-cc-focus-v2')!=='0'}catch(_){}
 const CC_END=/[.!?…,;:—–]["”’)]*$/,CC_LEAD=.2,CC_SIZES=[.4,.5,.6,.7,.8,.9,1,1.15,1.3,1.5,1.75];
 function ccSplit(text){const words=text.split(/\s+/).filter(Boolean),out=[];let cur=[],len=0,first=0;
   words.forEach((w,i)=>{if(!cur.length)first=i;cur.push(w);len+=w.length+1;
@@ -4335,7 +4335,7 @@ function ccOrp(w){const a=w.search(/[\p{L}\p{N}]/u);if(a<0)return[w,'',''];const
   const k=a+(n<=1?0:n<=5?1:n<=9?2:n<=13?3:4);return[w.slice(0,k),w[k]||'',w.slice(k+1)]}
 function ccFocusDraw(c){if(!ccFocusOn||!c)return;const m=Math.max(0,ccWi),[pre,mid,post]=ccOrp(c.ws[m]||''),fw=$('#cc .ccfw').children;
   fw[0].textContent=pre;fw[1].textContent=mid;fw[2].textContent=post}
-function ccFocusSet(on){ccFocusOn=on;try{localStorage.setItem('replies-cc-focus',on?'1':'0')}catch(_){}
+function ccFocusSet(on){ccFocusOn=on;try{localStorage.setItem('replies-cc-focus-v2',on?'1':'0')}catch(_){}
   $('#ccf').setAttribute('aria-pressed',String(on));$('#cc').classList.toggle('focus',on);$('#ccl').disabled=on;
   if(ccChunks&&ccIdx>=0)ccFocusDraw(ccChunks.chunks[ccIdx]);ccFit()}
 $('#ccf').addEventListener('click',()=>ccFocusSet(!ccFocusOn));
