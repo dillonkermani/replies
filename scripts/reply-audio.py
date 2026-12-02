@@ -718,6 +718,10 @@ def render_reply(rid):
     os.remove(src)
     meta = read_json(meta_path)
     style = meta["style"] = voice_style()
+    # The written brief needs only the raw reply, so it is made alongside the spoken rewrite.
+    plan = {}
+    briefer = threading.Thread(target=lambda: plan.update(brief=plan_brief(raw)), daemon=True)
+    briefer.start()
     result = conversational(raw, style)
     if result:
         meta["title"], meta["script"] = result
@@ -728,12 +732,9 @@ def render_reply(rid):
         meta["title"] = first_sentence(meta["script"], 60)
         meta["fallback"] = True
     write_json(meta_path, {**meta, "status": "voicing"})
-    # The visual-captions plan and the written brief are made while the voice records, so they add no wait.
-    plan = {}
+    # The visual-captions plan is made while the voice records, so it adds no wait.
     planner = threading.Thread(target=lambda: plan.update(beats=plan_visuals(meta["script"])), daemon=True)
     planner.start()
-    briefer = threading.Thread(target=lambda: plan.update(brief=plan_brief(raw)), daemon=True)
-    briefer.start()
     words = None
     try:
         words = render_timed(meta["script"], os.path.join(OUT_DIR, meta["audio"]), STYLES[style]["speed"])

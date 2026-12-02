@@ -709,7 +709,7 @@ class VoiceStyle(unittest.TestCase):
                     mock.patch.object(hook._NO_PROXY, "open", side_effect=OSError("no network in tests")), \
                     mock.patch.object(hook, "render") as tts:
                 hook.render_reply(rid)
-            self.assertEqual(rewrite.call_args_list[0][0][0], hook.rewrite_prompt(style))
+            self.assertIn(hook.rewrite_prompt(style), [c[0][0] for c in rewrite.call_args_list])
             self.assertEqual(tts.call_args[0][2], speed)
             self.assertEqual(json.load(open(os.path.join(out, rid + ".json")))["style"], style)
 
