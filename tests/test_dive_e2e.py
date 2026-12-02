@@ -333,13 +333,19 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Space")                      # ... now it flies through "Still open"
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('stale entries')", 10000)
         self.assertEqual(page.locator(".dv-o.rec").count(), 1, "the recommended option is marked")
+        # the keys and tap that end a run land the instant the summary appears (no CI round trip)
+        page.evaluate("""() => { const end = document.querySelector('.dv-end');
+            new MutationObserver((_, o) => { if (end.hidden) return; o.disconnect();
+                for (const code of ['Space', 'Enter'])
+                    dispatchEvent(new KeyboardEvent('keydown', {code, key: code === 'Space' ? ' ' : code, bubbles: true}));
+                document.querySelector(".dv-btn[data-a='send']").click();
+                window.__earlyDone = true;
+            }).observe(end, {attributes: true}); }""")
         page.keyboard.press("Digit2")                     # Invalidate on write
         page.wait_for_selector(".dv-end:not([hidden])", timeout=15000)
+        wait_js(page, "window.__earlyDone===true", 5000)
 
         # 4. nothing is sent by the keys or taps that end the run ...
-        page.keyboard.press("Space")
-        page.keyboard.press("Enter")
-        page.click(".dv-btn[data-a='send']")
         page.wait_for_timeout(700)
         self.assertEqual(sent, [], "a key or tap as the summary appears must not send answers")
         # ... the summary applies the decisions through the real endpoints when asked
