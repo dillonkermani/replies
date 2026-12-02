@@ -54,6 +54,17 @@ HOLD_MIN_MS, HOLD_MAX_MS = 400.0, 600.0   # AOSP long-press 400 ms, iOS minimumP
 HOLD_FIRST_FRAME_MS = 50.0   # the fill starts on the first frame (well inside 100 ms)
 JUDGE_MIN_WINDOW_MS = 150.0  # osu! OD5 "50" window: the loosest timing never drops below +-150 ms
 MAX_FLASHES_PER_S = 3        # WCAG 2.3.1
+FLASH_DELTA = 0.10           # WCAG 2.3.1 / ITU-R BT.1702: a flash is a pair of opposing changes in relative
+FLASH_DARK_MAX = 0.80        # luminance of 10% or more, where the darker state is below 0.80
+FLASH_AREA = 0.25            # ... over at least a quarter of a 10-degree field of view
+FIELD_DEG, SCREEN_DEG = 10.0, 40.0  # a projector filling 40 degrees of view (a front-row seat)
+# The photosensitivity check runs with every slider at its brightest, busiest setting, read from the
+# page's own slider table (vignette at its minimum, as it only darkens; hues unchanged).
+def worst_tune():
+    src = open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8").read()
+    rows = re.findall(r"\['(\w+)','[^']+',(-?[\d.]+),(-?[\d.]+),", src[src.index("const TUNE_UI="):src.index("const TUNE_PRE=")])
+    assert len(rows) >= 15, rows
+    return {k: (float(lo) if k == "vig" else float(hi)) for k, lo, hi in rows if not k.startswith("hue")}
 CAPTION_MIN_CAP_HEIGHT = 0.04  # proav.de 4 mm per metre of viewing distance -> 4% of the stage height
 CAPTION_LIT_CONTRAST = 7.0   # WCAG AAA
 CAPTION_TEXT_CONTRAST = 4.5  # WCAG AAA for large text
@@ -187,6 +198,91 @@ def wait_js(page, expr, timeout=10000):
     raise AssertionError(f"timed out waiting for {expr}")
 
 
+def flash_rate(frames):
+    """WCAG 2.3.1 for a big projector: the screen fills 40 degrees of view, so WCAG's 10-degree
+    field is a square a quarter of the screen wide. A flash counts in a field when a quarter of its
+    cells reverse brightness by 10% (darker state under 0.8) together. frames: (ms, w, h, cells)
+    with cells as relative luminance 0-255, bottom row first. Returns (worst flashes in any second
+    in any field, where, sizes)."""
+    worst, where, segs, i = 0, "", 0, 0
+    while i < len(frames):  # the render size changes as the governor settles: one segment per size
+        j = i
+        while j < len(frames) and frames[j][1:3] == frames[i][1:3]:
+            j += 1
+        seg, i = frames[i:j], j
+        if len(seg) < 30:
+            continue
+        segs += 1
+        w, h = seg[0][1], seg[0][2]
+        n = w * h
+        F = max(2, round(w * FIELD_DEG / SCREEN_DEG))           # a 10-degree field, in cells
+        lo = [b / 255 for b in seg[0][3]]
+        hi = lo[:]
+        last = [0] * n
+        fields = {}                                             # (x, y) -> times a quarter of it reversed
+        for t, _, _, px in seg[1:]:
+            flip = [0] * n
+            for c in range(n):
+                L = px[c] / 255
+                lo[c] = min(lo[c], L)
+                hi[c] = max(hi[c], L)
+                if L - lo[c] >= FLASH_DELTA and lo[c] < FLASH_DARK_MAX and last[c] != 1:
+                    flip[c], last[c], lo[c], hi[c] = 1, 1, L, L
+                elif hi[c] - L >= FLASH_DELTA and L < FLASH_DARK_MAX and last[c] != -1:
+                    flip[c], last[c], lo[c], hi[c] = 1, -1, L, L
+            if sum(flip) * 1.0 < F * F * FLASH_AREA:
+                continue
+            for y in range(0, max(1, h - F + 1)):
+                for x in range(0, max(1, w - F + 1)):
+                    k = sum(flip[(y + dy) * w + x + dx] for dy in range(min(F, h)) for dx in range(min(F, w)))
+                    if k >= F * min(F, h) * FLASH_AREA:
+                        fields.setdefault((x, y), []).append(t)
+        for (x, y), ts in fields.items():                      # flashes in any 1 s = reversals // 2
+            a = 0
+            for b in range(len(ts)):
+                while ts[b] - ts[a] > 1000:
+                    a += 1
+                if (b - a + 1) // 2 > worst:
+                    worst = (b - a + 1) // 2
+                    where = f"field at cells x={x}..{x + F - 1}/{w}, y={y}..{y + F - 1}/{h} (from the bottom), {ts[a] / 1000:.1f} s"
+    return worst, where, segs
+
+
+class FlashDetector(unittest.TestCase):
+    """flash_rate on synthetic frames: what it must catch and what it must not."""
+
+    W, H, FPS = 20, 11, 60
+
+    def run_frames(self, lum_at, seconds=2.0):
+        n = self.W * self.H
+        return flash_rate([(i * 1000 / self.FPS, self.W, self.H, bytes(lum_at(i / self.FPS, c) for c in range(n)))
+                           for i in range(int(seconds * self.FPS))])[0]
+
+    def square(self, hz, lo, hi):
+        return lambda t, c: hi if int(t * hz * 2) % 2 else lo
+
+    def test_full_screen_flashing_five_times_a_second_fails(self):
+        self.assertGreater(self.run_frames(self.square(5, 10, 130)), MAX_FLASHES_PER_S)
+
+    def test_full_screen_flashing_twice_a_second_passes(self):
+        self.assertLessEqual(self.run_frames(self.square(2, 10, 130)), 2)
+
+    def test_a_quarter_of_a_field_is_enough_to_count(self):
+        F = round(self.W * FIELD_DEG / SCREEN_DEG)  # 5 cells: a 5x5 field, 7 cells is over a quarter
+        on = {y * self.W + x for y in range(2) for x in range(4)}
+        sq = self.square(6, 10, 130)
+        self.assertGreater(self.run_frames(lambda t, c: sq(t, c) if c in on else 10), MAX_FLASHES_PER_S)
+        self.assertEqual(F, 5)
+
+    def test_a_small_spot_or_a_faint_change_does_not_count(self):
+        sq = self.square(8, 10, 130)
+        self.assertEqual(self.run_frames(lambda t, c: sq(t, c) if c in (0, 1, 2) else 10), 0)   # 3 cells < a quarter
+        self.assertEqual(self.run_frames(self.square(8, 100, 120)), 0)                          # under 10% change
+
+    def test_bright_changes_above_the_dark_limit_do_not_count(self):
+        self.assertEqual(self.run_frames(self.square(8, 215, 255)), 0)  # darker state over 0.8
+
+
 @unittest.skipIf(sync_playwright is None, "Playwright not installed")
 class DiveEndToEnd(unittest.TestCase):
     @classmethod
@@ -234,11 +330,13 @@ class DiveEndToEnd(unittest.TestCase):
         cls.log.close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def page(self, **kw):
+    def page(self, init=None, **kw):
         # a projector: 16:9 at 1080p backing pixels
         ctx = self.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5, **kw)
         ctx.add_init_script("""window.__vib=[];Object.defineProperty(Navigator.prototype,'vibrate',
           {configurable:true,value:p=>{window.__vib.push(p);return true}});""")
+        if init:
+            ctx.add_init_script(init)
         page = ctx.new_page()
         slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)  # e.g. 4: a slow CI runner, locally
         if slow > 1:
@@ -265,7 +363,7 @@ class DiveEndToEnd(unittest.TestCase):
         return mid, armed
 
     def test_full_run_keeps_flow_thresholds(self):
-        ctx, page = self.page()
+        ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe=true;")
         sent = []
 
         def respond(route):  # would type into a real chat: capture the payload instead
@@ -382,6 +480,7 @@ class DiveEndToEnd(unittest.TestCase):
                 self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
                 self.assertLessEqual(lag, CAPTION_LATE_MS)
         self.assertGreaterEqual(min(st["windows"]), JUDGE_MIN_WINDOW_MS)
+        self.check_photosensitive(page.evaluate("__dive.luma()"))
         flashes = st["flashes"]
         for i, t in enumerate(flashes):
             self.assertLessEqual(sum(1 for u in flashes[i:] if u - t < 1000), MAX_FLASHES_PER_S)
@@ -460,6 +559,19 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertLessEqual(p99, GPU_P99_MS)
             self.assertLessEqual(mx, GPU_MAX_MS)
             self.assertLessEqual(worst_window_drop(iv), GPU_WORST_WINDOW_DROP)
+
+    def check_photosensitive(self, luma):
+        """The frames as drawn, box-averaged into cells about 1/20 of the width (see flash_rate)."""
+        import base64
+        raw = base64.b64decode(luma["b64"])
+        frames, off = [], 0
+        for t, w, h in luma["frames"]:
+            frames.append((t, w, h, raw[off:off + w * h]))
+            off += w * h
+        self.assertGreater(len(frames), 300, "the probe should see the run")
+        worst, where, segs = flash_rate(frames)
+        print(f"  photosensitive: worst 10-degree field {worst} flashes/s over {len(frames)} frames, {segs} sizes (sliders at their brightest)")
+        self.assertLessEqual(worst, MAX_FLASHES_PER_S, f"more than 3 flashes a second: {where}")
 
     def check_input(self, st):
         lat = st["inputLat"]

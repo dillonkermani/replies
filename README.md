@@ -61,8 +61,19 @@ setting is remembered. **CAST** (or C) tunes the picture for AirPlay mirroring a
 no film grain or colour fringing, thicker lines, and a steady 60 fps that a video encoder keeps
 sharp. It turns on by itself when the speaker reports more than 0.3 s of delay.
 
-It follows your system's reduced-motion setting (no shake, flashes or camera roll), keeps flashes to
-at most three a second, and lowers its render resolution on its own to hold the frame rate.
+**TUNE** (or T) opens sliders for the look while it plays: both neon colours and saturation; sky
+glow, grid, lasers and stars; brightness, glow, vignette, colour fringe and film grain; star speed,
+beat pulse, camera sway, hit flashes and sparks; and caption size. Presets (Projector, Calm, Sunset,
+Ice) are a starting point. Settings are saved on each device.
+
+It is built to be safe for photosensitive viewers at every slider setting. Hit flashes are small
+and come at most three a second. The beat swells smoothly rather than stepping. Gates fade before
+they sweep past the camera, the floor dims under the camera, and the glow is steadied from frame to
+frame so it can't shimmer. The E2E records every frame as drawn, with each slider at its brightest,
+and checks it against WCAG 2.3.1 for a projector filling 40 degrees of view: no 10-degree area
+flashes more than three times in any second. Reduced motion (your system setting) also turns off
+shake, flashes and camera roll. The dive lowers its render resolution on its own to hold the frame
+rate.
 
 ## Privacy
 
