@@ -61,8 +61,23 @@ setting is remembered. **CAST** (or C) tunes the picture for AirPlay mirroring a
 no film grain or colour fringing, thicker lines, and a steady 60 fps that a video encoder keeps
 sharp. It turns on by itself when the speaker reports more than 0.3 s of delay.
 
-It follows your system's reduced-motion setting (no shake, flashes or camera roll), keeps flashes to
-at most three a second, and lowers its render resolution on its own to hold the frame rate.
+**TUNE** (or T) opens sliders for the look while it plays: both neon colours and saturation; sky
+glow, grid, lasers and stars; brightness, glow, vignette, colour fringe and film grain; star speed,
+beat pulse, camera sway, hit flashes and sparks; and caption size. Presets (Projector, Calm, Sunset,
+Ice) are a starting point. Settings are saved on each device.
+
+It is built to stay within WCAG 2.3.1's flashing limit. Hit flashes are small and come at most
+twice a second, together with beat bumps. Speech no longer pulses the scene. Gates fade before they
+sweep past the camera, the floor dims under the camera, and the glow is steadied from frame to frame
+so it can't shimmer. Stored settings are clamped to the slider ranges, which set the limits.
+
+The E2E checks this with a per-pixel flash tracker on the WebGL scene, the way PEAT analyses video,
+with every slider at its brightest. The rule it applies is for a projector filling 40 degrees of
+view: no 10-degree area flashes more than three times in any second. It measures 1 to 2 at those
+settings and 0 at the defaults. The check covers general (luminance) flashes in the 3D scene. It
+does not cover the HUD and captions drawn over it, the red-flash rule, or spatial patterns.
+Reduced motion (your system setting) also turns off shake, flashes and camera roll. The dive lowers
+its render resolution on its own to hold the frame rate.
 
 ## Privacy
 

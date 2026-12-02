@@ -37,12 +37,27 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-x{pointer-events:auto;width:6.4vmin;height:6.4vmin;min-width:44px;min-height:44px;border-radius:50%;border:1px solid #ffffff40;
   background:#0b0820c0;color:#fff;font-size:4vmin;line-height:1;cursor:pointer}
 .dv-x:focus-visible,.dv-o:focus-visible,.dv-btn:focus-visible{outline:3px solid #ffd84f;outline-offset:3px}
+.dv-tune{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2.2vmin,env(safe-area-inset-top)) + 15vmin);bottom:max(2vmin,env(safe-area-inset-bottom));
+  width:min(380px,44vw);overflow:auto;overscroll-behavior:contain;padding:14px 16px 16px;border-radius:16px;background:rgba(6,4,18,.9);
+  box-shadow:0 0 0 1px #ffffff1c,0 12px 40px #000c;color:#dfe5ff;font:13px/1.3 system-ui,-apple-system,sans-serif;z-index:5;touch-action:pan-y}
+.dv-tune[hidden]{display:none}
+.dv-tune h3{margin:14px 0 6px;font-size:11px;letter-spacing:.2em;color:#8f98c4;font-weight:700}
+.dv-tune h3:first-of-type{margin-top:4px}
+.dv-tune label{display:grid;grid-template-columns:7.5em 1fr 3.4em;align-items:center;gap:8px;padding:3px 0}
+.dv-tune output{text-align:right;font-variant-numeric:tabular-nums;color:#fff}
+.dv-tune input[type=range]{width:100%;accent-color:#35e8ff;min-height:28px}
+.dv-tune .dv-tx{float:right;font:inherit;font-size:18px;width:36px;height:36px;margin:-4px -6px 0 6px;border-radius:99px;border:1px solid #ffffff30;background:#140f30;color:#fff;cursor:pointer}
+.dv-tune .dv-pre{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.dv-tune .dv-pre button{font:inherit;font-weight:700;padding:6px 11px;min-height:32px;border-radius:99px;border:1px solid #ffffff30;background:#140f30;color:#fff;cursor:pointer}
+.dv-tune .dv-pre button:hover{border-color:#35e8ff}
+.dv-tune p{margin:10px 0 0;color:#8f98c4;font-size:11.5px}
+.dv-tune .dv-sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-left:6px}
 .dv-av{position:absolute;right:max(3vmin,env(safe-area-inset-right));top:calc(max(2.2vmin,env(safe-area-inset-top)) + 10.4vmin);display:flex;align-items:center;gap:.8vmin;
   font-size:1.7vmin;letter-spacing:.18em;color:#c9d2ee;opacity:.7;transition:opacity .3s}
 .dv-av:hover,.dv-av:focus-within{opacity:1}
 .dv-av b{font-variant-numeric:tabular-nums;letter-spacing:0;color:#fff;min-width:7vmin;text-align:center}
 .dv-av button{font:inherit;font-weight:800;min-width:44px;min-height:32px;padding:.3vmin 1.2vmin;border-radius:99px;border:1px solid #ffffff30;background:#0b0820c0;color:#fff;cursor:pointer}
-.dv-av .dv-castb[aria-pressed=true]{background:linear-gradient(90deg,#35e8ff,#ff4fd8);color:#05030c;border-color:transparent}
+.dv-av .dv-tuneb[aria-pressed=true],.dv-av .dv-castb[aria-pressed=true]{background:linear-gradient(90deg,#35e8ff,#ff4fd8);color:#05030c;border-color:transparent}
 .dv-prog{position:absolute;left:max(3vmin,env(safe-area-inset-left));right:max(3vmin,env(safe-area-inset-right));top:calc(max(2.2vmin,env(safe-area-inset-top)) + 8.6vmin);
   height:.7vmin;border-radius:99px;background:#ffffff1f;overflow:hidden}
 .dv-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#35e8ff,#ff4fd8);box-shadow:0 0 1vmin #35e8ff}
@@ -57,7 +72,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   100%{opacity:0;transform:translate(-50%,-80%) scale(1)}}
 .dv-cap{position:absolute;left:50%;bottom:max(4vmin,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:86%;
   padding:1.6vmin 3.2vmin;border-radius:2.4vmin;background:rgba(5,3,14,.92);box-shadow:0 0 0 1px #ffffff14,0 1vmin 4vmin #000a;
-  font-size:6.4vmin;font-weight:650;line-height:1.18;text-align:center;letter-spacing:.005em;color:#c9d2ee;white-space:nowrap}
+  font-size:calc(6.4vmin*var(--dvcap,1));font-weight:650;line-height:1.18;text-align:center;letter-spacing:.005em;color:#c9d2ee;white-space:nowrap}
 .dv-cap:empty{display:none}
 .dv-cap .s{color:#e9eeff}
 .dv-cap .n{color:#ffffff;text-shadow:0 0 1.2vmin #35e8ffcc}
@@ -116,7 +131,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-score" aria-hidden="true"><div><b class="dv-sc">0</b><small>score</small></div><div><b class="dv-cb">0×</b><small>combo</small></div><div><b class="dv-ac">—</b><small>accuracy</small></div></div>
    <button type="button" class="dv-x" aria-label="Leave the dive">×</button>
   </div>
-  <div class="dv-av" role="group" aria-label="Audio sync and cast mode"><span>SYNC</span><button type="button" class="dv-sm" aria-label="Visuals earlier">−</button><b class="dv-syncv">+0.00 s</b><button type="button" class="dv-sp" aria-label="Visuals later">+</button><button type="button" class="dv-castb" aria-pressed="false" title="Cast mode: tuned for AirPlay and screen mirroring (C)">CAST</button></div>
+  <div class="dv-av" role="group" aria-label="Audio sync and cast mode"><span>SYNC</span><button type="button" class="dv-sm" aria-label="Visuals earlier">−</button><b class="dv-syncv">+0.00 s</b><button type="button" class="dv-sp" aria-label="Visuals later">+</button><button type="button" class="dv-castb" aria-pressed="false" title="Cast mode: tuned for AirPlay and screen mirroring (C)">CAST</button><button type="button" class="dv-tuneb" aria-pressed="false" aria-controls="dv-tune" title="Tune the look (T)">TUNE</button></div>
+  <div class="dv-tune" id="dv-tune" hidden role="dialog" aria-label="Tune the dive"></div>
   <div class="dv-prog" aria-hidden="true"><i></i></div>
   <div class="dv-flow" aria-hidden="true"><i></i><small>FLOW</small></div>
   <div class="dv-judge" aria-hidden="true"></div>
@@ -136,8 +152,12 @@ const HOLD_MS=500,MOVE_TOL=10,TICKS=[.25,.5,.75];       // Android long-press 40
 const SPEED=16,SHIP_Z=-7,SHIP_Y=-1.15,FLOOR_Y=-2.6,CEIL_Y=5.4,DOCK_Z=-11.5,RING_DT=.55,FAR=320;
 const LANES3=[-2.6,0,2.6],PREROLL=3,GATE_LEAD=.38,CAP_BIAS=.02;  // captions lead the voice by 20 ms (BT.1359: early is tolerated)
 // governor levels: render scale first, then effects (tier 1: a shorter glow; tier 2: no glow, lasers or trails)
+// Photosensitive safety (WCAG 2.3.1, ITU-R BT.1702): hit flashes are rate-limited to under 3 a second
+// and kept small, and the beat swells through a 120 ms low-pass instead of stepping, so no part of the
+// screen changes brightness abruptly at word rate. The E2E measures the rendered frames against it.
+const SAFE={flash:.07,pulse:.6,tau:.12};
 const FRAME_T=1000/60,LV=[[1,0],[.85,0],[.72,0],[.6,0],[.5,0],[.42,0],[.35,0],[.35,1],[.3,2],[.25,2]];
-const FLASH_GAP=350;                                     // WCAG 2.3.1: at most 3 flashes in any second
+const FLASH_GAP=500;                                     // WCAG 2.3.1 allows 3 flashes a second; flashes and beat bumps stop at 2
 const COL={c:[.2,.9,1.6],m:[1.6,.25,1.2],y:[1.6,1.1,.2],w:[1.2,1.25,1.5]};
 const LANECOL=[COL.c,COL.m,COL.y,COL.w];
 const dv=document.getElementById('dive'),stage=dv.querySelector('.dv-stage');let cv=dv.querySelector('.dv-cv');
@@ -158,6 +178,7 @@ function stReset(){Object.assign(ST,{intervals:[],frameAt:[],scale:[],scaleChang
 stReset();ST.hold={};ST.haptics=[];
 window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{scaleNow:G?G.q:0,tier:G?G.tier:0,t:G?G.t:0,od:G?G.od:0,
   phase:G?G.phase:'idle',score:G?G.score:0,combo:G?G.combo:0,flowNow:G?G.flow:0}))),
+  luma:()=>{if(!G)return null;let b='';const out=G.luma.map(f=>{let x='';for(let i=0;i<f.l.length;i+=4096)x+=String.fromCharCode.apply(null,f.l.subarray(i,i+4096));b+=x;return[f.t,f.w,f.h]});return{frames:out,b64:btoa(b)}},
   stations:()=>G?G.stations.map(s=>({kind:s.kind,t:Math.round(s.t*100)/100})):[],
   nextHit:()=>{if(!G||G.phase!=='narr')return null;const h=G.hits.find(h=>!h.j&&h.t>G.t);return h?{in:h.t-G.t,lane:h.lane}:null},
   active:()=>!!G};
@@ -210,10 +231,10 @@ async function launch(e,btn){if(G)return;
   G={e,btn,ac,phase:'load',t:-PREROLL,q:1,qi:0,od:3,score:0,combo:0,maxCombo:0,cnt:{300:0,100:0,50:0,0:0},recent:[],flow:.5,flowFrames:0,narrFrames:0,
     lane:1,lanes:LANES3,shipX:0,shipV:0,camX:0,beat:0,energy:0,flash:0,lastFlash:-1e9,hits:[],stations:[],gates:[],parts:[],words:[],chunks:[],
     wordK:-1,chunkK:-1,frameN:0,tier:0,sync:loadNum('replies-dive-sync',0),cast:loadNum('replies-dive-cast',0)>0,lastUp:-1e9,backoff:6000,paused:false,inputTs:[],raf:0,lastNow:0,ivs:[],win:[],lastQ:0,upBlock:0,texW:1024,dur:0,endT:0,gi:0,
-    dec:{},todo:[],pad:{l:0,r:0,a:0,b:0},rot:false,helpAt:0};const me=G;
+    dec:{},todo:[],pad:{l:0,r:0,a:0,b:0},rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[]};const me=G;
   H.title.textContent=e.title||(e.questions||[]).map(x=>x.header).filter(Boolean).join(' · ')||'Reply';
   H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.count.textContent='';H.pause.hidden=true;
-  H.help.innerHTML='<kbd>Space</kbd> / tap: hit on the beat · <kbd>←</kbd><kbd>→</kbd> / swipe: lane · <kbd>1</kbd>–<kbd>4</kbd>: choose · <kbd>[</kbd><kbd>]</kbd> sync · <kbd>C</kbd> cast · <kbd>P</kbd> pause · <kbd>Esc</kbd> leave';
+  H.help.innerHTML='<kbd>Space</kbd> / tap: hit on the beat · <kbd>←</kbd><kbd>→</kbd> / swipe: lane · <kbd>1</kbd>–<kbd>4</kbd>: choose · <kbd>[</kbd><kbd>]</kbd> sync · <kbd>C</kbd> cast · <kbd>T</kbd> tune · <kbd>P</kbd> pause · <kbd>Esc</kbd> leave';
   H.help.classList.remove('gone');
   try{if(dv.requestFullscreen){await dv.requestFullscreen({navigationUI:'hide'});ST.fullscreen=true}
     else if(dv.webkitRequestFullscreen){dv.webkitRequestFullscreen();ST.fullscreen=true}}catch(_){}
@@ -230,6 +251,7 @@ function exitDive(){if(!G)return;const g=G;G=null;cancelAnimationFrame(g.raf);
   dv.hidden=true;document.documentElement.classList.remove('dv-open');stage.style.cssText='';dv.classList.remove('dv-nogl');
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
+  T.panel.hidden=true;q('.dv-help').style.visibility='';{const b=q('.dv-tuneb');if(b)b.setAttribute('aria-pressed','false')}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
 document.addEventListener('fullscreenchange',()=>{if(G&&ST.fullscreen&&!document.fullscreenElement)exitDive()});
 H.x.addEventListener('click',exitDive);
@@ -315,11 +337,14 @@ function start(){if(!G)return;
 // ---------- input ----------
 const KEYS={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',Space:'hit',KeyJ:'hit',KeyF:'hit',KeyK:'hit',ArrowUp:'hit',KeyW:'hit',PageDown:'hit',
   Enter:'ok',NumpadEnter:'ok',KeyS:'skip',ArrowDown:'skip',PageUp:'l',KeyP:'pause',Escape:'esc',Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',
-  Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast'};
+  Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
-  const a=KEYS[ev.code];ev.stopImmediatePropagation();if(!a)return;
+  const a=KEYS[ev.code];ev.stopImmediatePropagation();
+  if(!T.panel.hidden&&a==='esc'){ev.preventDefault();showTune(false);return}
+  if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and preset buttons keep their keys
+  if(!a)return;
   if(a==='esc'){exitDive();return}
   if(ev.repeat&&(a==='ok'||a==='hit')){ev.preventDefault();return}
   if(ev.target.closest&&(ev.target.closest('.dv-btn')&&(a==='ok'||a==='hit')||ev.target.closest('.dv-x')&&a==='ok'))return;  // let a focused button press itself
@@ -334,6 +359,44 @@ function voiceOut(){const ac=G.ac;if(G.vout)return G.vout;const hp=ac.createBiqu
   const pr=ac.createBiquadFilter();pr.type='peaking';pr.frequency.value=3000;pr.Q.value=.9;pr.gain.value=2.5;
   const cp=ac.createDynamicsCompressor();cp.threshold.value=-24;cp.knee.value=12;cp.ratio.value=3;cp.attack.value=.005;cp.release.value=.2;
   const mk=ac.createGain();mk.gain.value=1.25;hp.connect(pr);pr.connect(cp);cp.connect(mk);mk.connect(ac.destination);return G.vout=hp}
+// Tuning. Every slider scales the look the dive ships with (1 = as designed), saved per browser.
+// Beat pulse and hit flashes top out at the photosensitive-safe level: see SAFE below.
+const TUNE_DEF={hueA:0,hueB:0,sat:1,sky:1,grid:1,lasers:1,stars:1,expo:1,bloom:1,vig:1,fringe:1,grain:1,drift:1,pulse:1,camera:1,flash:1,parts:1,cap:1};
+const TUNE_UI=[['Colour',[['hueA','Main neon',-180,180,5,'°'],['hueB','Second neon',-180,180,5,'°'],['sat','Saturation',0,1.5,.05]]],
+  ['Background',[['sky','Sky glow',0,1.5,.05],['grid','Grid',0,1.2,.05],['lasers','Lasers',0,1.2,.05],['stars','Stars',0,2,.05]]],
+  ['Image',[['expo','Brightness',.6,1.3,.05],['bloom','Glow',0,1.3,.05],['vig','Vignette',0,2,.05],['fringe','Colour fringe',0,2,.05],['grain','Film grain',0,2,.05]]],
+  ['Motion',[['drift','Star speed',0,2,.05],['pulse','Beat pulse',0,1,.05],['camera','Camera sway',0,1.5,.05],['flash','Hit flashes',0,1,.05],['parts','Sparks',0,1.5,.05]]],
+  ['Text',[['cap','Caption size',.7,1.5,.05]]]];
+const TUNE_PRE={Default:{},Projector:{expo:1.15,vig:.5,fringe:0,grain:0,grid:.8,cap:1.25,sky:.8},
+  Calm:{drift:.4,pulse:.3,camera:0,flash:0,lasers:.4,parts:.5,fringe:.3},Sunset:{hueA:-160,hueB:30,sat:1.1},Ice:{hueA:10,hueB:-80,sat:.8}};
+const BASE={c:COL.c.slice(),m:COL.m.slice(),a:[.15,.75,1.4],b:[1.3,.2,1],ship:[.5,.9,1.4]};
+const T={v:Object.assign({},TUNE_DEF),a:BASE.a.slice(),b:BASE.b.slice(),ship:BASE.ship.slice(),panel:q('.dv-tune')};
+const RANGE={};for(const [,rows] of TUNE_UI)for(const [k,,lo,hi] of rows)RANGE[k]=[lo,hi];
+const inRange=(k,x)=>clamp(x,RANGE[k][0],RANGE[k][1]);  // the slider range is the safety cap: stored values from another build can't exceed it
+try{const o=JSON.parse(localStorage.getItem('replies-dive-tune')||'{}');for(const k in TUNE_DEF)if(typeof o[k]==='number'&&isFinite(o[k]))T.v[k]=inRange(k,o[k])}catch(_){}
+function hueRot(c,deg,sat,out){const r=deg*Math.PI/180,co=Math.cos(r),si=Math.sin(r),w=1/3,sq=Math.sqrt(1/3);  // rotate about the grey axis, then (de)saturate
+  const m=[co+(1-co)*w,w*(1-co)-sq*si,w*(1-co)+sq*si, w*(1-co)+sq*si,co+w*(1-co),w*(1-co)-sq*si, w*(1-co)-sq*si,w*(1-co)+sq*si,co+w*(1-co)];
+  const x=[m[0]*c[0]+m[1]*c[1]+m[2]*c[2],m[3]*c[0]+m[4]*c[1]+m[5]*c[2],m[6]*c[0]+m[7]*c[1]+m[8]*c[2]],l=(x[0]+x[1]+x[2])/3;
+  for(let i=0;i<3;i++)out[i]=Math.max(0,l+(x[i]-l)*sat);return out}
+function applyTune(){const v=T.v;hueRot(BASE.c,v.hueA,v.sat,COL.c);hueRot(BASE.m,v.hueB,v.sat,COL.m);hueRot(BASE.a,v.hueA,v.sat,T.a);hueRot(BASE.b,v.hueB,v.sat,T.b);
+  hueRot(BASE.ship,v.hueA,v.sat,T.ship);dv.style.setProperty('--dvcap',String(v.cap));
+  const sw=(c,el)=>{if(el){const k=Math.max(c[0],c[1],c[2],1e-3);el.style.background=`rgb(${c.map(x=>Math.round(255*Math.min(1,x/k))).join(',')})`}};
+  sw(COL.c,T.panel.querySelector('[data-sw=hueA]'));sw(COL.m,T.panel.querySelector('[data-sw=hueB]'))}
+function saveTune(){try{localStorage.setItem('replies-dive-tune',JSON.stringify(T.v))}catch(_){}}
+function fmtT(k,x){return k.startsWith('hue')?(x>0?'+':'')+Math.round(x)+'°':Math.round(x*100)+'%'}
+function buildTune(){let h='<button type="button" class="dv-tx" aria-label="Close tuning">×</button><div class="dv-pre" role="group" aria-label="Presets">'+Object.keys(TUNE_PRE).map(n=>`<button type="button" data-pre="${n}">${n}</button>`).join('')+'</div>';
+  for(const [sec,rows] of TUNE_UI){h+=`<h3>${sec.toUpperCase()}</h3>`;for(const [k,lab,lo,hi,st] of rows)
+    h+=`<label><span>${lab}${k.startsWith('hue')?`<i class="dv-sw" data-sw="${k}"></i>`:''}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${T.v[k]}"><output data-o="${k}">${fmtT(k,T.v[k])}</output></label>`}
+  h+='<p>Saved on this device. The run keeps playing so you see each change; P pauses. Beat pulse, hit flashes and brightness stop at a photosensitive-safe level, and reduced motion turns flashes off. T or × closes.</p>';
+  T.panel.innerHTML=h;applyTune()}
+function setTune(k,x){x=inRange(k,x);T.v[k]=x;const i=T.panel.querySelector(`[data-k=${k}]`),o=T.panel.querySelector(`[data-o=${k}]`);if(i&&+i.value!==x)i.value=x;if(o)o.textContent=fmtT(k,x)}
+T.panel.addEventListener('input',ev=>{const i=ev.target.closest('input[data-k]');if(!i)return;setTune(i.dataset.k,+i.value);applyTune();saveTune()});
+T.panel.addEventListener('click',ev=>{if(ev.target.closest('.dv-tx')){showTune(false);return}const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
+  for(const k in TUNE_DEF)setTune(k,k in pre?pre[k]:TUNE_DEF[k]);applyTune();saveTune();toast(b.dataset.pre+' look')});
+function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();T.panel.hidden=!on;q('.dv-help').style.visibility=on?'hidden':'';const b=q('.dv-tuneb');if(b)b.setAttribute('aria-pressed',String(on));
+  if(on){const f=T.panel.querySelector('input,button');if(f)f.focus({preventScroll:true})}else dv.focus({preventScroll:true})}
+q('.dv-tuneb').addEventListener('click',()=>{if(G)showTune(T.panel.hidden)});
+applyTune();
 function loadNum(k,d){try{const v=parseFloat(localStorage.getItem(k));return isFinite(v)?v:d}catch(_){return d}}
 function nudgeSync(d){G.sync=Math.round(clamp(G.sync+d,-.5,3)*100)/100;try{localStorage.setItem('replies-dive-sync',String(G.sync))}catch(_){}
   paintSync();toast(`Sync ${G.sync>=0?'+':''}${G.sync.toFixed(2)} s · visuals ${G.sync>0?'wait for':'lead'} the voice`)}
@@ -348,6 +411,7 @@ function act(a,ts){if(!G)return;G.inputTs.push(ts);
   if(a==='pause'){setPaused(!G.paused);return}
   if(a==='sync-'||a==='sync+'){nudgeSync((a==='sync+'?1:-1)*(shiftDown?.25:.05));return}
   if(a==='cast'){setCast(!G.cast);return}
+  if(a==='tune'){showTune(T.panel.hidden);return}
   if(G.paused){if(a==='hit'||a==='ok')setPaused(false);return}
   if(!H.end.hidden)return;
   const g=activeGate();
@@ -355,14 +419,14 @@ function act(a,ts){if(!G)return;G.inputTs.push(ts);
   if(g){if(/^[1-4]$/.test(a))choose(g,+a-1);else if((a==='hit'||a==='ok')&&performance.now()-g.at>350)choose(g,G.lane,a==='ok');else if(a==='skip')skipGate(g);return}
   if(a==='hit'||a==='ok')press()}
 let touch=null;
-stage.addEventListener('pointerdown',ev=>{if(!G||ev.target.closest('button'))return;
+stage.addEventListener('pointerdown',ev=>{if(!G||ev.target.closest('button,.dv-tune'))return;
   touch={x:ev.clientX,y:ev.clientY,t:ev.timeStamp,id:ev.pointerId,type:ev.pointerType}},{passive:true});
 stage.addEventListener('pointerup',ev=>{if(!G||!touch||ev.pointerId!==touch.id)return;const t=touch;touch=null;
   let dx=ev.clientX-t.x,dy=ev.clientY-t.y;if(G.rot)[dx,dy]=[dy,-dx];
   if(Math.abs(dx)>36&&Math.abs(dx)>Math.abs(dy)*1.2)act(dx<0?'l':'r',t.t);
   else if(Math.abs(dy)>60&&dy>0)act('skip',t.t);
   else if(Math.hypot(dx,dy)<14)act('hit',t.t)});
-stage.addEventListener('pointermove',ev=>{if(!G||ev.pointerType!=='mouse'||touch)return;  // a mouse steers by where it points
+stage.addEventListener('pointermove',ev=>{if(!G||ev.pointerType!=='mouse'||touch||ev.target.closest('.dv-tune'))return;  // a mouse steers by where it points
   const r=stage.getBoundingClientRect(),f=G.rot?(ev.clientY-r.top)/r.height:(ev.clientX-r.left)/r.width,n=G.lanes.length;
   const l=clamp(Math.floor(f*n),0,n-1);if(l!==G.lane){G.lane=l;const g=activeGate();if(g)paintGate(g)}});
 H.gopts.addEventListener('click',ev=>{const b=ev.target.closest('.dv-o');const g=activeGate();if(!b||!g||performance.now()-g.at<350)return;G.inputTs.push(ev.timeStamp);choose(g,+b.dataset.i)});
@@ -384,7 +448,7 @@ function judge(h,v){h.j=v||-1;G.cnt[v]++;ST.judged.push(v);
   if(v){G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);const lane=G.lane===h.lane;
     G.score+=Math.round(v*(1+Math.min(3,Math.floor(G.combo/8)*.5))*(lane?1.5:1)*(h.big?2:1));
     const z=SHIP_Z-(h.t-G.t)*SPEED;spark(LANES3[h.lane],SHIP_Y+.2,z,LANECOL[h.lane],h.big?60:30);
-    if(v===300)flash(.16);G.beat=Math.min(1.4,G.beat+.5);
+    if(v===300)flash(.16);bump(.5);
     showJudge(v===300?(lane?'PERFECT+':'PERFECT'):v===100?'GREAT':'GOOD',v===300?'#ffd84f':v===100?'#35e8ff':'#c9d2ee');
     if(h.st)h.st.got=true}
   else{G.combo=0;showJudge('MISS','#ff5a7a')}
@@ -394,7 +458,8 @@ function judge(h,v){h.j=v||-1;G.cnt[v]++;ST.judged.push(v);
     if(acc>.9)G.od=Math.min(5,G.od+.5);else if(acc<.55)G.od=Math.max(0,G.od-.5)}
   ST.windows.push(windows(G.od)[2]);hud(true)}
 function showJudge(text,color){H.judge.textContent=text;H.judge.style.color=color;H.judge.classList.remove('go');void H.judge.offsetWidth;H.judge.classList.add('go')}
-function flash(a){if(calm())return;const now=performance.now();if(now-G.lastFlash<FLASH_GAP)return;G.lastFlash=now;G.flash=Math.max(G.flash,a);ST.flashes.push(now)}
+function bump(a){const now=performance.now();if(now-(G.lastBump||-1e9)<FLASH_GAP)return;G.lastBump=now;G.beat=Math.min(1.4,G.beat+a)}
+function flash(a){if(calm()||!T.v.flash)return;const now=performance.now();if(now-G.lastFlash<FLASH_GAP)return;G.lastFlash=now;G.flash=Math.max(G.flash,a);ST.flashes.push(now)}
 function toast(t){H.toast.textContent=t;H.toast.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>H.toast.classList.remove('on'),1800)}
 
 // ---------- decisions ----------
@@ -417,7 +482,7 @@ function resolveGate(g,sel){g.res=true;g.sel=sel.slice();if(G.qsrc){try{G.qsrc.s
     if(g.kind==='q'){const d=G.dec[g.entry.id]||(G.dec[g.entry.id]={});if(sel.length)d[g.qi]=sel.slice();else delete d[g.qi]}
     ST.decisions.push({kind:g.kind,sel:sel.slice()})}
   paintGate(g);hz(sel.length?[14,30,14]:8);flash(.12);
-  const x=G.lanes[sel.length?sel[0]:G.lane];spark(x,SHIP_Y+1,SHIP_Z-GATE_LEAD*SPEED,sel.length?COL.y:COL.w,50);G.beat=1.2;
+  const x=G.lanes[sel.length?sel[0]:G.lane];spark(x,SHIP_Y+1,SHIP_Z-GATE_LEAD*SPEED,sel.length?COL.y:COL.w,50);bump(1.2);
   setTimeout(()=>{if(G&&G.gates.every(x=>x!==g||x.res))H.gate.hidden=!activeGate()},420)}
 
 // ---------- per-frame update ----------
@@ -447,15 +512,15 @@ function update(dt){
   // beat: the voice's energy when the analyser has it, plus each word's onset
   let e=0;if(G.an&&G.phase==='narr'&&G.t>0){G.an.getByteFrequencyData(G.fft);let s=0;for(let i=1;i<10;i++)s+=G.fft[i];e=s/(9*255)}
   G.energy=lerp(G.energy,e,.2);
-  if(G.phase==='narr'){const k2=wordAt(G.t+CAP_BIAS);if(k2!==G.wordK){if(k2>=0&&k2>G.wordK){G.beat=Math.min(1.2,G.beat+.28);
+  if(G.phase==='narr'){const k2=wordAt(G.t+CAP_BIAS);if(k2!==G.wordK){if(k2>=0&&k2>G.wordK){/* no beat per word: speech runs at 2.5-4 words a second, a flicker rate */
         if(k2<G.words.length)ST.capLag.push((G.clock.time()-G.sync-G.words[k2].t0)*1000)}G.wordK=k2;caption()}}
-  G.beat*=Math.pow(.02,dt);G.flash*=Math.pow(.001,dt);if(G.phase!=='narr')G.flow=lerp(G.flow,.6,dt*.2);
+  G.beat*=Math.pow(.02,dt);G.flash*=Math.pow(.001,dt);{const k=1-Math.exp(-dt/SAFE.tau);G.pulse=(G.pulse||0)+(Math.min(1.4,G.beat)-(G.pulse||0))*k;G.flashS=(G.flashS||0)+(G.flash-(G.flashS||0))*k}if(G.phase!=='narr')G.flow=lerp(G.flow,.6,dt*.2);
   for(const p of G.parts){p.life-=dt;p.v[1]-=4*dt;for(let i=0;i<3;i++)p.p[i]+=p.v[i]*dt}G.parts=G.parts.filter(p=>p.life>0)}
 function wordAt(t){const W=G.words;if(!W.length||t<W[0].t0)return -1;let lo=0,hi=W.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(W[m].t0<=t)lo=m;else hi=m-1}return lo}
 function caption(){const k=G.wordK;if(k<0){H.cap.textContent='';return}const ci=G.chunkOf[k];const ch=G.chunks[ci];if(!ch)return;
   if(ci!==G.chunkK){G.chunkK=ci;H.cap.innerHTML=ch.map(i=>`<span data-w="${i}">${escH(G.words[i].w)}</span>`).join(' ')}
   for(const s of H.cap.children){const i=+s.dataset.w;s.className=i<k?'s':i===k?'n':''}}
-function spark(x,y,z,col,n){if(calm())n=Math.min(n,10);for(let i=0;i<n;i++){const a=Math.random()*6.283,b=Math.random()*2-1,sp=3+Math.random()*8;
+function spark(x,y,z,col,n){n=Math.round(n*T.v.parts);if(calm())n=Math.min(n,10);for(let i=0;i<n;i++){const a=Math.random()*6.283,b=Math.random()*2-1,sp=3+Math.random()*8;
   G.parts.push({p:[x,y,z],v:[Math.cos(a)*sp*Math.sqrt(1-b*b),b*sp+2,Math.sin(a)*sp*Math.sqrt(1-b*b)+SPEED*.3],life:.5+Math.random()*.5,c:col,s:.5+Math.random()})}
   if(G.parts.length>900)G.parts.splice(0,G.parts.length-900)}
 let hudK='';
@@ -513,22 +578,22 @@ const VS_FS=`#version 300 es
 const vec2 P[3]=vec2[3](vec2(-1,-1),vec2(3,-1),vec2(-1,3));out vec2 vUv;void main(){vec2 p=P[gl_VertexID];vUv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
 const FS_BG=`#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;
-uniform vec2 uRes;uniform float uTime,uTravel,uBeat,uEnergy,uCalm,uCamX,uF,uCH,uCC,uRoll;uniform vec3 uA,uB;uniform int uLasers;uniform float uCast;
+uniform vec2 uRes;uniform float uTime,uTravel,uBeat,uEnergy,uCalm,uCamX,uF,uCH,uCC,uRoll;uniform vec3 uA,uB;uniform int uLasers;uniform float uCast,uSky,uGrid,uLas,uStar;
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 void main(){vec2 uv=(gl_FragCoord.xy-.5*uRes)/uRes.y;float cr=cos(uRoll),sr=sin(uRoll);uv=vec2(cr*uv.x-sr*uv.y,sr*uv.x+cr*uv.y);
  vec3 col=mix(vec3(.004,.002,.014),vec3(.016,.005,.04),smoothstep(-.5,.6,uv.y));
- float r=length(uv*vec2(.55,1.));col+=uB*(.012/(r*r*9.+.05))*(.5+.6*uEnergy+.25*uBeat);
- col+=uA*.018*exp(-abs(uv.y)*26.);
+ float r=length(uv*vec2(.55,1.));col+=uSky*uB*(.012/(r*r*9.+.05))*(.5+.6*uEnergy+.25*uBeat);
+ col+=uSky*uA*.018*exp(-abs(uv.y)*26.);
  float dy=2.*uv.y/uF;
  if(abs(dy)>.0005){bool fl=dy<0.;float D=(fl?uCH:uCC)/abs(dy);float wx=uCamX+D*2.*uv.x/uF;
   vec2 g=vec2((wx+1.3)/2.6,(D+uTravel)/4.);vec2 w=fwidth(g);vec2 d=abs(fract(g+.5)-.5);
   vec2 ln=1.-smoothstep(vec2(0.),w*(1.6+uCast*1.4)+.012+uCast*.01,d);float line=max(ln.x,ln.y)*clamp(1.-max(w.x,w.y)*1.4,0.,1.);
-  float fade=exp(-D*.016);vec3 lc=fl?uA:uB*.5;col+=lc*line*fade*(fl?.8:.22)*(.75+uBeat*.5);}
+  float fade=exp(-D*.016)*(fl?smoothstep(3.,16.,D):1.);vec3 lc=fl?uA:uB*.5;/* the floor right under the camera is dim: it sweeps by fastest */col+=uGrid*lc*line*fade*(fl?.8:.22)*(.75+uBeat*.5);}
  for(int i=0;i<uLasers;i++){float fi=float(i);float sd=fi<3.?-1.:1.;vec2 org=vec2(sd*(1.05+.08*fi),-.42+.13*mod(fi,3.));
   float a=(sd<0.?.42:2.72)+sin(uTime*(.3+.06*fi)*(1.-uCalm*.85)+fi*1.9)*.38;vec2 dir=vec2(cos(a),sin(a));vec2 rel=uv-org;
   float al=dot(rel,dir);float pp=abs(dot(rel,vec2(-dir.y,dir.x)));
-  float beam=.0018/(pp+.0018)*smoothstep(0.,.3,al)*exp(-al*.55);col+=(mod(fi,2.)<1.?uA:uB)*beam*(.18+.6*uBeat+.3*uEnergy);}
- vec2 sg=floor(uv*140.);float s=h21(sg);col+=vec3(.6,.7,1.)*step(.9965,s)*smoothstep(.02,.3,uv.y)*(uCast>0.?.6:.5+.5*sin(uTime*2.+s*40.));
+  float beam=.0018/(pp+.0018)*smoothstep(0.,.3,al)*exp(-al*.55);col+=uLas*(mod(fi,2.)<1.?uA:uB)*beam*(.18+.6*uBeat+.3*uEnergy);}
+ vec2 sg=floor(uv*140.);float s=h21(sg);col+=uStar*vec3(.6,.7,1.)*step(.9965,s)*smoothstep(.02,.3,uv.y)*(uCast>0.?.6:.5+.5*sin(uTime*2.+s*40.));
  o=vec4(col,1.);}`;
 const VS_BOX=`#version 300 es
 layout(location=0)in vec3 aP;layout(location=1)in vec3 aN;layout(location=2)in vec3 iP;layout(location=3)in vec3 iS;layout(location=4)in vec4 iC;layout(location=5)in vec2 iR;
@@ -562,19 +627,29 @@ void main(){vec4 t=texture(uT,vec2(vUv.x,1.-vUv.y));t.rgb=pow(max(t.rgb,vec3(0.)
  float f=exp(-vZ*uFog*.6);vec3 col=t.rgb+uGlow*fr*2.2;float a=max(t.a,fr)*uAlpha*f;o=vec4(col*uAlpha*f,a);}`;
 const FS_DOWN=`#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform vec2 uH;uniform float uThr;
-void main(){vec3 s=texture(uT,vUv).rgb*4.+texture(uT,vUv-uH).rgb+texture(uT,vUv+uH).rgb+texture(uT,vUv+vec2(uH.x,-uH.y)).rgb+texture(uT,vUv-vec2(uH.x,-uH.y)).rgb;s/=8.;
+// First pass (uThr>0): a Karis average, each tap weighted 1/(1+luma), so a bright point a pixel wide
+// can't swing the glow of a whole region as it crosses pixels (the bloom "firefly" fix, Jimenez 2014).
+vec3 tap(vec2 uv,float wt,inout float ws){vec3 c=texture(uT,uv).rgb;float w=uThr>0.?wt/(1.+dot(c,vec3(.2126,.7152,.0722))):wt;ws+=w;return c*w;}
+void main(){float ws=0.;vec3 s=tap(vUv,4.,ws)+tap(vUv-uH,1.,ws)+tap(vUv+uH,1.,ws)+tap(vUv+vec2(uH.x,-uH.y),1.,ws)+tap(vUv-vec2(uH.x,-uH.y),1.,ws);s/=ws;
  if(uThr>0.){float br=max(s.r,max(s.g,s.b));float k=uThr*.5;float sf=clamp(br-uThr+k,0.,2.*k);sf=sf*sf/(4.*k+1e-4);s*=max(sf,br-uThr)/max(br,1e-4);}
  o=vec4(s,1.);}`;
 const FS_UP=`#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uT;uniform vec2 uH;
 void main(){vec2 h=uH;vec3 s=texture(uT,vUv+vec2(-2.*h.x,0)).rgb+texture(uT,vUv+vec2(-h.x,h.y)).rgb*2.+texture(uT,vUv+vec2(0,2.*h.y)).rgb+texture(uT,vUv+vec2(h.x,h.y)).rgb*2.
  +texture(uT,vUv+vec2(2.*h.x,0)).rgb+texture(uT,vUv+vec2(h.x,-h.y)).rgb*2.+texture(uT,vUv+vec2(0,-2.*h.y)).rgb+texture(uT,vUv+vec2(-h.x,-h.y)).rgb*2.;o=vec4(s/12.,1.);}`;
+// The glow, blended with last frame's: at low render scales a bright edge moving less than a pixel
+// changes which texels the small blur levels sample, and the glow would shimmer. Glow is soft, so
+// the blend leaves no visible trail.
+const FS_HIST=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uC,uP;uniform float uK;
+void main(){o=vec4(mix(texture(uC,vUv).rgb,texture(uP,vUv).rgb,uK),1.);}`;
 const FS_COMP=`#version 300 es
-precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS,uB;uniform float uBloom,uFlash,uAb,uTime,uVig,uGrain;
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS,uB;uniform float uBloom,uFlash,uAb,uTime,uVig,uGrain,uExpo,uLin;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){vec2 d=vUv-.5;vec3 c;if(uAb>0.){vec2 of=d*uAb;c=vec3(texture(uS,vUv+of).r,texture(uS,vUv).g,texture(uS,vUv-of).b);}else c=texture(uS,vUv).rgb;
- c+=texture(uB,vUv).rgb*uBloom+vec3(.5,.7,1.)*uFlash;c=aces(c*1.05);c*=1.-uVig*dot(d,d)*1.5;c=pow(c,vec3(1./2.2));
- c+=uGrain*(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*91.,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;o=vec4(c,1.);}`;
+ c+=texture(uB,vUv).rgb*uBloom+vec3(.5,.7,1.)*uFlash;c=aces(c*1.05*uExpo);c*=1.-uVig*dot(d,d)*1.5;c=pow(c,vec3(1./2.2));
+ c+=uGrain*(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*91.,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+ if(uLin>0.)c=pow(clamp(c,0.,1.),vec3(2.2));o=vec4(c,1.);}`;
 
 function glInit(){const g=G;g.gl=null;{const n=cv.cloneNode(false);cv.replaceWith(n);cv=n}
   let gl=null;try{gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:true,stencil:false,premultipliedAlpha:true,powerPreference:'high-performance'})}catch(_){}
@@ -589,7 +664,8 @@ function glInit(){const g=G;g.gl=null;{const n=cv.cloneNode(false);cv.replaceWit
   try{
     const R={hdr,thr:hdr?1:.62};
     R.bg=prog(VS_FS,FS_BG);R.box=prog(VS_BOX,FS_BOX);R.field=prog(VS_FIELD,FS_PT);R.part=prog(VS_PART,FS_PT);R.panel=prog(VS_PANEL,FS_PANEL);
-    R.down=prog(VS_FS,FS_DOWN);R.up=prog(VS_FS,FS_UP);R.comp=prog(VS_FS,FS_COMP);
+    R.down=prog(VS_FS,FS_DOWN);R.up=prog(VS_FS,FS_UP);R.comp=prog(VS_FS,FS_COMP);R.hist=prog(VS_FS,FS_HIST);
+    if(window.__diveProbe){R.pstate=prog(VS_FS,FS_PSTATE);R.pmark=prog(VS_FS,FS_PMARK)}  // test only
     R.empty=gl.createVertexArray();
     // unit cube: 24 vertices with face normals
     const P=[],N=[],I=[];const faces=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
@@ -629,6 +705,7 @@ function freeTarget(x){const gl=G.gl;gl.deleteTexture(x.t);gl.deleteFramebuffer(
 function resizeTargets(){const gl=G.gl,R=G.R,s=cssSize();const w=Math.max(160,Math.round(s.w*s.d*G.q)),h=Math.max(90,Math.round(s.h*s.d*G.q));
   cv.width=w;cv.height=h;if(R.scene)freeTarget(R.scene);(R.blur||[]).forEach(freeTarget);
   R.scene=target(w,h,true);R.blur=[];let bw=w,bh=h;for(let i=0;i<5;i++){bw=Math.max(2,bw>>1);bh=Math.max(2,bh>>1);R.blur.push(target(bw,bh,false))}
+  (R.bh||[]).forEach(freeTarget);R.bh=[0,1].map(()=>target(R.blur[0].w,R.blur[0].h,false));R.bhi=0;R.bhFresh=true;
   R.w=w;R.h=h;G.resize=false;ST.scale.push({t:performance.now(),q:G.q,w,h})}
 
 // The governor: every half second (and at least 3 frames), if the slow frames miss the 60 Hz
@@ -658,11 +735,11 @@ function box(x,y,z,sx,sy,sz,c,em,ry,rz){const R=G.R;if(IN>=R.MAXI)return;const a
 function frameRect(x,y,z,w,h,th,c,em){box(x,y+h/2,z,w+th,th,th,c,em);box(x,y-h/2,z,w+th,th,th,c,em);box(x-w/2,y,z,th,h,th,c,em);box(x+w/2,y,z,th,h,th,c,em)}
 
 function render(dt,ts){const gl=G.gl;if(!gl)return;const R=G.R;if(G.resize)resizeTargets();
-  const s=cssSize(),aspect=s.w/s.h,c=calm(),fov=(c?62:66+Math.min(8,Math.max(0,-G.t)*2.6))*Math.PI/180,f=1/Math.tan(fov/2);
-  const roll=c?0:clamp(-G.shipV*.011,-.055,.055),bob=c?0:Math.sin(ts/900)*.06;
+  const s=cssSize(),aspect=s.w/s.h,c=calm(),cam=c?0:T.v.camera,fov=(62+cam*(4+Math.min(8,Math.max(0,-G.t)*2.6)))*Math.PI/180,f=1/Math.tan(fov/2);
+  const roll=cam*clamp(-G.shipV*.011,-.055,.055),bob=cam*Math.sin(ts/900)*.06;
   const VP=mul(persp(f,aspect,.1,FAR),viewM(G.camX,bob,0,roll)),travel=G.t*SPEED,time=ts/1000;
   // instances: tunnel rings, lane rails, beats with approach rings, stations' frames, gates, the ship
-  IN=0;const beat=G.beat;
+  IN=0;const beat=(G.pulse||0)*SAFE.pulse*T.v.pulse*(c?0:1);
   const k0=Math.floor((G.t-1)/RING_DT),k1=Math.ceil((G.t+(FAR+SHIP_Z)/SPEED)/RING_DT);
   for(let k=k0;k<=k1;k++){const z=zAt(k*RING_DT);if(z>-2.5||z<-FAR)continue;const pulse=1+beat*.06*(k%4===0?1:.4),cc=k%2?COL.m:COL.c,near=clamp((-z-2.5)/8,0,1);
     const w=13.5*pulse,h=7.6*pulse,yc=(FLOOR_Y+CEIL_Y)/2;frameRect(0,yc,z,w,h,.09,cc,near*(.5+beat*.7+(k%8===0?.9:0)))}
@@ -673,29 +750,31 @@ function render(dt,ts){const gl=G.gl;if(!gl)return;const R=G.R;if(G.resize)resiz
       box(x,SHIP_Y,z,sz,sz,sz,miss?[.6,.12,.2]:col,miss?.4:1.3+beat*.5,sp*.25,.785);
       const ap=h.t-G.t;if(ap>0&&ap<1){const r=sz*(1+2.4*ap);frameRect(x,SHIP_Y,z,r,r,.06,col,2.2*(1-ap)+.4)}}}
   for(const st of G.stations)st.pose=stationPose(st);
-  if(G.phase==='decide'||G.phase==='done')for(const g of G.gates){if(g.done)continue;const z=zAt(g.t);if(z<-FAR||z>8)continue;const L=lanesFor(g.opts.length),gw=L.length>1?L[1]-L[0]:3.8;
+  if(G.phase==='decide'||G.phase==='done')for(const g of G.gates){if(g.done)continue;const z=zAt(g.t);if(z<-FAR||z>-5)continue;const L=lanesFor(g.opts.length),gw=L.length>1?L[1]-L[0]:3.8,
+    near=clamp((-z-5)/9,0,1);  // a gate fades as it nears the ship, so its edges never sweep the screen
     L.forEach((x,i)=>{const on=g.sel&&g.sel.includes(i),here=g.active&&!g.res&&i===G.lane,rec=g.opts[i].rec;
-      const col=on?COL.w:rec?COL.y:i%2?COL.m:COL.c,em=(on?3.2:here?2.4:.9)+beat*.6;frameRect(x,SHIP_Y+1.55,z,gw*.86,4.3,here||on?.18:.1,col,em);
+      const col=on?COL.w:rec?COL.y:i%2?COL.m:COL.c,em=((on?1.8:here?2.2:.9)+beat*.6)*near;frameRect(x,SHIP_Y+1.55,z,gw*.86,4.3,here||on?.18:.1,col,em);
       box(x,FLOOR_Y+.04,z,gw*.86,.05,.9,col,em*.8)})}
   // ship: hull, wings, cockpit, engine; banks with lateral speed
   const sx=G.shipX,sy=SHIP_Y+(c?0:Math.sin(ts/420)*.07),bank=c?0:clamp(-G.shipV*.05,-.5,.5);
   const part=(ox,oy,oz,w,h,d,col,em)=>{const cb=Math.cos(bank),sb=Math.sin(bank);box(sx+ox*cb-oy*sb,sy+ox*sb+oy*cb,SHIP_Z+oz,w,h,d,col,em,0,bank)};
-  part(0,0,0,.7,.32,1.7,[.5,.9,1.4],1.1);part(0,-.04,.2,2.4,.07,.7,COL.c,1.6);part(0,.22,-.25,.34,.2,.6,COL.m,1.8);
+  part(0,0,0,.7,.32,1.7,T.ship,1.1);part(0,-.04,.2,2.4,.07,.7,COL.c,1.6);part(0,.22,-.25,.34,.2,.6,COL.m,1.8);
   part(-.32,0,.9,.22,.2,.12,[1.8,.6,.15],4+beat*2);part(.32,0,.9,.22,.2,.12,[1.8,.6,.15],4+beat*2);
-  if(!c&&G.tier<2)for(let i=0;i<2;i++)G.parts.push({p:[sx+(i?.32:-.32),sy,SHIP_Z+1.1],v:[(Math.random()-.5)*.6,(Math.random()-.5)*.6,SPEED*.5],life:.25,c:[1.8,.6,.15],s:.45});
+  if(!c&&G.tier<2&&T.v.parts>0)for(let i=0;i<2;i++)G.parts.push({p:[sx+(i?.32:-.32),sy,SHIP_Z+1.1],v:[(Math.random()-.5)*.6,(Math.random()-.5)*.6,SPEED*.5],life:.25,c:[1.8,.6,.15],s:.45});
   gl.bindFramebuffer(gl.FRAMEBUFFER,R.scene.f);gl.viewport(0,0,R.w,R.h);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   // background (no depth)
   gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.useProgram(R.bg.p);gl.bindVertexArray(R.empty);const u=R.bg.u;
-  gl.uniform2f(u.uRes,R.w,R.h);gl.uniform1f(u.uTime,time);gl.uniform1f(u.uTravel,travel+(c?0:time*2));gl.uniform1f(u.uBeat,beat);gl.uniform1f(u.uEnergy,G.energy);
+  gl.uniform2f(u.uRes,R.w,R.h);gl.uniform1f(u.uTime,time);gl.uniform1f(u.uTravel,travel+(c?0:time*2*T.v.drift));gl.uniform1f(u.uBeat,beat);gl.uniform1f(u.uEnergy,G.energy);
   gl.uniform1f(u.uCalm,c?1:0);gl.uniform1f(u.uCamX,G.camX);gl.uniform1f(u.uF,f);gl.uniform1f(u.uCH,-FLOOR_Y+bob);gl.uniform1f(u.uCC,CEIL_Y-bob);gl.uniform1f(u.uRoll,-roll);
-  gl.uniform1i(u.uLasers,G.tier>1?0:6);gl.uniform1f(u.uCast,G.cast?1:0);gl.uniform3f(u.uA,.15,.75,1.4);gl.uniform3f(u.uB,1.3,.2,1);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.uniform1i(u.uLasers,G.tier>1||!T.v.lasers?0:6);gl.uniform1f(u.uCast,G.cast?1:0);gl.uniform3fv(u.uA,T.a);gl.uniform3fv(u.uB,T.b);
+  gl.uniform1f(u.uSky,T.v.sky);gl.uniform1f(u.uGrid,T.v.grid);gl.uniform1f(u.uLas,T.v.lasers);gl.uniform1f(u.uStar,T.v.stars);gl.drawArrays(gl.TRIANGLES,0,3);
   // geometry
   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.useProgram(R.box.p);gl.uniformMatrix4fv(R.box.u.uVP,false,VP);gl.uniform3f(R.box.u.uFogC,.01,.004,.03);gl.uniform1f(R.box.u.uFog,.0075);
   gl.bindVertexArray(R.boxVao);gl.bindBuffer(gl.ARRAY_BUFFER,R.instBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,R.inst,0,IN*12);gl.drawElementsInstanced(gl.TRIANGLES,R.boxN,gl.UNSIGNED_SHORT,0,IN);
   // additive light: star field and sparks
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);const px=R.h*.045;
-  gl.useProgram(R.field.p);gl.uniformMatrix4fv(R.field.u.uVP,false,VP);gl.uniform1f(R.field.u.uTravel,travel*1.4+(c?time*2:time*9));gl.uniform1f(R.field.u.uPx,px);gl.uniform1f(R.field.u.uRange,240);
-  gl.bindVertexArray(R.fieldVao);gl.drawArrays(gl.POINTS,0,G.tier>1?R.nField>>2:R.nField);
+  if(T.v.stars>0){gl.useProgram(R.field.p);gl.uniformMatrix4fv(R.field.u.uVP,false,VP);gl.uniform1f(R.field.u.uTravel,travel*1.4+(c?time*2:time*9)*T.v.drift);gl.uniform1f(R.field.u.uPx,px);gl.uniform1f(R.field.u.uRange,240);
+  gl.bindVertexArray(R.fieldVao);gl.drawArrays(gl.POINTS,0,G.tier>1?R.nField>>2:R.nField);}
   const n=Math.min(G.parts.length,1000);if(n){const d=R.partData;for(let i=0;i<n;i++){const p=G.parts[i],o=i*8,a=clamp(p.life*2,0,1);
       d[o]=p.p[0];d[o+1]=p.p[1];d[o+2]=p.p[2];d[o+3]=p.s;d[o+4]=p.c[0]*1.6;d[o+5]=p.c[1]*1.6;d[o+6]=p.c[2]*1.6;d[o+7]=a}
     gl.useProgram(R.part.p);gl.uniformMatrix4fv(R.part.u.uVP,false,VP);gl.uniform1f(R.part.u.uPx,px*1.4);gl.bindVertexArray(R.partVao);gl.bindBuffer(gl.ARRAY_BUFFER,R.partBuf);
@@ -707,10 +786,10 @@ function render(dt,ts){const gl=G.gl;if(!gl)return;const R=G.R;if(G.resize)resiz
     gl.uniform1i(R.panel.u.uT,0);gl.uniform3f(R.panel.u.uPos,P.x,P.y,P.z);gl.uniform2f(R.panel.u.uSize,9.2,5.175);gl.uniform1f(R.panel.u.uRotY,P.ry);gl.uniform1f(R.panel.u.uAlpha,P.a);
     const gc=st.got?COL.y:st.side<0?COL.m:COL.c;gl.uniform3f(R.panel.u.uGlow,gc[0]*(1+beat*.3),gc[1]*(1+beat*.3),gc[2]*(1+beat*.3));gl.drawArrays(gl.TRIANGLE_STRIP,0,4)}
   if(G.phase==='decide'||G.phase==='done')for(const g of G.gates){const z=zAt(g.t);if(g.done){if(g.tex){g.tex.forEach(t=>gl.deleteTexture(t));g.tex=null}continue}
-    if(z<-90||z>0)continue;const L=lanesFor(g.opts.length),gw=L.length>1?L[1]-L[0]:3.8,a=clamp((90+z)/30,0,1);
+    if(z<-90||z>-5)continue;const L=lanesFor(g.opts.length),gw=L.length>1?L[1]-L[0]:3.8,a=clamp((90+z)/30,0,1)*clamp((-z-5)/9,0,1);
     if(!g.tex)g.tex=g.opts.map((o,i)=>optTex(o,i));
     L.forEach((x,i)=>{const on=g.sel&&g.sel.includes(i),here=g.active&&!g.res&&i===G.lane;gl.bindTexture(gl.TEXTURE_2D,g.tex[i]);gl.uniform1i(R.panel.u.uT,0);
-      gl.uniform3f(R.panel.u.uPos,x,SHIP_Y+2.55,z);gl.uniform2f(R.panel.u.uSize,gw*.78,gw*.39);gl.uniform1f(R.panel.u.uRotY,0);gl.uniform1f(R.panel.u.uAlpha,a*(g.res&&!on?.35:1));
+      gl.uniform3f(R.panel.u.uPos,x,SHIP_Y+2.55,z+.12);  /* just in front of the arch: coplanar quads z-fight and shimmer */gl.uniform2f(R.panel.u.uSize,gw*.78,gw*.39);gl.uniform1f(R.panel.u.uRotY,0);gl.uniform1f(R.panel.u.uAlpha,a*(g.res&&!on?.35:1));
       const gc=on?COL.y:here?COL.c:[.3,.3,.45];gl.uniform3f(R.panel.u.uGlow,gc[0],gc[1],gc[2]);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)})}
   for(const st of G.stations)if(st.tex&&!st.pose&&st.t<G.t-2){gl.deleteTexture(st.tex);st.tex=null;st.spent=true}
   gl.disable(gl.BLEND);gl.disable(gl.DEPTH_TEST);gl.depthMask(true);
@@ -721,11 +800,56 @@ function render(dt,ts){const gl=G.gl;if(!gl)return;const R=G.R;if(G.resize)resiz
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(R.up.p);
   for(let i=blur.length-1;i>0;i--){const s2=blur[i],d=blur[i-1];gl.bindFramebuffer(gl.FRAMEBUFFER,d.f);gl.viewport(0,0,d.w,d.h);gl.bindTexture(gl.TEXTURE_2D,s2.t);
     gl.uniform1i(R.up.u.uT,0);gl.uniform2f(R.up.u.uH,.5/s2.w,.5/s2.h);gl.drawArrays(gl.TRIANGLES,0,3)}
-  gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(R.comp.p);
-  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,R.scene.t);gl.uniform1i(R.comp.u.uS,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,R.blur[0].t);gl.uniform1i(R.comp.u.uB,1);
-  gl.uniform1f(R.comp.u.uBloom,G.tier>1?0:.62);gl.uniform1f(R.comp.u.uFlash,G.flash);gl.uniform1f(R.comp.u.uAb,c||G.cast?0:.0025+beat*.004);gl.uniform1f(R.comp.u.uGrain,G.cast?0:1);gl.uniform1f(R.comp.u.uTime,time);gl.uniform1f(R.comp.u.uVig,1);
-  gl.drawArrays(gl.TRIANGLES,0,3);gl.activeTexture(gl.TEXTURE0);
+  gl.disable(gl.BLEND);let glow=R.blur[0].t;
+  if(blur.length){const dst=R.bh[R.bhi],prev=R.bh[1-R.bhi];gl.bindFramebuffer(gl.FRAMEBUFFER,dst.f);gl.viewport(0,0,dst.w,dst.h);gl.useProgram(R.hist.p);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,R.blur[0].t);gl.uniform1i(R.hist.u.uC,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,prev.t);gl.uniform1i(R.hist.u.uP,1);
+    gl.uniform1f(R.hist.u.uK,R.bhFresh?0:Math.pow(.55,Math.min(dt,.1)*60));gl.drawArrays(gl.TRIANGLES,0,3);R.bhFresh=false;glow=dst.t;R.bhi=1-R.bhi}
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);gl.useProgram(R.comp.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,R.scene.t);gl.uniform1i(R.comp.u.uS,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,glow);gl.uniform1i(R.comp.u.uB,1);
+  gl.uniform1f(R.comp.u.uBloom,G.tier>1?0:.62*T.v.bloom);gl.uniform1f(R.comp.u.uFlash,c?0:Math.min(SAFE.flash,G.flashS||0)*T.v.flash);gl.uniform1f(R.comp.u.uAb,c||G.cast?0:(.0025+beat*.004)*T.v.fringe);
+  gl.uniform1f(R.comp.u.uGrain,G.cast?0:T.v.grain);gl.uniform1f(R.comp.u.uExpo,T.v.expo);gl.uniform1f(R.comp.u.uTime,time);gl.uniform1f(R.comp.u.uVig,T.v.vig);
+  gl.drawArrays(gl.TRIANGLES,0,3);if(G.probe)probe(gl,R);gl.activeTexture(gl.TEXTURE0);
   if(++G.frameN<=120||G.frameN%120===0){const e=gl.getError();if(e)ST.glErrors++}}
+
+// Test only (window.__diveProbe = {delta, dark, win}, set by the E2E, which owns the thresholds).
+// Flash analysis the way PEAT does it, per pixel: the WebGL frame as shown, in linear light, feeds a
+// per-pixel tracker; a pixel reverses when its relative luminance moves `delta` against its last
+// extreme with the darker state under `dark`. Each pixel marks whether it reversed up or down within
+// the last `win` seconds, and the GPU's mipmaps average those marks into cells, so the E2E reads the
+// exact share of each cell that flashed together, not a cell average a thin line can swing.
+const FS_PSTATE=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uL,uS;uniform float uDt,uFirst,uDelta,uDark;
+void main(){float L=dot(texture(uL,vUv).rgb,vec3(.2126,.7152,.0722));vec4 s=texture(uS,vUv);
+ if(uFirst>0.){o=vec4(L,L,0.,100.);return;}
+ float lo=min(s.r,L),hi=max(s.g,L),d=s.b,age=min(s.a+uDt,100.);
+ if(L-lo>=uDelta&&lo<uDark&&d<.5){d=1.;lo=L;hi=L;age=0.;}
+ else if(hi-L>=uDelta&&L<uDark&&d>-.5){d=-1.;lo=L;hi=L;age=0.;}
+ o=vec4(lo,hi,d,age);}`;
+const FS_PMARK=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS;uniform float uWin;
+void main(){vec4 s=texture(uS,vUv);float r=s.a<=uWin?1.:0.;o=vec4(s.b>.5?r:0.,s.b<-.5?r:0.,0.,1.);}`;
+function probeTex(gl,w,h,levels,fmt){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,levels,fmt,w,h);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.bindTexture(gl.TEXTURE_2D,null);return t}
+function probeFb(gl,t,level){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,level);return f}
+function probe(gl,R){const P=window.__diveProbe;if(!R.hdr){ST.probeOff=true;return}
+  if(!R.pr||R.pr.w!==R.w||R.pr.h!==R.h){if(R.pr){[R.pr.lin,R.pr.mark,...R.pr.st].forEach(t=>gl.deleteTexture(t));R.pr.fbs.forEach(f=>gl.deleteFramebuffer(f))}
+    const w=R.w,h=R.h,L=Math.max(0,Math.floor(Math.log2(h/9))),lin=probeTex(gl,w,h,1,gl.RGBA8),mark=probeTex(gl,w,h,L+1,gl.RGBA8),st=[0,1].map(()=>probeTex(gl,w,h,1,gl.RGBA16F));
+    R.pr={w,h,L,cw:Math.max(1,w>>L),ch:Math.max(1,h>>L),lin,mark,st,i:0,first:true,last:performance.now(),
+      fLin:probeFb(gl,lin,0),fMark:probeFb(gl,mark,0),fCell:probeFb(gl,mark,L),fSt:st.map(t=>probeFb(gl,t,0))};
+    R.pr.fbs=[R.pr.fLin,R.pr.fMark,R.pr.fCell,...R.pr.fSt];R.pr.px=new Uint8Array(R.pr.cw*R.pr.ch*4)}
+  const p=R.pr,now=performance.now(),dt=(now-p.last)/1000;p.last=now;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fLin);gl.viewport(0,0,p.w,p.h);gl.uniform1f(R.comp.u.uLin,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.uniform1f(R.comp.u.uLin,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fSt[1-p.i]);gl.useProgram(R.pstate.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.lin);gl.uniform1i(R.pstate.u.uL,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,p.st[p.i]);gl.uniform1i(R.pstate.u.uS,1);
+  gl.uniform1f(R.pstate.u.uDt,dt);gl.uniform1f(R.pstate.u.uFirst,p.first?1:0);gl.uniform1f(R.pstate.u.uDelta,P.delta);gl.uniform1f(R.pstate.u.uDark,P.dark);gl.drawArrays(gl.TRIANGLES,0,3);
+  p.i=1-p.i;p.first=false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fMark);gl.useProgram(R.pmark.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.st[p.i]);gl.uniform1i(R.pmark.u.uS,0);
+  gl.uniform1f(R.pmark.u.uWin,P.win);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,p.mark);gl.generateMipmap(gl.TEXTURE_2D);gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fCell);gl.readPixels(0,0,p.cw,p.ch,gl.RGBA,gl.UNSIGNED_BYTE,p.px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
+  const n=p.cw*p.ch,out=new Uint8Array(2*n);for(let k=0;k<n;k++){out[2*k]=p.px[4*k];out[2*k+1]=p.px[4*k+1]}
+  G.luma.push({t:now-ST.launchAt,w:p.cw,h:p.ch,l:out})}
 
 // A station flies in, slows to a stop beside the track while the narration covers it, then
 // sweeps past as the next one arrives. Returns null when it's off stage.
