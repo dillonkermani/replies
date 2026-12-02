@@ -1,9 +1,11 @@
-"""End to end: the dive (hold a reply's play button) in a real browser, held to flow-state thresholds.
+"""End to end: the dive (hold a reply's play button) in a real browser, held to usability and comfort thresholds.
 
 A real server runs in a temporary home with a synthetic reply and question set; headless Chromium
-holds the play button with the mouse, flies the run, hits beats, picks gates and sends the answers.
-The only thing stubbed is POST /api/respond, which would otherwise type into (or resume) a real
-chat; its payload is checked against the server's own validation instead.
+holds the play button with the mouse, then uses the map the way a person would: steps through the
+points (the voice follows), clicks a card to jump to it, drags, zooms, takes the overview, answers
+the decisions by key and on the map, and sends the answers. The only thing stubbed is POST
+/api/respond, which would otherwise type into (or resume) a real chat; its payload is checked
+against the server's own validation instead.
 
 Skips unless Playwright is installed (CI's e2e job installs it). REPLIES_E2E_CHANNEL=chromium tests
 on the GPU (full Chromium, new headless); the default headless shell renders in software.
@@ -11,9 +13,9 @@ REPLIES_E2E_CPU_SLOWDOWN=4 throttles the page's CPU to stand in for a slow CI ru
     pip install playwright && python -m playwright install chromium
     python3 -I -m unittest discover -s tests -p "test_dive_e2e.py" -v
 
-Thresholds (research 2026-12-01). Frame-rate checks are relaxed under software rendering
-(SwiftShader on GPU-less CI), where the governor converging is what's asserted rather than raw fps;
-clock-driven checks (captions, hold, judgement windows) stay strict on any renderer.
+Thresholds (research 2026-12-01). A software renderer that can't hold even 30 fps (a GPU-less CI
+VM) has its frame timing reported rather than enforced (REPLIES_E2E_STRICT=1 enforces it);
+clock-driven checks (captions, hold, seeking) stay strict on any renderer.
 """
 import json
 import math
@@ -39,20 +41,20 @@ FRAME_MS = 1000 / 60
 # RAIL (web.dev/articles/rail): a 16.7 ms frame; p95 within ~1.2x of it on a GPU.
 GPU_P95_MS = 20.0
 GPU_P99_MS = 33.4
-GPU_MAX_MS = 100.0           # NVIDIA 2026 stutter study: single 225 ms spikes hurt play
+GPU_MAX_MS = 100.0           # NVIDIA 2026 stutter study: single 225 ms spikes hurt
 GPU_WORST_WINDOW_DROP = 0.05  # Chrome smoothness metric: worst 1 s window of dropped frames
 SW_P95_OVER_P50 = 2.0        # software: steady pacing rather than speed
 SW_MAX_MS = 250.0
-SW_WORST_WINDOW_DROP = 0.15   # at the converged scale
-GOVERNOR_MAX_FLIPS_PER_5S = 2     # direction reversals: one probe up and its undo
-GOVERNOR_SETTLE_S = 5.0          # settles within 5 s in software, 3 s on a GPU (one late climb back allowed)
+SW_WORST_WINDOW_DROP = 0.15
+SW_FLOORED_P95_MS = 2.5 * 1000 / 60   # at its lowest resolution a software renderer must still repaint at 24 fps
+SW_UNRENDERABLE_P50_MS = 2 * FRAME_MS  # under 30 fps: a machine that can't show the map
 INPUT_P95_MS = 50.0          # RAIL: handle input within 50 ms
-INPUT_SW_FRAMES = 3          # software: within three frames of the converged pace
+INPUT_SW_FRAMES = 3          # software: within three frames of its pace
+SEEK_TOLERANCE_S = 0.35      # a step or click lands the voice on the card's moment
 CAPTION_EARLY_MS = -45.0     # ITU-R BT.1359 detectability: 45 ms early ...
 CAPTION_LATE_MS = 60.0       # ... EBU R37: at most 60 ms late
 HOLD_MIN_MS, HOLD_MAX_MS = 400.0, 600.0   # AOSP long-press 400 ms, iOS minimumPressDuration 0.5 s
 HOLD_FIRST_FRAME_MS = 50.0   # the fill starts on the first frame (well inside 100 ms)
-JUDGE_MIN_WINDOW_MS = 150.0  # osu! OD5 "50" window: the loosest timing never drops below +-150 ms
 MAX_FLASHES_PER_S = 3        # WCAG 2.3.1
 FLASH_DELTA = 0.10           # WCAG 2.3.1 / ITU-R BT.1702: a flash is a pair of opposing changes in relative
 FLASH_DARK_MAX = 0.80        # luminance of 10% or more, where the darker state is below 0.80
@@ -60,12 +62,13 @@ FLASH_AREA = 0.25            # ... over at least a quarter of a 10-degree field 
 FIELD_DEG, SCREEN_DEG = 10.0, 40.0  # a projector filling 40 degrees of view (a front-row seat)
 CONCURRENT_MS = 167          # reversals this close together are one flash: half the period of a 3 Hz flash
 # The photosensitivity check runs with every slider at its brightest, busiest setting, read from the
-# page's own slider table (vignette at its minimum, as it only darkens; hues unchanged).
+# page's own slider table (hues unchanged).
 def worst_tune():
-    src = open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8").read()
+    with open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8") as fh:
+        src = fh.read()
     rows = re.findall(r"\['(\w+)','[^']+',(-?[\d.]+),(-?[\d.]+),", src[src.index("const TUNE_UI="):src.index("const TUNE_PRE=")])
-    assert len(rows) >= 15, rows
-    return {k: (float(lo) if k == "vig" else float(hi)) for k, lo, hi in rows if not k.startswith("hue")}
+    assert len(rows) >= 9, rows
+    return {k: float(hi) for k, lo, hi in rows if not k.startswith("hue")}
 CAPTION_MIN_CAP_HEIGHT = 0.04  # proav.de 4 mm per metre of viewing distance -> 4% of the stage height
 CAPTION_LIT_CONTRAST = 7.0   # WCAG AAA
 CAPTION_TEXT_CONTRAST = 4.5  # WCAG AAA for large text
@@ -331,18 +334,6 @@ class FlashDetector(unittest.TestCase):
         # full-contrast stripes 4 px apart sweeping across at 30 px/s: every pixel reverses, half each way
         self.assertEqual(self.run_frames(lambda t, x, y: .6 if int(x + t * 30) % 8 < 4 else .02), 0)
 
-    def test_a_hit_flash_alone_is_under_the_flash_threshold(self):
-        # A hit flash adds (.5,.7,1) x its cap to the frame before the dive's ACES tone map (FS_COMP).
-        # At the brightest Brightness setting, on black, it must brighten the screen by under 10%
-        # relative luminance, so a flash can never be a WCAG transition on its own.
-        src = open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8").read()
-        cap = float(re.search(r"const SAFE=\{flash:([\d.]+)", src).group(1))
-        expo = worst_tune()["expo"]
-        self.assertIn("c+=texture(uB,vUv).rgb*uBloom+vec3(.5,.7,1.)*uFlash;c=aces(c*1.05*uExpo);", src)
-        aces = lambda x: max(0.0, min(1.0, (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14)))
-        rgb = [aces(k * cap * 1.05 * expo) for k in (.5, .7, 1.0)]
-        self.assertLess(.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], FLASH_DELTA)
-
     def test_staggered_flashing_is_counted_once(self):
         # every pixel flashes at 5 Hz, phases spread 0.2 s across the screen (0.05 s within a field)
         w = self.W * self.CELL
@@ -428,7 +419,7 @@ class DiveEndToEnd(unittest.TestCase):
         page.mouse.up()
         return mid, armed
 
-    def test_full_run_keeps_flow_thresholds(self):
+    def test_full_run_on_the_map(self):
         ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};")
         sent = []
 
@@ -457,44 +448,81 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "__dive.stats().fullscreen", 3000)
         self.assertEqual(page.evaluate("document.fullscreenElement&&document.fullscreenElement.id"), "dive")
 
-        # 2. the narration: steer and hit beats as they arrive
+        # 2. the map: the reply, its points in spoken order, the decisions with their options
         wait_js(page, "__dive.stats().phase==='narr'&&__dive.stats().t>0", 15000)
-        # every visual is a station at its spoken time; the flow has only a share f of the clip
-        times = {s["kind"]: s["t"] for s in page.evaluate("__dive.stations()")}
-        self.assertAlmostEqual(times["flow"], 0.52 * 10, delta=0.6, msg=times)
-        self.assertLess(times["callout"], times["flow"])
-        self.assertLess(times["flow"], times["compare"])
-        caption_checked = False
-        deadline = time.time() + DUR + 10
-        while time.time() < deadline:
-            s = page.evaluate("({p:__dive.stats().phase,n:__dive.nextHit(),lane:__dive.stats().t})")
-            if s["p"] != "narr":
-                break
-            n = s["n"]
-            if not caption_checked and page.evaluate("!!document.querySelector('.dv-cap .n')"):
-                self.check_caption(page)
-                caption_checked = True
-            if n and n["in"] < .12:
-                time.sleep(max(0, n["in"] - .012))
-                page.keyboard.press("Space")
-                time.sleep(.05)
-            else:
-                time.sleep(.02)
-        self.assertTrue(caption_checked, "captions should have shown")
-        st = page.evaluate("__dive.stats()")
-        hits = [v for v in st["judged"] if v > 0]
-        self.assertGreaterEqual(len(hits), 3, f"the bot should land beats: {st['judged']}")
+        nodes = page.evaluate("__dive.nodes()")
+        kinds = [n["kind"] for n in nodes]
+        self.assertEqual(kinds[:5], ["root", "callout", "flow", "compare", "hub"], kinds)
+        self.assertEqual(kinds.count("todo"), 2)
+        self.assertEqual(kinds.count("q"), 1)
+        self.assertEqual(kinds.count("opt"), 2 + 2 + 3)
+        pts = {n["kind"]: n for n in nodes}
+        self.assertAlmostEqual(pts["flow"]["t"], 0.52 * 10, delta=0.6, msg=pts)  # the flow has only a share f of the clip
+        self.assertLess(pts["callout"]["x"], pts["flow"]["x"])
+        self.assertLess(pts["flow"]["x"], pts["compare"]["x"])
+        # drawn at the screen's own resolution (1.5x here), not scaled up
+        cvs = page.evaluate("__dive.stats().canvas")
+        # drawn at the screen's own pixels; a slow renderer may step down, but never under 1 per CSS px
+        st0 = page.evaluate("__dive.stats()")
+        want = 1.5 if st0["q"] == 1 else st0["dpr"]
+        self.assertGreaterEqual(st0["dpr"], 1)
+        self.assertEqual(cvs["w"], round(cvs["css"] * want))
+        self.assertEqual(cvs["h"], round(cvs["cssH"] * want))
+        if not self.software(st0):
+            self.assertEqual(st0["q"], 1, "a GPU keeps the full resolution")
+        wait_js(page, "!!document.querySelector('.dv-cap .n')", 5000)
+        self.check_caption(page)
 
-        # 3. the gates: two to-dos and one question
-        page.wait_for_selector(".dv-gate:not([hidden])", timeout=15000)
+        # 3. stepping: the arrow keys move between points and the voice follows
+        ids = [n["id"] for n in nodes]
+        page.keyboard.press("ArrowRight")
+        self.wait_on(page, pts["callout"])
+        page.keyboard.press("ArrowRight")
+        self.wait_on(page, pts["flow"])
+        page.keyboard.press("ArrowLeft")
+        self.wait_on(page, pts["callout"])
+        # dragging explores freely (Follow lets go) and a mouse wheel zooms
+        cam0 = page.evaluate("__dive.stats().cam")
+        self.drag(page)
+        st = page.evaluate("__dive.stats()")
+        self.assertFalse(st["follow"], "a drag hands the camera to you")
+        self.assertGreater(abs(st["cam"]["x"] - cam0["x"]) * st["cam"]["z"], 60)
+        page.mouse.wheel(0, 240)
+        page.wait_for_timeout(80)
+        self.assertLess(page.evaluate("__dive.stats().cam.z"), st["cam"]["z"])
+        # the overview fits every card on screen
+        page.keyboard.press("KeyO")
+        page.wait_for_timeout(1600)
+        box = page.locator(".dv-cv").bounding_box()
+        for n in nodes:
+            rr = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+            self.assertGreaterEqual(rr["x"], box["x"] - 1, n)
+            self.assertLessEqual(rr["x"] + rr["w"], box["x"] + box["width"] + 1, n)
+            self.assertGreaterEqual(rr["y"], box["y"] - 1, n)
+            self.assertLessEqual(rr["y"] + rr["h"], box["y"] + box["height"] + 1, n)
+        # clicking a card jumps there, voice and all
+        self.click_card(page, pts["root"])
+        self.wait_on(page, pts["root"])
+        self.assertTrue(page.evaluate("__dive.stats().follow"))
+        # after exploring, F comes back to where the voice is
+        self.drag(page)
+        self.assertFalse(page.evaluate("__dive.stats().follow"))
+        page.wait_for_timeout(300)
+        page.keyboard.press("KeyF")
+        st = page.evaluate("__dive.stats()")
+        self.assertTrue(st["follow"])
+        self.assertEqual(st["focus"], ids[st_cur(st, nodes)], "Follow returns to where the voice is")
+
+        # 4. the decisions open when the voice ends: two to-dos and one question
+        page.wait_for_selector(".dv-gate:not([hidden])", timeout=20000)
         self.assertIn("Run the migration", page.inner_text(".dv-gq"))
         page.keyboard.press("Digit1")                     # Done
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('Tell QA')", 10000)
-        page.keyboard.press("ArrowRight")                 # steer into "Still open" ...
-        page.keyboard.press("Space")                      # a press as the gate opens is a late beat, not a pick
+        page.keyboard.press("ArrowRight")                 # move to "Still open" ...
+        page.keyboard.press("Space")                      # a press as the panel opens isn't a choice
         page.wait_for_timeout(450)
-        self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a gate's first 350 ms must not choose")
-        page.keyboard.press("Space")                      # ... now it flies through "Still open"
+        self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a decision's first 350 ms must not choose")
+        page.keyboard.press("Space")                      # ... now it chooses "Still open"
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('stale entries')", 10000)
         self.assertEqual(page.locator(".dv-o.rec").count(), 1, "the recommended option is marked")
         # the keys and tap that end a run land the instant the summary appears (no CI round trip)
@@ -505,11 +533,17 @@ class DiveEndToEnd(unittest.TestCase):
                 document.querySelector(".dv-btn[data-a='send']").click();
                 window.__earlyDone = true;
             }).observe(end, {attributes: true}); }""")
-        page.keyboard.press("Digit2")                     # Invalidate on write
+        # answer on the map itself: click "Invalidate on write" (the question's second option)
+        page.wait_for_timeout(1200)  # the camera has settled on the question and its options
+        opt = [n for n in nodes if n["kind"] == "opt"][-2]
+        r = page.evaluate(f"__dive.rect({json.dumps(opt['id'])})")
+        gate = page.locator(".dv-gate").bounding_box()
+        self.assertLess(r["y"] + r["h"], gate["y"], "the options on the map sit clear of the decision panel")
+        page.mouse.click(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
         page.wait_for_selector(".dv-end:not([hidden])", timeout=15000)
         wait_js(page, "window.__earlyDone===true", 5000)
 
-        # 4. nothing is sent by the keys or taps that end the run ...
+        # 5. nothing is sent by the keys or taps that end the run ...
         page.wait_for_timeout(700)
         self.assertEqual(sent, [], "a key or tap as the summary appears must not send answers")
         # ... the summary applies the decisions through the real endpoints when asked
@@ -526,33 +560,27 @@ class DiveEndToEnd(unittest.TestCase):
         brief = json.loads(urllib.request.urlopen(f"{self.base}/api/brief?id={RID}").read())
         self.assertEqual(brief["checked"], ["1.0"], "only the to-do chosen as Done is ticked")
 
-        # 5. the numbers
+        # 6. the numbers
         st = page.evaluate("__dive.stats()")
         self.report(st)
-        self.assertTrue(st["webgl"], "WebGL2 should be up")
-        self.assertEqual(st["glErrors"], 0)
-        # Timing thresholds hold the dive to what a person sees on a machine that can render it. A
-        # software renderer still over budget at the lowest level (a GPU-less CI VM) can't show
-        # them: the run above still proves everything works, and the numbers are printed. A GPU
-        # is always held to them; run locally, or REPLIES_E2E_CPU_SLOWDOWN for a slow machine.
-        unrenderable = SOFTWARE.search(st["renderer"] or "") and st["floored"] and st["scaleNow"] == min(s["q"] for s in st["scale"])
-        if unrenderable and not os.environ.get("REPLIES_E2E_STRICT"):
-            print("  software renderer floored at its lowest level: timing thresholds reported, not enforced")
+        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+            print("  software renderer under 30 fps: frame timing reported, not enforced")
         else:
             self.check_frames(st)
             self.check_input(st)
-            self.assertTrue(st["capLag"], "caption timing should be measured")
-            for lag in st["capLag"]:
-                self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
-                self.assertLessEqual(lag, CAPTION_LATE_MS)
-        self.assertGreaterEqual(min(st["windows"]), JUDGE_MIN_WINDOW_MS)
+        self.assertTrue(st["capLag"], "caption timing should be measured")
+        for lag in st["capLag"]:
+            self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
+            self.assertLessEqual(lag, CAPTION_LATE_MS)
         self.check_photosensitive(page.evaluate("__dive.luma()"))
-        flashes = st["flashes"]
-        for i, t in enumerate(flashes):
-            self.assertLessEqual(sum(1 for u in flashes[i:] if u - t < 1000), MAX_FLASHES_PER_S)
+        self.assertEqual(st["flashes"], [])
         self.assertEqual(self.errors, [])
 
-        # 6. Esc leaves and puts the page back
+        # 7. Back to the map keeps everything; Esc leaves and puts the page back
+        page.wait_for_timeout(650)
+        page.click(".dv-btn[data-a='map']")
+        self.assertTrue(page.locator(".dv-end").is_hidden())
+        self.assertFalse(page.locator(".dv-doneb").is_hidden(), "the summary stays one click away")
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         wait_js(page, "!document.fullscreenElement", 3000)
@@ -569,57 +597,70 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(mid["a"], 0, "no shake with reduced motion")
         self.assertTrue(armed)
         wait_js(page, "__dive.stats().phase==='narr'&&__dive.stats().t>1.5", 15000)
-        page.keyboard.press("Space")
-        page.wait_for_timeout(1500)
-        st = page.evaluate("__dive.stats()")
-        self.assertEqual(st["flashes"], [], "no flashes with reduced motion")
+        page.keyboard.press("Space")                      # Space pauses the voice ...
+        page.wait_for_timeout(300)
+        t = page.evaluate("__dive.stats().t")
+        self.assertTrue(page.evaluate("__dive.stats().paused"))
+        page.wait_for_timeout(600)
+        self.assertAlmostEqual(page.evaluate("__dive.stats().t"), t, delta=.02, msg="paused means paused")
+        page.keyboard.press("Space")                      # ... and plays it again
+        page.wait_for_timeout(400)
+        self.assertGreater(page.evaluate("__dive.stats().t"), t + .2)
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(self.errors, [])
         ctx.close()
 
     # ---- helpers ----
-    def software(self, st):
-        return bool(SOFTWARE.search(st["renderer"] or ""))
+    def drag(self, page):
+        page.mouse.move(640, 330)
+        page.mouse.down()
+        page.mouse.move(520, 290, steps=6)
+        page.mouse.up()
 
-    def settled_at(self, st):
-        """ms after launch when the governor's opening burst of steps (same direction, each within
-        1.5 s of the last) ended, or warm-up if later. Steps after it answer new load."""
-        ch = st["scaleChanges"]
-        run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
-        first = st["frameAt"][0] if st["frameAt"] else 0  # loading time varies by machine: count from the first frame
-        end = ch[run - 1]["t"] - st["launchAt"] if run else 0
-        return max(first + WARMUP_MS, end + 1000)
+    def click_card(self, page, node):
+        """Click the middle of the part of a card that is on screen (a neighbour can be half off it)."""
+        r = page.evaluate(f"__dive.rect({json.dumps(node['id'])})")
+        box = page.locator(".dv-cv").bounding_box()
+        x0, x1 = max(r["x"], box["x"] + 8), min(r["x"] + r["w"], box["x"] + box["width"] - 8)
+        y0, y1 = max(r["y"], box["y"] + 90), min(r["y"] + r["h"], box["y"] + box["height"] - 140)
+        self.assertGreater(x1 - x0, 20, f"the card should be in view: {r}")
+        self.assertGreater(y1 - y0, 20, f"the card should be in view: {r}")
+        page.mouse.click((x0 + x1) / 2, (y0 + y1) / 2)
+
+    def wait_on(self, page, node):
+        """The step or click landed: focus on the card and the voice at its moment."""
+        wait_js(page, f"__dive.stats().focus==={json.dumps(node['id'])}", 3000)
+        page.wait_for_timeout(150)
+        t = page.evaluate("__dive.stats().t")
+        self.assertGreaterEqual(t, node["t"] - SEEK_TOLERANCE_S, node)
+        self.assertLessEqual(t, node["t"] + SEEK_TOLERANCE_S + .15, node)
+
+    def software(self, st):
+        return bool(SOFTWARE.search(st.get("gpu") or "")) or not st.get("gpu")
 
     def steady(self, st):
-        """Frame intervals once warmed up and settled."""
-        cut = self.settled_at(st)
-        return [d for d, at in zip(st["intervals"], st["frameAt"]) if at > cut]
+        """Frame intervals once warmed up."""
+        first = st["frameAt"][0] if st["frameAt"] else 0
+        return [d for d, at in zip(st["intervals"], st["frameAt"]) if at > first + WARMUP_MS]
+
+    def unrenderable(self, st):
+        return self.software(st) and pct(self.steady(st), .5) > SW_UNRENDERABLE_P50_MS
 
     def check_frames(self, st):
         iv = self.steady(st)
         self.assertGreater(len(iv), 60, "enough frames to judge")
         p50, p95, p99, mx = pct(iv, .5), pct(iv, .95), pct(iv, .99), max(iv)
-        # the governor: its opening burst of steps (toward what this renderer can hold) ends by the
-        # settle time, and after that no 5 s window holds more than one probe and its undo
-        ch = st["scaleChanges"]
-        settle = GOVERNOR_SETTLE_S if self.software(st) else GOVERNOR_SETTLE_S - 2
-        run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
-        if run:
-            first = st["frameAt"][0] if st["frameAt"] else 0
-            self.assertLessEqual((ch[run - 1]["t"] - st["launchAt"] - first) / 1000, settle, f"governor slow to settle: {ch}")
-        flips = [c["t"] for p, c in zip(ch, ch[1:]) if c["dir"] != p["dir"]]
-        for i, t in enumerate(flips):
-            self.assertLessEqual(sum(1 for u in flips[i:] if u - t < 5000), GOVERNOR_MAX_FLIPS_PER_5S, f"governor oscillating: {ch}")
-        if self.software(st):
-            self.assertLessEqual(p95 / p50, SW_P95_OVER_P50, f"uneven pacing p50={p50:.1f} p95={p95:.1f}")
+        if self.software(st) and st["q"] < 1 and st["dpr"] <= 1:
+            # stepped down as far as it goes (1 pixel per CSS px keeps text sharp): hold 24 fps, not 60
+            print(f"  software renderer at its lowest resolution: 24 fps enforced, not 60", file=sys.stderr)
+            self.assertLessEqual(p95, SW_FLOORED_P95_MS, f"p95={p95:.1f}")
             self.assertLessEqual(mx, SW_MAX_MS)
-            # "at the converged scale": the frames after the governor's last step (the slow frames
-            # before a step are what triggered it)
-            last = max([c["t"] - st["launchAt"] for c in st["scaleChanges"]] + [self.settled_at(st)])
-            conv = [d for d, at in zip(st["intervals"], st["frameAt"]) if at > last + 500]
-            if sum(conv) >= 2000:
-                self.assertLessEqual(worst_window_drop(conv), SW_WORST_WINDOW_DROP)
+        elif self.software(st):
+            # against 60 fps: a 120 Hz display shows 8.3 ms frames, and a 16.7 ms one there is still smooth
+            self.assertLessEqual(p95 / max(p50, FRAME_MS), SW_P95_OVER_P50, f"uneven pacing p50={p50:.1f} p95={p95:.1f}")
+            self.assertLessEqual(mx, SW_MAX_MS)
+            self.assertLessEqual(worst_window_drop(iv), SW_WORST_WINDOW_DROP)
         else:
             self.assertLessEqual(p95, GPU_P95_MS)
             self.assertLessEqual(p99, GPU_P99_MS)
@@ -627,24 +668,24 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertLessEqual(worst_window_drop(iv), GPU_WORST_WINDOW_DROP)
 
     def check_photosensitive(self, luma):
-        """The page's per-pixel flash tracker, read as cells about 1/20 of the width (see flash_rate)."""
+        """The page's per-pixel flash tracker, read as cells 1/48 of the width (see flash_rate)."""
         import base64
         raw = base64.b64decode(luma["b64"])
         frames, off = [], 0
         for t, w, h in luma["frames"]:
             frames.append((t, w, h, raw[off:off + 2 * w * h]))
             off += 2 * w * h
-        self.assertGreater(len(frames), 300, "the probe should see the run")
+        self.assertGreater(len(frames), 300, "the probe should see the run (it samples at 30 Hz)")
         worst, where, segs, screen = flash_rate(frames)
         print(f"  photosensitive: worst 10-degree field {worst} flashes/s ({where or 'none'}); "
-              f"{len(frames)} frames, {segs} sizes (sliders at their brightest)")
+              f"{len(frames)} frames (sliders at their brightest)")
         self.assertLessEqual(worst, MAX_FLASHES_PER_S, f"more than 3 flashes a second: {where}")
 
     def check_input(self, st):
         lat = st["inputLat"]
         self.assertTrue(lat, "inputs should be measured")
         if self.software(st):
-            self.assertLessEqual(pct(lat, .95), INPUT_SW_FRAMES * pct(self.steady(st), .5))
+            self.assertLessEqual(pct(lat, .95), INPUT_SW_FRAMES * max(FRAME_MS, pct(self.steady(st), .5)))
         else:
             self.assertLessEqual(pct(lat, .95), INPUT_P95_MS)
 
@@ -662,11 +703,20 @@ class DiveEndToEnd(unittest.TestCase):
 
     def report(self, st):
         iv = self.steady(st)
-        print(f"\n  renderer={st['renderer']!r} hdr={st['hdr']} scale={st['scaleNow']} floored={st['floored']} "
-              f"tier={st['tier']} changes={len(st['scaleChanges'])} settled={self.settled_at(st) / 1000:.1f}s\n  frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} "
-              f"p99={pct(iv, .99):.1f} max={max(iv):.1f} ms worst-1s-drop={worst_window_drop(iv):.1%}\n"
+        print(f"\n  gpu={st.get('gpu')!r} dpr={st['dpr']:.2f} (scale {st.get('q', 1):.2f}) draws={st['draws']} card rasters={st['rasters']}\n"
+              f"  frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} p99={pct(iv, .99):.1f} max={max(iv):.1f} ms "
+              f"worst-1s-drop={worst_window_drop(iv):.1%}\n"
               f"  input p95={pct(st['inputLat'], .95):.1f} ms  captions {min(st['capLag']):.0f}..{max(st['capLag']):.0f} ms  "
-              f"judged={st['judged']} flashes={len(st['flashes'])}", file=sys.stderr)
+              f"seeks={len(st['seeks'])}", file=sys.stderr)
+
+
+def st_cur(st, nodes):
+    """Index of the point the voice is on, from the clock."""
+    cur = 0
+    for i, n in enumerate(nodes):
+        if n["t"] is not None and n["kind"] not in ("root",) and n["t"] <= st["t"] + .05:
+            cur = i
+    return cur
 
 
 if __name__ == "__main__":
