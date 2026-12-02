@@ -66,14 +66,18 @@ glow, grid, lasers and stars; brightness, glow, vignette, colour fringe and film
 beat pulse, camera sway, hit flashes and sparks; and caption size. Presets (Projector, Calm, Sunset,
 Ice) are a starting point. Settings are saved on each device.
 
-It is built to be safe for photosensitive viewers at every slider setting. Hit flashes are small
-and come at most three a second. The beat swells smoothly rather than stepping. Gates fade before
-they sweep past the camera, the floor dims under the camera, and the glow is steadied from frame to
-frame so it can't shimmer. The E2E records every frame as drawn, with each slider at its brightest,
-and checks it against WCAG 2.3.1 for a projector filling 40 degrees of view: no 10-degree area
-flashes more than three times in any second. Reduced motion (your system setting) also turns off
-shake, flashes and camera roll. The dive lowers its render resolution on its own to hold the frame
-rate.
+It is built to stay within WCAG 2.3.1's flashing limit. Hit flashes are small and come at most
+twice a second, together with beat bumps. Speech no longer pulses the scene. Gates fade before they
+sweep past the camera, the floor dims under the camera, and the glow is steadied from frame to frame
+so it can't shimmer. Stored settings are clamped to the slider ranges, which set the limits.
+
+The E2E checks this with a per-pixel flash tracker on the WebGL scene, the way PEAT analyses video,
+with every slider at its brightest. The rule it applies is for a projector filling 40 degrees of
+view: no 10-degree area flashes more than three times in any second. It measures 1 to 2 at those
+settings and 0 at the defaults. The check covers general (luminance) flashes in the 3D scene. It
+does not cover the HUD and captions drawn over it, the red-flash rule, or spatial patterns.
+Reduced motion (your system setting) also turns off shake, flashes and camera roll. The dive lowers
+its render resolution on its own to hold the frame rate.
 
 ## Privacy
 

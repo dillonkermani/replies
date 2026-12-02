@@ -46,6 +46,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-tune label{display:grid;grid-template-columns:7.5em 1fr 3.4em;align-items:center;gap:8px;padding:3px 0}
 .dv-tune output{text-align:right;font-variant-numeric:tabular-nums;color:#fff}
 .dv-tune input[type=range]{width:100%;accent-color:#35e8ff;min-height:28px}
+.dv-tune .dv-tx{float:right;font:inherit;font-size:18px;width:36px;height:36px;margin:-4px -6px 0 6px;border-radius:99px;border:1px solid #ffffff30;background:#140f30;color:#fff;cursor:pointer}
 .dv-tune .dv-pre{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .dv-tune .dv-pre button{font:inherit;font-weight:700;padding:6px 11px;min-height:32px;border-radius:99px;border:1px solid #ffffff30;background:#140f30;color:#fff;cursor:pointer}
 .dv-tune .dv-pre button:hover{border-color:#35e8ff}
@@ -156,7 +157,7 @@ const LANES3=[-2.6,0,2.6],PREROLL=3,GATE_LEAD=.38,CAP_BIAS=.02;  // captions lea
 // screen changes brightness abruptly at word rate. The E2E measures the rendered frames against it.
 const SAFE={flash:.07,pulse:.6,tau:.12};
 const FRAME_T=1000/60,LV=[[1,0],[.85,0],[.72,0],[.6,0],[.5,0],[.42,0],[.35,0],[.35,1],[.3,2],[.25,2]];
-const FLASH_GAP=350;                                     // WCAG 2.3.1: at most 3 flashes in any second
+const FLASH_GAP=500;                                     // WCAG 2.3.1 allows 3 flashes a second; flashes and beat bumps stop at 2
 const COL={c:[.2,.9,1.6],m:[1.6,.25,1.2],y:[1.6,1.1,.2],w:[1.2,1.25,1.5]};
 const LANECOL=[COL.c,COL.m,COL.y,COL.w];
 const dv=document.getElementById('dive'),stage=dv.querySelector('.dv-stage');let cv=dv.querySelector('.dv-cv');
@@ -370,7 +371,9 @@ const TUNE_PRE={Default:{},Projector:{expo:1.15,vig:.5,fringe:0,grain:0,grid:.8,
   Calm:{drift:.4,pulse:.3,camera:0,flash:0,lasers:.4,parts:.5,fringe:.3},Sunset:{hueA:-160,hueB:30,sat:1.1},Ice:{hueA:10,hueB:-80,sat:.8}};
 const BASE={c:COL.c.slice(),m:COL.m.slice(),a:[.15,.75,1.4],b:[1.3,.2,1],ship:[.5,.9,1.4]};
 const T={v:Object.assign({},TUNE_DEF),a:BASE.a.slice(),b:BASE.b.slice(),ship:BASE.ship.slice(),panel:q('.dv-tune')};
-try{const o=JSON.parse(localStorage.getItem('replies-dive-tune')||'{}');for(const k in TUNE_DEF)if(typeof o[k]==='number'&&isFinite(o[k]))T.v[k]=o[k]}catch(_){}
+const RANGE={};for(const [,rows] of TUNE_UI)for(const [k,,lo,hi] of rows)RANGE[k]=[lo,hi];
+const inRange=(k,x)=>clamp(x,RANGE[k][0],RANGE[k][1]);  // the slider range is the safety cap: stored values from another build can't exceed it
+try{const o=JSON.parse(localStorage.getItem('replies-dive-tune')||'{}');for(const k in TUNE_DEF)if(typeof o[k]==='number'&&isFinite(o[k]))T.v[k]=inRange(k,o[k])}catch(_){}
 function hueRot(c,deg,sat,out){const r=deg*Math.PI/180,co=Math.cos(r),si=Math.sin(r),w=1/3,sq=Math.sqrt(1/3);  // rotate about the grey axis, then (de)saturate
   const m=[co+(1-co)*w,w*(1-co)-sq*si,w*(1-co)+sq*si, w*(1-co)+sq*si,co+w*(1-co),w*(1-co)-sq*si, w*(1-co)-sq*si,w*(1-co)+sq*si,co+w*(1-co)];
   const x=[m[0]*c[0]+m[1]*c[1]+m[2]*c[2],m[3]*c[0]+m[4]*c[1]+m[5]*c[2],m[6]*c[0]+m[7]*c[1]+m[8]*c[2]],l=(x[0]+x[1]+x[2])/3;
@@ -381,14 +384,14 @@ function applyTune(){const v=T.v;hueRot(BASE.c,v.hueA,v.sat,COL.c);hueRot(BASE.m
   sw(COL.c,T.panel.querySelector('[data-sw=hueA]'));sw(COL.m,T.panel.querySelector('[data-sw=hueB]'))}
 function saveTune(){try{localStorage.setItem('replies-dive-tune',JSON.stringify(T.v))}catch(_){}}
 function fmtT(k,x){return k.startsWith('hue')?(x>0?'+':'')+Math.round(x)+'°':Math.round(x*100)+'%'}
-function buildTune(){let h='<div class="dv-pre" role="group" aria-label="Presets">'+Object.keys(TUNE_PRE).map(n=>`<button type="button" data-pre="${n}">${n}</button>`).join('')+'</div>';
+function buildTune(){let h='<button type="button" class="dv-tx" aria-label="Close tuning">×</button><div class="dv-pre" role="group" aria-label="Presets">'+Object.keys(TUNE_PRE).map(n=>`<button type="button" data-pre="${n}">${n}</button>`).join('')+'</div>';
   for(const [sec,rows] of TUNE_UI){h+=`<h3>${sec.toUpperCase()}</h3>`;for(const [k,lab,lo,hi,st] of rows)
     h+=`<label><span>${lab}${k.startsWith('hue')?`<i class="dv-sw" data-sw="${k}"></i>`:''}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${T.v[k]}"><output data-o="${k}">${fmtT(k,T.v[k])}</output></label>`}
-  h+='<p>Saved on this device. Beat pulse and hit flashes stop at a photosensitive-safe level; reduced motion turns them off. T or Esc closes.</p>';
+  h+='<p>Saved on this device. The run keeps playing so you see each change; P pauses. Beat pulse, hit flashes and brightness stop at a photosensitive-safe level, and reduced motion turns flashes off. T or × closes.</p>';
   T.panel.innerHTML=h;applyTune()}
-function setTune(k,x){T.v[k]=x;const i=T.panel.querySelector(`[data-k=${k}]`),o=T.panel.querySelector(`[data-o=${k}]`);if(i&&+i.value!==x)i.value=x;if(o)o.textContent=fmtT(k,x)}
+function setTune(k,x){x=inRange(k,x);T.v[k]=x;const i=T.panel.querySelector(`[data-k=${k}]`),o=T.panel.querySelector(`[data-o=${k}]`);if(i&&+i.value!==x)i.value=x;if(o)o.textContent=fmtT(k,x)}
 T.panel.addEventListener('input',ev=>{const i=ev.target.closest('input[data-k]');if(!i)return;setTune(i.dataset.k,+i.value);applyTune();saveTune()});
-T.panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
+T.panel.addEventListener('click',ev=>{if(ev.target.closest('.dv-tx')){showTune(false);return}const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
   for(const k in TUNE_DEF)setTune(k,k in pre?pre[k]:TUNE_DEF[k]);applyTune();saveTune();toast(b.dataset.pre+' look')});
 function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();T.panel.hidden=!on;q('.dv-help').style.visibility=on?'hidden':'';const b=q('.dv-tuneb');if(b)b.setAttribute('aria-pressed',String(on));
   if(on){const f=T.panel.querySelector('input,button');if(f)f.focus({preventScroll:true})}else dv.focus({preventScroll:true})}
@@ -445,7 +448,7 @@ function judge(h,v){h.j=v||-1;G.cnt[v]++;ST.judged.push(v);
   if(v){G.combo++;G.maxCombo=Math.max(G.maxCombo,G.combo);const lane=G.lane===h.lane;
     G.score+=Math.round(v*(1+Math.min(3,Math.floor(G.combo/8)*.5))*(lane?1.5:1)*(h.big?2:1));
     const z=SHIP_Z-(h.t-G.t)*SPEED;spark(LANES3[h.lane],SHIP_Y+.2,z,LANECOL[h.lane],h.big?60:30);
-    if(v===300)flash(.16);G.beat=Math.min(1.4,G.beat+.5);
+    if(v===300)flash(.16);bump(.5);
     showJudge(v===300?(lane?'PERFECT+':'PERFECT'):v===100?'GREAT':'GOOD',v===300?'#ffd84f':v===100?'#35e8ff':'#c9d2ee');
     if(h.st)h.st.got=true}
   else{G.combo=0;showJudge('MISS','#ff5a7a')}
@@ -455,6 +458,7 @@ function judge(h,v){h.j=v||-1;G.cnt[v]++;ST.judged.push(v);
     if(acc>.9)G.od=Math.min(5,G.od+.5);else if(acc<.55)G.od=Math.max(0,G.od-.5)}
   ST.windows.push(windows(G.od)[2]);hud(true)}
 function showJudge(text,color){H.judge.textContent=text;H.judge.style.color=color;H.judge.classList.remove('go');void H.judge.offsetWidth;H.judge.classList.add('go')}
+function bump(a){const now=performance.now();if(now-(G.lastBump||-1e9)<FLASH_GAP)return;G.lastBump=now;G.beat=Math.min(1.4,G.beat+a)}
 function flash(a){if(calm()||!T.v.flash)return;const now=performance.now();if(now-G.lastFlash<FLASH_GAP)return;G.lastFlash=now;G.flash=Math.max(G.flash,a);ST.flashes.push(now)}
 function toast(t){H.toast.textContent=t;H.toast.classList.add('on');clearTimeout(toast.k);toast.k=setTimeout(()=>H.toast.classList.remove('on'),1800)}
 
@@ -478,7 +482,7 @@ function resolveGate(g,sel){g.res=true;g.sel=sel.slice();if(G.qsrc){try{G.qsrc.s
     if(g.kind==='q'){const d=G.dec[g.entry.id]||(G.dec[g.entry.id]={});if(sel.length)d[g.qi]=sel.slice();else delete d[g.qi]}
     ST.decisions.push({kind:g.kind,sel:sel.slice()})}
   paintGate(g);hz(sel.length?[14,30,14]:8);flash(.12);
-  const x=G.lanes[sel.length?sel[0]:G.lane];spark(x,SHIP_Y+1,SHIP_Z-GATE_LEAD*SPEED,sel.length?COL.y:COL.w,50);G.beat=1.2;
+  const x=G.lanes[sel.length?sel[0]:G.lane];spark(x,SHIP_Y+1,SHIP_Z-GATE_LEAD*SPEED,sel.length?COL.y:COL.w,50);bump(1.2);
   setTimeout(()=>{if(G&&G.gates.every(x=>x!==g||x.res))H.gate.hidden=!activeGate()},420)}
 
 // ---------- per-frame update ----------
@@ -508,7 +512,7 @@ function update(dt){
   // beat: the voice's energy when the analyser has it, plus each word's onset
   let e=0;if(G.an&&G.phase==='narr'&&G.t>0){G.an.getByteFrequencyData(G.fft);let s=0;for(let i=1;i<10;i++)s+=G.fft[i];e=s/(9*255)}
   G.energy=lerp(G.energy,e,.2);
-  if(G.phase==='narr'){const k2=wordAt(G.t+CAP_BIAS);if(k2!==G.wordK){if(k2>=0&&k2>G.wordK){G.beat=Math.min(1.2,G.beat+.28);
+  if(G.phase==='narr'){const k2=wordAt(G.t+CAP_BIAS);if(k2!==G.wordK){if(k2>=0&&k2>G.wordK){/* no beat per word: speech runs at 2.5-4 words a second, a flicker rate */
         if(k2<G.words.length)ST.capLag.push((G.clock.time()-G.sync-G.words[k2].t0)*1000)}G.wordK=k2;caption()}}
   G.beat*=Math.pow(.02,dt);G.flash*=Math.pow(.001,dt);{const k=1-Math.exp(-dt/SAFE.tau);G.pulse=(G.pulse||0)+(Math.min(1.4,G.beat)-(G.pulse||0))*k;G.flashS=(G.flashS||0)+(G.flash-(G.flashS||0))*k}if(G.phase!=='narr')G.flow=lerp(G.flow,.6,dt*.2);
   for(const p of G.parts){p.life-=dt;p.v[1]-=4*dt;for(let i=0;i<3;i++)p.p[i]+=p.v[i]*dt}G.parts=G.parts.filter(p=>p.life>0)}
@@ -640,11 +644,12 @@ const FS_HIST=`#version 300 es
 precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uC,uP;uniform float uK;
 void main(){o=vec4(mix(texture(uC,vUv).rgb,texture(uP,vUv).rgb,uK),1.);}`;
 const FS_COMP=`#version 300 es
-precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS,uB;uniform float uBloom,uFlash,uAb,uTime,uVig,uGrain,uExpo;
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS,uB;uniform float uBloom,uFlash,uAb,uTime,uVig,uGrain,uExpo,uLin;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 void main(){vec2 d=vUv-.5;vec3 c;if(uAb>0.){vec2 of=d*uAb;c=vec3(texture(uS,vUv+of).r,texture(uS,vUv).g,texture(uS,vUv-of).b);}else c=texture(uS,vUv).rgb;
  c+=texture(uB,vUv).rgb*uBloom+vec3(.5,.7,1.)*uFlash;c=aces(c*1.05*uExpo);c*=1.-uVig*dot(d,d)*1.5;c=pow(c,vec3(1./2.2));
- c+=uGrain*(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*91.,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;o=vec4(c,1.);}`;
+ c+=uGrain*(fract(sin(dot(gl_FragCoord.xy+fract(uTime)*91.,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+ if(uLin>0.)c=pow(clamp(c,0.,1.),vec3(2.2));o=vec4(c,1.);}`;
 
 function glInit(){const g=G;g.gl=null;{const n=cv.cloneNode(false);cv.replaceWith(n);cv=n}
   let gl=null;try{gl=cv.getContext('webgl2',{antialias:false,alpha:false,depth:true,stencil:false,premultipliedAlpha:true,powerPreference:'high-performance'})}catch(_){}
@@ -660,6 +665,7 @@ function glInit(){const g=G;g.gl=null;{const n=cv.cloneNode(false);cv.replaceWit
     const R={hdr,thr:hdr?1:.62};
     R.bg=prog(VS_FS,FS_BG);R.box=prog(VS_BOX,FS_BOX);R.field=prog(VS_FIELD,FS_PT);R.part=prog(VS_PART,FS_PT);R.panel=prog(VS_PANEL,FS_PANEL);
     R.down=prog(VS_FS,FS_DOWN);R.up=prog(VS_FS,FS_UP);R.comp=prog(VS_FS,FS_COMP);R.hist=prog(VS_FS,FS_HIST);
+    if(window.__diveProbe){R.pstate=prog(VS_FS,FS_PSTATE);R.pmark=prog(VS_FS,FS_PMARK)}  // test only
     R.empty=gl.createVertexArray();
     // unit cube: 24 vertices with face normals
     const P=[],N=[],I=[];const faces=[[0,1,0],[0,-1,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]];
@@ -805,21 +811,45 @@ function render(dt,ts){const gl=G.gl;if(!gl)return;const R=G.R;if(G.resize)resiz
   gl.drawArrays(gl.TRIANGLES,0,3);if(G.probe)probe(gl,R);gl.activeTexture(gl.TEXTURE0);
   if(++G.frameN<=120||G.frameN%120===0){const e=gl.getError();if(e)ST.glErrors++}}
 
-// Test only (window.__diveProbe): the frame as shown, box-averaged by the GPU's mipmaps to cells
-// about 1/16 of the height, as relative luminance (0-255), for the E2E's photosensitivity check.
-const SRGB=new Float32Array(256).map((_,i)=>{const c=i/255;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4)});
-function probe(gl,R){if(!R.pt||R.ptw!==R.w||R.pth!==R.h){if(R.pt){gl.deleteTexture(R.pt);gl.deleteFramebuffer(R.pf0);gl.deleteFramebuffer(R.pfL)}
-    const L=Math.max(0,Math.floor(Math.log2(R.h/9)));R.ptw=R.w;R.pth=R.h;R.pl=L;R.pcw=Math.max(1,R.w>>L);R.pch=Math.max(1,R.h>>L);
-    R.pt=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,R.pt);gl.texStorage2D(gl.TEXTURE_2D,L+1,gl.RGBA8,R.w,R.h);gl.bindTexture(gl.TEXTURE_2D,null);
-    R.pf0=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,R.pf0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,R.pt,0);
-    R.pfL=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,R.pfL);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,R.pt,L);
-    R.ppx=new Uint8Array(R.pcw*R.pch*4)}
-  gl.bindFramebuffer(gl.FRAMEBUFFER,R.pf0);gl.viewport(0,0,R.w,R.h);gl.drawArrays(gl.TRIANGLES,0,3);
-  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,R.pt);gl.generateMipmap(gl.TEXTURE_2D);gl.bindTexture(gl.TEXTURE_2D,null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,R.pfL);gl.readPixels(0,0,R.pcw,R.pch,gl.RGBA,gl.UNSIGNED_BYTE,R.ppx);
+// Test only (window.__diveProbe = {delta, dark, win}, set by the E2E, which owns the thresholds).
+// Flash analysis the way PEAT does it, per pixel: the WebGL frame as shown, in linear light, feeds a
+// per-pixel tracker; a pixel reverses when its relative luminance moves `delta` against its last
+// extreme with the darker state under `dark`. Each pixel marks whether it reversed up or down within
+// the last `win` seconds, and the GPU's mipmaps average those marks into cells, so the E2E reads the
+// exact share of each cell that flashed together, not a cell average a thin line can swing.
+const FS_PSTATE=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uL,uS;uniform float uDt,uFirst,uDelta,uDark;
+void main(){float L=dot(texture(uL,vUv).rgb,vec3(.2126,.7152,.0722));vec4 s=texture(uS,vUv);
+ if(uFirst>0.){o=vec4(L,L,0.,100.);return;}
+ float lo=min(s.r,L),hi=max(s.g,L),d=s.b,age=min(s.a+uDt,100.);
+ if(L-lo>=uDelta&&lo<uDark&&d<.5){d=1.;lo=L;hi=L;age=0.;}
+ else if(hi-L>=uDelta&&L<uDark&&d>-.5){d=-1.;lo=L;hi=L;age=0.;}
+ o=vec4(lo,hi,d,age);}`;
+const FS_PMARK=`#version 300 es
+precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D uS;uniform float uWin;
+void main(){vec4 s=texture(uS,vUv);float r=s.a<=uWin?1.:0.;o=vec4(s.b>.5?r:0.,s.b<-.5?r:0.,0.,1.);}`;
+function probeTex(gl,w,h,levels,fmt){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,levels,fmt,w,h);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.bindTexture(gl.TEXTURE_2D,null);return t}
+function probeFb(gl,t,level){const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,level);return f}
+function probe(gl,R){const P=window.__diveProbe;if(!R.hdr){ST.probeOff=true;return}
+  if(!R.pr||R.pr.w!==R.w||R.pr.h!==R.h){if(R.pr){[R.pr.lin,R.pr.mark,...R.pr.st].forEach(t=>gl.deleteTexture(t));R.pr.fbs.forEach(f=>gl.deleteFramebuffer(f))}
+    const w=R.w,h=R.h,L=Math.max(0,Math.floor(Math.log2(h/9))),lin=probeTex(gl,w,h,1,gl.RGBA8),mark=probeTex(gl,w,h,L+1,gl.RGBA8),st=[0,1].map(()=>probeTex(gl,w,h,1,gl.RGBA16F));
+    R.pr={w,h,L,cw:Math.max(1,w>>L),ch:Math.max(1,h>>L),lin,mark,st,i:0,first:true,last:performance.now(),
+      fLin:probeFb(gl,lin,0),fMark:probeFb(gl,mark,0),fCell:probeFb(gl,mark,L),fSt:st.map(t=>probeFb(gl,t,0))};
+    R.pr.fbs=[R.pr.fLin,R.pr.fMark,R.pr.fCell,...R.pr.fSt];R.pr.px=new Uint8Array(R.pr.cw*R.pr.ch*4)}
+  const p=R.pr,now=performance.now(),dt=(now-p.last)/1000;p.last=now;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fLin);gl.viewport(0,0,p.w,p.h);gl.uniform1f(R.comp.u.uLin,1);gl.drawArrays(gl.TRIANGLES,0,3);gl.uniform1f(R.comp.u.uLin,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fSt[1-p.i]);gl.useProgram(R.pstate.p);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.lin);gl.uniform1i(R.pstate.u.uL,0);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,p.st[p.i]);gl.uniform1i(R.pstate.u.uS,1);
+  gl.uniform1f(R.pstate.u.uDt,dt);gl.uniform1f(R.pstate.u.uFirst,p.first?1:0);gl.uniform1f(R.pstate.u.uDelta,P.delta);gl.uniform1f(R.pstate.u.uDark,P.dark);gl.drawArrays(gl.TRIANGLES,0,3);
+  p.i=1-p.i;p.first=false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fMark);gl.useProgram(R.pmark.p);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,p.st[p.i]);gl.uniform1i(R.pmark.u.uS,0);
+  gl.uniform1f(R.pmark.u.uWin,P.win);gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,p.mark);gl.generateMipmap(gl.TEXTURE_2D);gl.bindTexture(gl.TEXTURE_2D,null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,p.fCell);gl.readPixels(0,0,p.cw,p.ch,gl.RGBA,gl.UNSIGNED_BYTE,p.px);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,cv.width,cv.height);
-  const n=R.pcw*R.pch,lum=new Uint8Array(n),px=R.ppx;for(let i=0;i<n;i++)lum[i]=Math.round(255*(.2126*SRGB[px[4*i]]+.7152*SRGB[px[4*i+1]]+.0722*SRGB[px[4*i+2]]));
-  G.luma.push({t:performance.now()-ST.launchAt,w:R.pcw,h:R.pch,l:lum})}
+  const n=p.cw*p.ch,out=new Uint8Array(2*n);for(let k=0;k<n;k++){out[2*k]=p.px[4*k];out[2*k+1]=p.px[4*k+1]}
+  G.luma.push({t:now-ST.launchAt,w:p.cw,h:p.ch,l:out})}
 
 // A station flies in, slows to a stop beside the track while the narration covers it, then
 // sweeps past as the next one arrives. Returns null when it's off stage.

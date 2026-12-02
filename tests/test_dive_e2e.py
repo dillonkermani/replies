@@ -58,6 +58,7 @@ FLASH_DELTA = 0.10           # WCAG 2.3.1 / ITU-R BT.1702: a flash is a pair of 
 FLASH_DARK_MAX = 0.80        # luminance of 10% or more, where the darker state is below 0.80
 FLASH_AREA = 0.25            # ... over at least a quarter of a 10-degree field of view
 FIELD_DEG, SCREEN_DEG = 10.0, 40.0  # a projector filling 40 degrees of view (a front-row seat)
+CONCURRENT_MS = 167          # reversals this close together are one flash: half the period of a 3 Hz flash
 # The photosensitivity check runs with every slider at its brightest, busiest setting, read from the
 # page's own slider table (vignette at its minimum, as it only darkens; hues unchanged).
 def worst_tune():
@@ -198,13 +199,56 @@ def wait_js(page, expr, timeout=10000):
     raise AssertionError(f"timed out waiting for {expr}")
 
 
+PROBE = {"delta": FLASH_DELTA, "dark": FLASH_DARK_MAX, "win": CONCURRENT_MS / 1000}  # the page's tracker runs on these
+
+
+def pixel_marks(lum_frames, w, h, cell):
+    """The page's per-pixel tracker (FS_PSTATE, FS_PMARK) in Python, for synthetic frames: each
+    pixel reverses on a `delta` move against its last extreme (darker state under `dark`), and each
+    cell reports the share of its pixels that reversed up, and down, within `win`. Takes frames of
+    (ms, [luminance 0-1 per pixel, bottom row first]); returns flash_rate's frames."""
+    n = w * h
+    lo = hi = None
+    d, age = [0] * n, [100.0] * n
+    out, last = [], None
+    cw, ch = w // cell, h // cell
+    for t, L in lum_frames:
+        if lo is None:
+            lo, hi = list(L), list(L)
+        else:
+            dt = (t - last) / 1000
+            for k in range(n):
+                lo[k], hi[k], age[k] = min(lo[k], L[k]), max(hi[k], L[k]), min(age[k] + dt, 100.0)
+                if L[k] - lo[k] >= FLASH_DELTA and lo[k] < FLASH_DARK_MAX and d[k] != 1:
+                    d[k], lo[k], hi[k], age[k] = 1, L[k], L[k], 0.0
+                elif hi[k] - L[k] >= FLASH_DELTA and L[k] < FLASH_DARK_MAX and d[k] != -1:
+                    d[k], lo[k], hi[k], age[k] = -1, L[k], L[k], 0.0
+        last = t
+        cells = bytearray(2 * cw * ch)
+        for cy in range(ch):
+            for cx in range(cw):
+                up = down = 0
+                for y in range(cy * cell, cy * cell + cell):
+                    for x in range(cx * cell, cx * cell + cell):
+                        k = y * w + x
+                        if age[k] <= CONCURRENT_MS / 1000:
+                            up += d[k] == 1
+                            down += d[k] == -1
+                c = cy * cw + cx
+                cells[2 * c], cells[2 * c + 1] = round(255 * up / cell ** 2), round(255 * down / cell ** 2)
+        out.append((t, cw, ch, bytes(cells)))
+    return out
+
+
 def flash_rate(frames):
     """WCAG 2.3.1 for a big projector: the screen fills 40 degrees of view, so WCAG's 10-degree
-    field is a square a quarter of the screen wide. A flash counts in a field when a quarter of its
-    cells reverse brightness by 10% (darker state under 0.8) together. frames: (ms, w, h, cells)
-    with cells as relative luminance 0-255, bottom row first. Returns (worst flashes in any second
-    in any field, where, sizes)."""
-    worst, where, segs, i = 0, "", 0, 0
+    field is a square a quarter of the screen wide. frames: (ms, w, h, cells), each cell two bytes:
+    the share of its pixels that reversed up, and down, within CONCURRENT_MS (see pixel_marks). A
+    field flips direction when its net reversal (up minus down) reaches a quarter of its area: a flash
+    moves an area one way, while a moving pattern lights as many pixels as it darkens and is motion,
+    not a flash. Two flips are a flash. Returns (worst flashes in any second in any field, where,
+    sizes, [(ms, share of the whole screen reversing together)])."""
+    worst, where, segs, i, screen = 0, "", 0, 0, []
     while i < len(frames):  # the render size changes as the governor settles: one segment per size
         j = i
         while j < len(frames) and frames[j][1:3] == frames[i][1:3]:
@@ -214,30 +258,27 @@ def flash_rate(frames):
             continue
         segs += 1
         w, h = seg[0][1], seg[0][2]
-        n = w * h
-        F = max(2, round(w * FIELD_DEG / SCREEN_DEG))           # a 10-degree field, in cells
-        lo = [b / 255 for b in seg[0][3]]
-        hi = lo[:]
-        last = [0] * n
-        fields = {}                                             # (x, y) -> times a quarter of it reversed
-        for t, _, _, px in seg[1:]:
-            flip = [0] * n
-            for c in range(n):
-                L = px[c] / 255
-                lo[c] = min(lo[c], L)
-                hi[c] = max(hi[c], L)
-                if L - lo[c] >= FLASH_DELTA and lo[c] < FLASH_DARK_MAX and last[c] != 1:
-                    flip[c], last[c], lo[c], hi[c] = 1, 1, L, L
-                elif hi[c] - L >= FLASH_DELTA and L < FLASH_DARK_MAX and last[c] != -1:
-                    flip[c], last[c], lo[c], hi[c] = 1, -1, L, L
-            if sum(flip) * 1.0 < F * F * FLASH_AREA:
-                continue
-            for y in range(0, max(1, h - F + 1)):
-                for x in range(0, max(1, w - F + 1)):
-                    k = sum(flip[(y + dy) * w + x + dx] for dy in range(min(F, h)) for dx in range(min(F, w)))
-                    if k >= F * min(F, h) * FLASH_AREA:
-                        fields.setdefault((x, y), []).append(t)
-        for (x, y), ts in fields.items():                      # flashes in any 1 s = reversals // 2
+        F = max(2, min(h, round(w * FIELD_DEG / SCREEN_DEG)))     # a 10-degree field, in cells
+        fdir, flips = {}, {}
+        for t, _, _, cells in seg:
+            sums = []
+            for d in (0, 1):                                       # 0: up, 1: down
+                P = [[0] * (w + 1) for _ in range(h + 1)]          # prefix sums: any field in O(1)
+                for y in range(h):
+                    row = 0
+                    for x in range(w):
+                        row += cells[2 * (y * w + x) + d]
+                        P[y + 1][x + 1] = P[y][x + 1] + row
+                sums.append(P)
+            screen.append((t, abs(sums[0][h][w] - sums[1][h][w]) / 255 / (w * h)))
+            for y in range(h - F + 1):
+                for x in range(w - F + 1):
+                    up, down = (P[y + F][x + F] - P[y][x + F] - P[y + F][x] + P[y][x] for P in sums)
+                    d = 1 if up > down else -1                     # the field turns the way its net change goes
+                    if abs(up - down) / 255 >= F * F * FLASH_AREA and fdir.get((x, y)) != d:
+                        fdir[(x, y)] = d
+                        flips.setdefault((x, y), []).append(t)
+        for (x, y), ts in flips.items():                           # flashes in any 1 s = flips // 2
             a = 0
             for b in range(len(ts)):
                 while ts[b] - ts[a] > 1000:
@@ -245,42 +286,67 @@ def flash_rate(frames):
                 if (b - a + 1) // 2 > worst:
                     worst = (b - a + 1) // 2
                     where = f"field at cells x={x}..{x + F - 1}/{w}, y={y}..{y + F - 1}/{h} (from the bottom), {ts[a] / 1000:.1f} s"
-    return worst, where, segs
+    return worst, where, segs, screen
 
 
 class FlashDetector(unittest.TestCase):
-    """flash_rate on synthetic frames: what it must catch and what it must not."""
+    """The flash analysis on synthetic frames (via pixel_marks): what it must catch and must not."""
 
-    W, H, FPS = 20, 11, 60
+    CELL, W, H, FPS = 3, 20, 11, 60   # 20x11 cells of 3x3 pixels
 
     def run_frames(self, lum_at, seconds=2.0):
-        n = self.W * self.H
-        return flash_rate([(i * 1000 / self.FPS, self.W, self.H, bytes(lum_at(i / self.FPS, c) for c in range(n)))
-                           for i in range(int(seconds * self.FPS))])[0]
+        w, h = self.W * self.CELL, self.H * self.CELL
+        frames = [(i * 1000 / self.FPS, [lum_at(i / self.FPS, k % w, k // w) for k in range(w * h)])
+                  for i in range(int(seconds * self.FPS))]
+        return flash_rate(pixel_marks(frames, w, h, self.CELL))[0]
 
     def square(self, hz, lo, hi):
-        return lambda t, c: hi if int(t * hz * 2) % 2 else lo
+        return lambda t, x, y: hi if int(t * hz * 2) % 2 else lo
 
     def test_full_screen_flashing_five_times_a_second_fails(self):
-        self.assertGreater(self.run_frames(self.square(5, 10, 130)), MAX_FLASHES_PER_S)
+        self.assertGreater(self.run_frames(self.square(5, .04, .5)), MAX_FLASHES_PER_S)
 
     def test_full_screen_flashing_twice_a_second_passes(self):
-        self.assertLessEqual(self.run_frames(self.square(2, 10, 130)), 2)
+        self.assertLessEqual(self.run_frames(self.square(2, .04, .5)), 2)
 
     def test_a_quarter_of_a_field_is_enough_to_count(self):
-        F = round(self.W * FIELD_DEG / SCREEN_DEG)  # 5 cells: a 5x5 field, 7 cells is over a quarter
-        on = {y * self.W + x for y in range(2) for x in range(4)}
-        sq = self.square(6, 10, 130)
-        self.assertGreater(self.run_frames(lambda t, c: sq(t, c) if c in on else 10), MAX_FLASHES_PER_S)
-        self.assertEqual(F, 5)
+        sq = self.square(6, .04, .5)   # a 5x5-cell field; 2x4 cells is just over a quarter of it
+        self.assertGreater(self.run_frames(lambda t, x, y: sq(t, x, y) if x < 4 * self.CELL and y < 2 * self.CELL else .04),
+                           MAX_FLASHES_PER_S)
 
     def test_a_small_spot_or_a_faint_change_does_not_count(self):
-        sq = self.square(8, 10, 130)
-        self.assertEqual(self.run_frames(lambda t, c: sq(t, c) if c in (0, 1, 2) else 10), 0)   # 3 cells < a quarter
-        self.assertEqual(self.run_frames(self.square(8, 100, 120)), 0)                          # under 10% change
+        sq = self.square(8, .04, .5)
+        self.assertEqual(self.run_frames(lambda t, x, y: sq(t, x, y) if x < 3 * self.CELL and y < self.CELL else .04), 0)
+        self.assertEqual(self.run_frames(self.square(8, .4, .47)), 0)          # under a 10% change
 
     def test_bright_changes_above_the_dark_limit_do_not_count(self):
-        self.assertEqual(self.run_frames(self.square(8, 215, 255)), 0)  # darker state over 0.8
+        self.assertEqual(self.run_frames(self.square(8, .85, 1.0)), 0)        # darker state over 0.8
+
+    def test_a_thin_bright_line_sweeping_by_is_not_a_flash(self):
+        # one pixel wide, full contrast, crossing the screen 6 times a second: little area flashes
+        w = self.W * self.CELL
+        self.assertEqual(self.run_frames(lambda t, x, y: 1.0 if x == int(t * 6 * w) % w else .02), 0)
+
+    def test_scrolling_stripes_are_motion_not_flashing(self):
+        # full-contrast stripes 4 px apart sweeping across at 30 px/s: every pixel reverses, half each way
+        self.assertEqual(self.run_frames(lambda t, x, y: .6 if int(x + t * 30) % 8 < 4 else .02), 0)
+
+    def test_a_hit_flash_alone_is_under_the_flash_threshold(self):
+        # A hit flash adds (.5,.7,1) x its cap to the frame before the dive's ACES tone map (FS_COMP).
+        # At the brightest Brightness setting, on black, it must brighten the screen by under 10%
+        # relative luminance, so a flash can never be a WCAG transition on its own.
+        src = open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8").read()
+        cap = float(re.search(r"const SAFE=\{flash:([\d.]+)", src).group(1))
+        expo = worst_tune()["expo"]
+        self.assertIn("c+=texture(uB,vUv).rgb*uBloom+vec3(.5,.7,1.)*uFlash;c=aces(c*1.05*uExpo);", src)
+        aces = lambda x: max(0.0, min(1.0, (x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14)))
+        rgb = [aces(k * cap * 1.05 * expo) for k in (.5, .7, 1.0)]
+        self.assertLess(.2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2], FLASH_DELTA)
+
+    def test_staggered_flashing_is_counted_once(self):
+        # every pixel flashes at 5 Hz, phases spread 0.2 s across the screen (0.05 s within a field)
+        w = self.W * self.CELL
+        self.assertIn(self.run_frames(lambda t, x, y: .5 if int((t - x / w * .2) * 10) % 2 else .04), (4, 5))
 
 
 @unittest.skipIf(sync_playwright is None, "Playwright not installed")
@@ -363,7 +429,7 @@ class DiveEndToEnd(unittest.TestCase):
         return mid, armed
 
     def test_full_run_keeps_flow_thresholds(self):
-        ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe=true;")
+        ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};")
         sent = []
 
         def respond(route):  # would type into a real chat: capture the payload instead
@@ -561,16 +627,17 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertLessEqual(worst_window_drop(iv), GPU_WORST_WINDOW_DROP)
 
     def check_photosensitive(self, luma):
-        """The frames as drawn, box-averaged into cells about 1/20 of the width (see flash_rate)."""
+        """The page's per-pixel flash tracker, read as cells about 1/20 of the width (see flash_rate)."""
         import base64
         raw = base64.b64decode(luma["b64"])
         frames, off = [], 0
         for t, w, h in luma["frames"]:
-            frames.append((t, w, h, raw[off:off + w * h]))
-            off += w * h
+            frames.append((t, w, h, raw[off:off + 2 * w * h]))
+            off += 2 * w * h
         self.assertGreater(len(frames), 300, "the probe should see the run")
-        worst, where, segs = flash_rate(frames)
-        print(f"  photosensitive: worst 10-degree field {worst} flashes/s over {len(frames)} frames, {segs} sizes (sliders at their brightest)")
+        worst, where, segs, screen = flash_rate(frames)
+        print(f"  photosensitive: worst 10-degree field {worst} flashes/s ({where or 'none'}); "
+              f"{len(frames)} frames, {segs} sizes (sliders at their brightest)")
         self.assertLessEqual(worst, MAX_FLASHES_PER_S, f"more than 3 flashes a second: {where}")
 
     def check_input(self, st):
