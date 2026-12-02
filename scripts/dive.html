@@ -658,7 +658,8 @@ function depEdge(x,a,b,e){const z=G.cam.z,x1=a.x+a.w/2,y1=a.y,x2=b.x+b.w/2,y2=b.
 const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const mk=(t,c)=>{const e=document.createElement(t);e.className=c;return e};
   const w=mk('div','dv-mw'),b=mk('button','dv-mb'),p=mk('div','panel dv-ml'),l=mk('div','plist');w.hidden=true;
   b.type='button';b.title='Open a map';b.setAttribute('aria-label','Maps');
-  b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg>Maps';  // fixed markup, no datab.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','dv-ml');
+  b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg>Maps';  // fixed markup, no data
+  b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','dv-ml');
   p.id='dv-ml';p.hidden=true;p.setAttribute('role','group');p.setAttribute('aria-label','Maps');p.append(l);w.append(b,p);
   row.insertBefore(w,row.querySelector('.themes'));return{w,b,p,l}})();
 async function refreshMaps(){if(!MAPS)return;let list=[];
@@ -690,7 +691,7 @@ addEventListener('keydown',ev=>{
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
   if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&G.map.panel)closePanel();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
-  if(!a)return;
+  if(!a||(!G.map&&(a==='hide'||a==='find')))return;  // map-only keys pass through in a reply dive, as before
   if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a')&&(a==='ok'||a==='space')))return;  // let a focused button press itself
   ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a,ev.timeStamp)},true);
 addEventListener('keyup',ev=>{if(G)ev.stopImmediatePropagation()},true);

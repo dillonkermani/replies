@@ -1747,6 +1747,17 @@ class MapRoutes(unittest.TestCase):
         self.assertEqual(self.get_map("big")[0], 404)
         self.assertNotIn("big", [m["name"] for m in self.call("/api/maps")[1]["maps"]])
 
+    def test_a_map_nested_too_deep_is_not_found_and_the_list_still_works(self):
+        self.put("deep", None, raw="[" * 200_000)
+        with open(os.path.join(self.maps, "garden.checks.json"), "w") as fh:
+            fh.write("[" * 200_000)
+        self.assertEqual(self.get_map("deep"), (404, {"error": "Not found."}))
+        code, out = self.call("/api/maps")
+        self.assertEqual(code, 200)
+        self.assertEqual([m["name"] for m in out["maps"]], ["garden"])
+        code, m = self.get_map("garden")
+        self.assertEqual((code, m["checked"]), (200, []))
+
     def test_the_key_is_required_when_it_is_on(self):
         with mock.patch.object(server, "REQUIRE_KEY", True):
             for path in ("/api/maps", "/api/map?name=garden"):

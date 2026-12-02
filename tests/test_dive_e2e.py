@@ -844,6 +844,9 @@ class DiveEndToEnd(unittest.TestCase):
             os.rename(maps + ".off", maps)
         ctx, page = self.page()
         page.wait_for_selector(".dv-mw:not([hidden])")
+        mb = page.locator(".dv-mb")
+        self.assertEqual([mb.get_attribute(a) for a in ("aria-haspopup", "aria-expanded", "aria-controls")],
+                         ["true", "false", "dv-ml"])
         page.click(".dv-mb")
         page.wait_for_selector(".dv-ml:not([hidden]) [data-map]")
         row = page.locator(".dv-ml [data-map]")
@@ -873,6 +876,10 @@ class DiveEndToEnd(unittest.TestCase):
         for sel in (".dv-playb", ".dv-followb"):
             self.assertTrue(page.locator(sel).is_visible(), sel)
         self.assertEqual([n["kind"] for n in page.evaluate("__dive.nodes()")][:5], ["root", "callout", "flow", "compare", "hub"])
+        for code, key in (("KeyH", "h"), ("Slash", "/")):  # the map's keys leave the browser's own handling alone here
+            self.assertFalse(page.evaluate("([c,k])=>{const e=new KeyboardEvent('keydown',{code:c,key:k,bubbles:true,"
+                                           "cancelable:true});document.body.dispatchEvent(e);return e.defaultPrevented}",
+                                           [code, key]), code)
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(self.errors, [])

@@ -1531,7 +1531,7 @@ def read_map(name):
     data = _map_bytes(name, ".json")
     try:
         return clean_map(json.loads(data)) if data is not None else None
-    except ValueError:  # bad JSON or text
+    except (ValueError, RecursionError):  # bad JSON or text, or nested too deep
         return None
 
 
@@ -1544,7 +1544,7 @@ def _map_checks(name):
     data = _map_bytes(name, ".checks.json")
     try:
         saved = json.loads(data) if data is not None else None
-    except ValueError:
+    except (ValueError, RecursionError):
         saved = None
     got = saved.get("checked") if isinstance(saved, dict) else None
     return [x for x in got if isinstance(x, str)] if isinstance(got, list) else []
