@@ -556,7 +556,7 @@ function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.
   M.total=M.items.size;for(const g of M.groups)g.open=M.total<=MAP_OPEN_MAX;   // a big map starts folded
   for(const x of arr(m.checked))if(M.items.has(x))M.done.add(x);
   refreshMap();relayout();G.phase='map';ST.phase='map';computeSafe();G.helpAt=performance.now()+7000;
-  G.fi=0;overview();Object.assign(G.cam,G.tgt);announce();G.dirty=true}
+  G.fi=0;overview();Object.assign(G.cam,G.tgt);announce();dv.focus({preventScroll:true});G.dirty=true}
 // what shows: the root and every group; a group's items when it's open (or holds a filter match),
 // minus finished ones under Hide done. Tree order is also the arrow keys' order.
 function refreshMap(){const M=G.map,f=M.find.split(/\s+/).filter(Boolean),has=t=>f.every(w=>t.includes(w)),keep=G.steps[G.fi];
@@ -917,7 +917,7 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
       rr(x,PAD,y,MW,8,4);x.fillStyle='#ffffff1a';x.fill();if(M.total&&M.doneN){rr(x,PAD,y,Math.max(8,MW*M.doneN/M.total),8,4);x.fillStyle=A;x.fill()}y+=12;break}
   case 'mgroup':{const k=n.kids.length;tag(TONE_LABEL[n.tone],rgb(toneC(n.tone)),k?`${n.doneN} of ${k} done`:'');
       lines(n.title,24,750,TX,3,1.2);if(n.body){y+=4;lines(n.body,16,420,MU,4,1.36)}
-      y+=8;font(600,14.5);x.fillStyle=MU;x.fillText(k?`${isOpen(n)?'▾':'▸'} ${k} item${k===1?'':'s'}`:'No items',PAD+2,y);y+=20;break}
+      y+=8;font(600,14.5);x.fillStyle=MU;x.fillText(k?(isOpen(n)?`▾ ${k} item${k===1?'':'s'}`:`▸ Show ${k} item${k===1?'':'s'}`):'No items',PAD+2,y);y+=20;break}
   case 'mitem':{const it=n.it;tag(n.done?'✓ Done':n.need?`Needs ${n.need} first`:'Open',n.done?MU:n.need?D:rgb(toneC(n.tone)));
       if(it.badge){y-=26;font(700,12.5);const s=clip(x,it.badge,MW*.5),tw=x.measureText(s).width+16;rr(x,W-PAD-tw,y-3,tw,20,10);x.fillStyle='#ffffff1a';x.fill();
         x.fillStyle=TX;x.textAlign='right';x.fillText(s,W-PAD-8,y+1);x.textAlign='left';y+=26}
@@ -1066,6 +1066,9 @@ H.card.addEventListener('click',async ev=>{const b=ev.target.closest('.dv-btn');
     if(ok){if(typeof autoAnswered==='function')autoAnswered();last='';poll()}if(fail)b.disabled=false;return}
   if(a==='todo'){let ok=0;for(const key of G.todo){try{const r=await post('/api/brief/check',JSON.stringify({id:G.e.id,key,done:true}),{'Content-Type':'application/json'});if(r.ok)ok++}catch(_){}}
     msg.textContent=ok===G.todo.length?`Ticked ${ok}.`:`Ticked ${ok} of ${G.todo.length}.`;if(typeof briefs!=='undefined'&&briefs.delete)briefs.delete(G.e.id)}});
-{const n=hashMap();if(n)launchMap(n,null)}   // a link straight to a map: #map=<name>
+// A link straight to a map (#map=<name>) opens once the page has loaded: opened earlier, the page's own start-up
+// resized the view and took the keyboard focus after the map had fitted itself, so it opened cropped and deaf to keys.
+{const n=hashMap();if(n){const go=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!G&&hashMap()===n)launchMap(n,null)}));
+  if(document.readyState==='complete')go();else addEventListener('load',go,{once:true})}}
 })();
 </script>

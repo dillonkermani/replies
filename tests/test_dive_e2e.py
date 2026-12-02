@@ -683,6 +683,13 @@ class DiveEndToEnd(unittest.TestCase):
         nodes = page.evaluate("__dive.nodes()")
         kinds = [n["kind"] for n in nodes]
         self.assertEqual((kinds.count("mroot"), kinds.count("mgroup"), kinds.count("mitem")), (1, 4, 7))
+        # it opens fitted and listening: every card below the toolbar and on screen, and the keys go to the map
+        vw, vh, top = page.evaluate("[innerWidth, innerHeight, document.querySelector('.dv-top').getBoundingClientRect().bottom]")
+        for n in nodes:
+            r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+            self.assertTrue(r["x"] >= 0 and r["y"] >= top - 1 and r["x"] + r["w"] <= vw + 1 and r["y"] + r["h"] <= vh + 1,
+                            f"{n['kind']} {n['id']} not fully on screen when the map opens: {r}")
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "keys reach the map at once")
         m = page.evaluate("__dive.map()")
         self.assertEqual(len(m["open"]), 4, "seven items: every group starts open")
         root, ready, tiles = nodes[0], self.node(page, "group:ready"), self.node(page, "tiles")
