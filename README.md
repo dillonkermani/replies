@@ -55,6 +55,12 @@ still just plays it.
 - **At the end**, nothing has been sent yet. The summary offers to send your answers to the chat and
   tick the to-dos you marked done. P pauses, Esc leaves.
 
+**On AirPlay or a Bluetooth speaker**, the visuals wait for the speaker's reported delay. If
+they still run ahead or behind, `[` and `]` (or the − and + by SYNC) move them by 0.05 s, and the
+setting is remembered. **CAST** (or C) tunes the picture for AirPlay mirroring and screen sharing:
+no film grain or colour fringing, thicker lines, and a steady 60 fps that a video encoder keeps
+sharp. It turns on by itself when the speaker reports more than 0.3 s of delay.
+
 It follows your system's reduced-motion setting (no shake, flashes or camera roll), keeps flashes to
 at most three a second, and lowers its render resolution on its own to hold the frame rate.
 

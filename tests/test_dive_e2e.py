@@ -7,6 +7,7 @@ chat; its payload is checked against the server's own validation instead.
 
 Skips unless Playwright is installed (CI's e2e job installs it). REPLIES_E2E_CHANNEL=chromium tests
 on the GPU (full Chromium, new headless); the default headless shell renders in software.
+REPLIES_E2E_CPU_SLOWDOWN=4 throttles the page's CPU to stand in for a slow CI runner.
     pip install playwright && python -m playwright install chromium
     python3 -I -m unittest discover -s tests -p "test_dive_e2e.py" -v
 
@@ -109,14 +110,14 @@ def fixture(root):
     reply = {
         "id": RID, "kind": "reply", "created": time.time() - 60, "status": "ready", "audio": RID + ".mp3",
         "session": SID[:8], "session_id": SID, "project": "dive-test", "style": "standard",
-        "title": "Cache in front of the pill registry", "script": " ".join(SCRIPT_WORDS), "words": words,
+        "title": "Cache in front of the parts catalog", "script": " ".join(SCRIPT_WORDS), "words": words,
         "brief": {"tldr": "A read-through cache with write-through invalidation; two to-dos and one decision left.",
                   "blocks": [{"kind": "points", "title": "What changed", "items": ["Read-through cache — lookups skip the database",
                                                                                    "Writes clear the entry — no stale reads after an edit"]},
                              {"kind": "todo", "title": "Open", "items": ["Run the migration on test", "Tell QA what to retest"]}]},
         "visuals": [
             {"at": "ninety four percent", "kind": "callout", "data": {"text": "Cache hit rate once warm", "value": "94%"}, "t": 2.4},
-            {"at": "writes go straight", "kind": "flow", "data": {"steps": ["Write", "Database", "Clear cache entry"]}, "t": 5.2},
+            {"at": "writes go straight", "kind": "flow", "data": {"steps": ["Write", "Database", "Clear cache entry"]}, "f": 0.52},  # no word match: f is a share of the clip
             {"at": "two things are still open", "kind": "compare",
              "data": {"left": {"title": "Before", "items": ["Every lookup hits the database"]},
                       "right": {"title": "After", "items": ["94% served from memory"]}}, "t": 7.9},
@@ -239,6 +240,9 @@ class DiveEndToEnd(unittest.TestCase):
         ctx.add_init_script("""window.__vib=[];Object.defineProperty(Navigator.prototype,'vibrate',
           {configurable:true,value:p=>{window.__vib.push(p);return true}});""")
         page = ctx.new_page()
+        slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)  # e.g. 4: a slow CI runner, locally
+        if slow > 1:
+            ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
         self.errors = []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto(self.base + "/")
@@ -291,6 +295,11 @@ class DiveEndToEnd(unittest.TestCase):
 
         # 2. the narration: steer and hit beats as they arrive
         wait_js(page, "__dive.stats().phase==='narr'&&__dive.stats().t>0", 15000)
+        # every visual is a station at its spoken time; the flow has only a share f of the clip
+        times = {s["kind"]: s["t"] for s in page.evaluate("__dive.stations()")}
+        self.assertAlmostEqual(times["flow"], 0.52 * 10, delta=0.6, msg=times)
+        self.assertLess(times["callout"], times["flow"])
+        self.assertLess(times["flow"], times["compare"])
         caption_checked = False
         deadline = time.time() + DUR + 10
         while time.time() < deadline:
@@ -318,13 +327,22 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Digit1")                     # Done
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('Tell QA')", 10000)
         page.keyboard.press("ArrowRight")                 # steer into "Still open" ...
-        page.keyboard.press("Space")                      # ... and fly through it
+        page.keyboard.press("Space")                      # a press as the gate opens is a late beat, not a pick
+        page.wait_for_timeout(450)
+        self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a gate's first 350 ms must not choose")
+        page.keyboard.press("Space")                      # ... now it flies through "Still open"
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('stale entries')", 10000)
         self.assertEqual(page.locator(".dv-o.rec").count(), 1, "the recommended option is marked")
         page.keyboard.press("Digit2")                     # Invalidate on write
         page.wait_for_selector(".dv-end:not([hidden])", timeout=15000)
 
-        # 4. the summary applies the decisions through the real endpoints
+        # 4. nothing is sent by the keys or taps that end the run ...
+        page.keyboard.press("Space")
+        page.keyboard.press("Enter")
+        page.click(".dv-btn[data-a='send']")
+        page.wait_for_timeout(700)
+        self.assertEqual(sent, [], "a key or tap as the summary appears must not send answers")
+        # ... the summary applies the decisions through the real endpoints when asked
         page.click(".dv-btn[data-a='send']")
         wait_js(page, "document.querySelector('.dv-msg').textContent.length>0")
         self.assertEqual(len(sent), 1)
@@ -390,8 +408,9 @@ class DiveEndToEnd(unittest.TestCase):
         1.5 s of the last) ended, or warm-up if later. Steps after it answer new load."""
         ch = st["scaleChanges"]
         run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
+        first = st["frameAt"][0] if st["frameAt"] else 0  # loading time varies by machine: count from the first frame
         end = ch[run - 1]["t"] - st["launchAt"] if run else 0
-        return max(WARMUP_MS, end + 1000)
+        return max(first + WARMUP_MS, end + 1000)
 
     def steady(self, st):
         """Frame intervals once warmed up and settled."""
@@ -408,7 +427,8 @@ class DiveEndToEnd(unittest.TestCase):
         settle = GOVERNOR_SETTLE_S if self.software(st) else GOVERNOR_SETTLE_S - 2
         run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
         if run:
-            self.assertLessEqual((ch[run - 1]["t"] - st["launchAt"]) / 1000, settle, f"governor slow to settle: {ch}")
+            first = st["frameAt"][0] if st["frameAt"] else 0
+            self.assertLessEqual((ch[run - 1]["t"] - st["launchAt"] - first) / 1000, settle, f"governor slow to settle: {ch}")
         flips = [c["t"] for p, c in zip(ch, ch[1:]) if c["dir"] != p["dir"]]
         for i, t in enumerate(flips):
             self.assertLessEqual(sum(1 for u in flips[i:] if u - t < 5000), GOVERNOR_MAX_FLIPS_PER_5S, f"governor oscillating: {ch}")
@@ -450,7 +470,7 @@ class DiveEndToEnd(unittest.TestCase):
     def report(self, st):
         iv = self.steady(st)
         print(f"\n  renderer={st['renderer']!r} hdr={st['hdr']} scale={st['scaleNow']} floored={st['floored']} "
-              f"changes={len(st['scaleChanges'])} settled={self.settled_at(st) / 1000:.1f}s\n  frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} "
+              f"tier={st['tier']} changes={len(st['scaleChanges'])} settled={self.settled_at(st) / 1000:.1f}s\n  frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} "
               f"p99={pct(iv, .99):.1f} max={max(iv):.1f} ms worst-1s-drop={worst_window_drop(iv):.1%}\n"
               f"  input p95={pct(st['inputLat'], .95):.1f} ms  captions {min(st['capLag']):.0f}..{max(st['capLag']):.0f} ms  "
               f"judged={st['judged']} flashes={len(st['flashes'])}", file=sys.stderr)
