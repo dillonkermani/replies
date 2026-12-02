@@ -16,7 +16,11 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
 from unittest import mock
 
 SCRIPTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts")
@@ -1615,6 +1619,148 @@ class ReplyBrief(unittest.TestCase):
         self.assertIn('data-open="c1"', q_attr)  # question cards still open the chat
         self.assertEqual(fallback.count("<p>"), 2)
         self.assertNotIn("data-open", fallback)
+
+
+class MapRoutes(unittest.TestCase):
+    """Maps (<data folder>/maps/<name>.json, opened in the dive) through the real handler on a real
+    socket: GET /api/maps, GET /api/map and POST /api/map/check. The browser side is covered by
+    test_dive_e2e.py."""
+    KEY = "k" * 43
+    MAP = {"title": "Garden plan", "updated": "2099-01-01T09:00:00Z", "summary": "What to plant first.", "extra": "ignored",
+           "groups": [{"id": "now", "title": "This week", "tone": "go", "body": "Dry days only.", "colour": "ignored", "items": [
+               {"id": "beans", "title": "Sow beans", "subtitle": "Bed two", "badge": "Ready", "action": "Sow a row by the fence",
+                "body": "They need the sun.", "points": ["Soak first", 7, ""],
+                "links": [{"label": "Guide", "url": "https://example.com/beans"}, {"label": "Bad", "url": "javascript:alert(1)"},
+                          {"label": "Rel", "url": "/etc/passwd"}, "not a link"],
+                "after": ["water", "nowhere", "beans"]},
+               {"id": "water", "title": "Fix the hose", "action": "Buy a washer"},
+               {"id": "beans", "title": "A second item with the same id"}]},
+               {"id": "later", "title": "Later", "tone": "purple", "items": "not a list"}]}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        self.maps = os.path.join(self.home, "data", "maps")
+        os.makedirs(self.maps)
+        for p in (mock.patch.object(server, "MAPS_DIR", self.maps), mock.patch.object(server, "REQUIRE_KEY", False),
+                  mock.patch.object(server, "KEY", self.KEY)):
+            p.start()
+            self.addCleanup(p.stop)
+        self.put("garden", self.MAP)
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.base = f"http://127.0.0.1:{httpd.server_address[1]}"
+        self.http = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # never a system proxy
+
+    def put(self, name, obj, raw=None):
+        with open(os.path.join(self.maps, name + ".json"), "w", encoding="utf-8") as fh:
+            fh.write(raw if raw is not None else json.dumps(obj))
+
+    def call(self, path, body=None, headers=None, raw=None):
+        h = {"X-Replies": "1", "Content-Type": "application/json"} if body is not None or raw is not None else {}
+        h.update(headers or {})
+        data = raw if raw is not None else json.dumps(body).encode() if body is not None else None
+        try:
+            with self.http.open(urllib.request.Request(self.base + path, data=data, headers=h), timeout=5) as r:
+                code, text = r.status, r.read().decode()
+        except urllib.error.HTTPError as e:
+            code, text = e.code, e.read().decode("utf-8", "replace")
+        self.assertNotIn(self.home, text, "never a file path in a response")
+        try:
+            return code, json.loads(text)
+        except ValueError:
+            return code, text
+
+    def get_map(self, name):
+        return self.call("/api/map?name=" + urllib.parse.quote(name, safe=""))
+
+    def check(self, name, item, done, headers=None):
+        return self.call("/api/map/check", {"name": name, "id": item, "done": done}, headers)
+
+    def test_the_list_holds_only_valid_maps(self):
+        self.put("broken", None, raw="{not json")
+        self.put("a-list", [1, 2])
+        self.put("no-groups", {"title": "x"})
+        self.put("Upper", self.MAP)  # not a valid name
+        outside = os.path.join(self.home, "outside.json")
+        with open(outside, "w") as fh:
+            json.dump(self.MAP, fh)
+        os.symlink(outside, os.path.join(self.maps, "linked.json"))
+        os.mkfifo(os.path.join(self.maps, "pipe.json"))  # must not hang the request
+        self.assertEqual(self.check("garden", "water", True)[0], 200)  # writes garden.checks.json, which isn't a map
+        code, out = self.call("/api/maps")
+        self.assertEqual(code, 200)
+        self.assertEqual(out, {"maps": [{"name": "garden", "title": "Garden plan", "updated": "2099-01-01T09:00:00Z", "items": 2}]})
+
+    def test_a_map_comes_back_cleaned_with_its_ticks(self):
+        code, m = self.get_map("garden")
+        self.assertEqual(code, 200)
+        self.assertNotIn("extra", m)
+        self.assertEqual(m["checked"], [])
+        now, later = m["groups"]
+        self.assertNotIn("colour", now)
+        self.assertEqual(later, {"id": "later", "title": "Later", "tone": "info", "body": "", "items": []})  # unknown tone: info
+        beans, water = now["items"]  # the duplicate id is dropped
+        self.assertEqual(beans["links"], [{"label": "Guide", "url": "https://example.com/beans"}])  # http(s) only
+        self.assertEqual(beans["points"], ["Soak first"])
+        self.assertEqual(beans["after"], ["water"])  # only ids that exist, never itself
+        self.assertEqual(water, {"id": "water", "title": "Fix the hose", "subtitle": "", "badge": "", "action": "Buy a washer",
+                                 "body": "", "points": [], "links": [], "after": []})
+
+    def test_ticks_persist_in_one_atomic_write(self):
+        self.assertEqual(self.check("garden", "water", True), (200, {"checked": ["water"]}))
+        self.assertEqual(self.check("garden", "beans", True), (200, {"checked": ["water", "beans"]}))
+        self.assertEqual(self.get_map("garden")[1]["checked"], ["water", "beans"])
+        self.assertEqual(self.check("garden", "water", False), (200, {"checked": ["beans"]}))
+        with open(os.path.join(self.maps, "garden.checks.json")) as fh:
+            self.assertEqual(json.load(fh)["checked"], ["beans"])
+        self.assertEqual(sorted(os.listdir(self.maps)), ["garden.checks.json", "garden.json"], "no temp files left")
+        # the writer replaces the map: ticks for items it no longer has are dropped
+        self.put("garden", {"title": "Garden plan", "groups": [{"id": "g", "items": [{"id": "water", "title": "Fix the hose"}]}]})
+        self.assertEqual(self.get_map("garden")[1]["checked"], [])
+        self.assertEqual(self.check("garden", "beans", True)[0], 400)
+        self.assertEqual(self.check("garden", "water", "yes")[0], 400)
+        self.assertEqual(self.check("garden", 7, True)[0], 400)
+
+    def test_names_are_strict_and_nothing_outside_the_folder_is_read(self):
+        secret = {"title": "secret", "groups": []}
+        with open(os.path.join(self.home, "data", "secret.json"), "w") as fh:
+            json.dump(secret, fh)
+        os.symlink(os.path.join(self.home, "data", "secret.json"), os.path.join(self.maps, "linked.json"))
+        for name in ("../secret", "..%2Fsecret", "../data/maps/garden", "/etc/passwd", "Garden", "garden.json", "garden.checks",
+                     ".hidden", "-garden", "a/b", "", "a" * 41, "garden\x00", "linked"):
+            self.assertEqual(self.get_map(name)[0], 404, name)
+            self.assertEqual(self.check(name, "water", True)[0], 404, name)
+        self.assertEqual(self.call("/api/map")[0], 404)
+        self.assertEqual(self.call("/api/map?name=garden&name=../secret")[0], 200)  # only the first name counts
+        self.assertFalse(os.path.exists(os.path.join(self.home, "data", "secret.checks.json")))
+        self.assertEqual(self.call("/api/map/check", ["garden", "water", True])[0], 400)
+
+    def test_a_missing_or_oversized_map_is_not_found(self):
+        self.assertEqual(self.get_map("nope"), (404, {"error": "Not found."}))
+        self.assertEqual(self.check("nope", "water", True)[0], 404)
+        big = dict(self.MAP, summary="x" * server.MAP_MAX_BYTES)
+        self.put("big", big)
+        self.assertEqual(self.get_map("big")[0], 404)
+        self.assertNotIn("big", [m["name"] for m in self.call("/api/maps")[1]["maps"]])
+
+    def test_the_key_is_required_when_it_is_on(self):
+        with mock.patch.object(server, "REQUIRE_KEY", True):
+            for path in ("/api/maps", "/api/map?name=garden"):
+                self.assertEqual(self.call(path)[0], 401, path)
+                self.assertEqual(self.call(path, headers={"X-Replies-Key": "x" * 43})[0], 401, path)
+                self.assertEqual(self.call(path, headers={"X-Replies-Key": self.KEY})[0], 200, path)
+            self.assertEqual(self.check("garden", "water", True)[0], 401)
+            self.assertFalse(os.path.exists(os.path.join(self.maps, "garden.checks.json")))
+            self.assertEqual(self.check("garden", "water", True, {"X-Replies-Key": self.KEY})[0], 200)
+
+    def test_posts_need_the_page_header_and_a_small_body(self):
+        self.assertEqual(self.check("garden", "water", True, {"X-Replies": "0"})[0], 403)
+        self.assertEqual(self.call("/api/map/check", raw=b"{" + b" " * server.MAX_JSON_BODY + b"}")[0], 413)
+        self.assertFalse(os.path.exists(os.path.join(self.maps, "garden.checks.json")))
 
 
 if __name__ == "__main__":

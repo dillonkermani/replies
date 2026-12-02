@@ -157,6 +157,33 @@ def fixture(root):
         fh.write(silent_mp3(2.5))
 
 
+MAP_NAME = "kitchen-refit"
+MAP = {  # a made-up map: four groups, seven items, two of them waiting on others
+    "title": "Kitchen refit", "updated": "2099-01-01T09:30:00Z",
+    "summary": "What is left before the builders start, and what can wait.",
+    "groups": [
+        {"id": "ready", "title": "Ready to go", "tone": "go", "body": "Nothing blocks these.", "items": [
+            {"id": "tiles", "title": "Order the floor tiles", "subtitle": "Tile shop on the high street", "badge": "Quoted",
+             "action": "Place the order for fourteen square metres", "body": "The quote holds until Friday.",
+             "points": ["Grey, matte finish", "Ten percent spare"],
+             "links": [{"label": "The quote", "url": "https://example.com/quote"}, {"label": "Not a link", "url": "javascript:alert(1)"}]},
+            {"id": "sparky", "title": "Book the electrician", "action": "Pick a date in week two", "after": ["tiles"]}]},
+        {"id": "waiting", "title": "Waiting on others", "tone": "wait", "items": [
+            {"id": "permit", "title": "Council permit", "badge": "Submitted", "action": "Nothing to do until they reply"},
+            {"id": "plumber", "title": "Plumber's quote", "action": "Chase on Monday"}]},
+        {"id": "choose", "title": "Needs a decision", "tone": "decide", "items": [
+            {"id": "worktop", "title": "Pick a worktop", "action": "Choose oak or quartz", "after": ["plumber"]},
+            {"id": "lights", "title": "Under-cabinet lights", "action": "Decide yes or no"}]},
+        {"id": "drop", "title": "Not doing", "tone": "stop", "items": [
+            {"id": "window", "title": "Move the window", "action": "Drop it: over budget"}]}]}
+
+
+def map_fixture(data):
+    os.makedirs(os.path.join(data, "maps"))
+    with open(os.path.join(data, "maps", MAP_NAME + ".json"), "w") as fh:
+        json.dump(MAP, fh)
+
+
 def pct(xs, p):
     s = sorted(xs)
     return s[min(len(s) - 1, int(len(s) * p))] if s else 0.0
@@ -356,6 +383,8 @@ class DiveEndToEnd(unittest.TestCase):
         with open(os.path.join(proj, SID + ".jsonl"), "w") as fh:  # a closed chat that can be resumed
             fh.write(json.dumps({"type": "user", "cwd": work, "message": {"role": "user", "content": "hi"}}) + "\n")
         fixture(root)
+        map_fixture(data)
+        cls.data = data
         cls.port = free_pair()
         env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0")
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
@@ -606,6 +635,244 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Space")                      # ... and plays it again
         page.wait_for_timeout(400)
         self.assertGreater(page.evaluate("__dive.stats().t"), t + .2)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    # ---- maps: a mind map from <data folder>/maps/<name>.json, no voice ----
+    def map_page(self, url, init=None):
+        ctx = self.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5)
+        if init:
+            ctx.add_init_script(init)
+        page = ctx.new_page()
+        slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)
+        if slow > 1:
+            ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
+        self.errors = []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(self.base + url)
+        self.wait_map(page)
+        return ctx, page
+
+    def wait_map(self, page):
+        wait_js(page, "!!__dive.map()&&__dive.stats().phase==='map'", 10000)
+
+    def node(self, page, ref):
+        return next((n for n in page.evaluate("__dive.nodes()") if n.get("ref") == ref), None)
+
+    def click_ref(self, page, ref):
+        page.click(".dv-overb")  # the whole map in view ...
+        page.wait_for_timeout(1300)  # ... once the camera has come to rest
+        self.click_card(page, self.node(page, ref))
+
+    def checked(self):
+        with urllib.request.urlopen(f"{self.base}/api/map?name={MAP_NAME}") as r:
+            return json.loads(r.read())["checked"]
+
+    def test_a_map_opens_from_its_link_and_is_explored_by_mouse_and_keys(self):
+        init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};"
+        # the link carries the key too (#k=): the page keeps it and leaves #map= in place
+        ctx, page = self.map_page(f"/#k={'A' * 32}&map={MAP_NAME}", init)
+        self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
+        self.assertEqual(page.evaluate("localStorage.getItem('replies-key')"), "A" * 32)
+        self.assertEqual(page.inner_text(".dv-tag"), "MAP")
+        self.assertEqual(page.inner_text(".dv-title"), "Kitchen refit")
+        self.assertTrue(page.locator(".dv-playb").is_hidden(), "no voice on a map")
+        self.assertTrue(page.locator(".dv-find").is_visible())
+        nodes = page.evaluate("__dive.nodes()")
+        kinds = [n["kind"] for n in nodes]
+        self.assertEqual((kinds.count("mroot"), kinds.count("mgroup"), kinds.count("mitem")), (1, 4, 7))
+        m = page.evaluate("__dive.map()")
+        self.assertEqual(len(m["open"]), 4, "seven items: every group starts open")
+        root, ready, tiles = nodes[0], self.node(page, "group:ready"), self.node(page, "tiles")
+        self.assertLess(root["x"], ready["x"])
+        self.assertLess(ready["x"], tiles["x"])
+
+        # a click folds a group and opens it again
+        self.click_ref(page, "group:waiting")
+        wait_js(page, "!__dive.map().open.includes('group:waiting')", 3000)
+        self.assertNotIn("permit", page.evaluate("__dive.map().visible"))
+        self.click_ref(page, "group:waiting")
+        wait_js(page, "__dive.map().visible.includes('permit')", 3000)
+
+        # a click on an item opens its details: text only, http(s) links only, opened safely
+        self.click_ref(page, "tiles")
+        page.wait_for_selector(".dv-mp:not([hidden])")
+        self.assertEqual(page.inner_text(".dv-mpt"), "Order the floor tiles")
+        self.assertEqual(page.inner_text(".dv-mpn span"), "Place the order for fourteen square metres")
+        self.assertEqual(page.locator(".dv-mpp li").count(), 2)
+        links = page.evaluate("[...document.querySelectorAll('.dv-mpl a')].map(a=>[a.href,a.target,a.rel,a.textContent])")
+        self.assertEqual(links, [["https://example.com/quote", "_blank", "noopener noreferrer", "The quote"]])
+        self.assertTrue(page.locator(".dv-mpa").is_hidden(), "nothing comes first")
+        # the details follow the arrow keys; "Needs first" jumps to the item that comes first
+        page.keyboard.press("ArrowDown")
+        wait_js(page, "__dive.map().panel==='sparky'", 3000)
+        self.assertEqual(page.inner_text(".dv-mpt"), "Book the electrician")
+        self.assertIn("Needs first:", page.inner_text(".dv-mpa"))
+        page.click(".dv-mpa button[data-ref='tiles']")
+        wait_js(page, "__dive.map().panel==='tiles'&&__dive.map().focus==='tiles'", 3000)
+
+        # Done: saved on the Mac, the item dims, and the counts follow
+        page.click(".dv-mpd")
+        wait_js(page, "__dive.map().done.includes('tiles')", 3000)
+        self.assertEqual(page.get_attribute(".dv-mpd", "aria-pressed"), "true")
+        for _ in range(50):
+            if self.checked() == ["tiles"]:
+                break
+            time.sleep(.05)
+        self.assertEqual(self.checked(), ["tiles"])
+        wait_js(page, "__dive.nodes().find(n=>n.ref==='tiles').al<.5", 3000)
+        self.assertIn("1 of 7 done", page.text_content(".dv-sr"))
+
+        # ... and still done after a reload, which opens the map again from the link
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(page.evaluate("__dive.map().done"), ["tiles"])
+        t0 = time.time()
+        page.wait_for_timeout(1200)
+
+        # the filter highlights matches and dims the rest; Escape clears it
+        page.click(".dv-find")
+        page.keyboard.type("worktop")
+        wait_js(page, "__dive.map().find==='worktop'", 3000)
+        page.wait_for_timeout(900)
+        al = {n["ref"]: n["al"] for n in page.evaluate("__dive.nodes()") if n.get("ref")}
+        self.assertGreater(al["worktop"], .95)
+        for ref in ("permit", "lights", "group:waiting"):
+            self.assertLess(al[ref], .3, ref)
+        page.keyboard.press("Escape")
+        wait_js(page, "__dive.map().find===''", 3000)
+        page.keyboard.press("Escape")                     # an empty box hands the keys back to the map
+        page.wait_for_timeout(900)
+        self.assertGreater(self.node(page, "permit")["al"], .95)
+
+        # the keys: Home, in and out, up and down, Enter, Space, H, O
+        focus = lambda: page.evaluate("__dive.map().focus")
+        page.keyboard.press("Home")
+        self.assertEqual(focus(), "mroot")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(focus(), "group:ready")
+        page.keyboard.press("Enter")                      # Enter on a group folds it
+        wait_js(page, "!__dive.map().open.includes('group:ready')", 2000)
+        page.keyboard.press("ArrowRight")                 # in: opens it again and steps onto its first item
+        self.assertEqual(focus(), "tiles")
+        page.keyboard.press("ArrowDown")
+        self.assertEqual(focus(), "sparky")
+        page.keyboard.press("ArrowLeft")
+        self.assertEqual(focus(), "group:ready")
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        self.assertEqual(focus(), "sparky")
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".dv-mp:not([hidden])")
+        self.assertEqual(page.inner_text(".dv-mpt"), "Book the electrician")
+        page.keyboard.press("Space")                      # Space ticks it
+        wait_js(page, "__dive.map().done.includes('sparky')", 2000)
+        page.keyboard.press("KeyH")                       # H hides what's done; the focus moves up to the group
+        wait_js(page, "__dive.map().hide&&!__dive.map().visible.includes('sparky')&&!__dive.map().visible.includes('tiles')", 2000)
+        self.assertEqual(focus(), "group:ready")
+        self.assertEqual(page.get_attribute(".dv-hideb", "aria-pressed"), "true")
+        page.keyboard.press("KeyH")
+        wait_js(page, "__dive.map().visible.includes('sparky')", 2000)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        self.assertEqual(focus(), "sparky")
+        page.keyboard.press("Space")                      # and Space unticks it
+        wait_js(page, "!__dive.map().done.includes('sparky')", 2000)
+        for _ in range(50):
+            if self.checked() == ["tiles"]:
+                break
+            time.sleep(.05)
+        self.assertEqual(self.checked(), ["tiles"])
+        # the overview fits every card on screen
+        page.keyboard.press("KeyO")
+        page.wait_for_timeout(1600)
+        box = page.locator(".dv-cv").bounding_box()
+        for n in page.evaluate("__dive.nodes()"):
+            r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+            self.assertGreaterEqual(r["x"], box["x"] - 1, n)
+            self.assertLessEqual(r["x"] + r["w"], box["x"] + box["width"] + 1, n)
+            self.assertGreaterEqual(r["y"], box["y"] - 1, n)
+            self.assertLessEqual(r["y"] + r["h"], box["y"] + box["height"] + 1, n)
+        # drag and wheel still move the camera
+        cam0 = page.evaluate("__dive.stats().cam")
+        self.drag(page)
+        page.mouse.wheel(0, 240)
+        page.wait_for_timeout(100)
+        cam1 = page.evaluate("__dive.stats().cam")
+        self.assertNotEqual((cam0["x"], cam0["z"]), (cam1["x"], cam1["z"]))
+
+        # the numbers, over the time the map has been open since the reload
+        page.wait_for_timeout(max(0, 11.5 - (time.time() - t0)) * 1000)
+        for _ in range(40):  # a slow runner samples fewer frames a second: give the flash probe enough to judge
+            if len(page.evaluate("__dive.luma()")["frames"]) > 320:
+                break
+            page.wait_for_timeout(500)
+        st = page.evaluate("__dive.stats()")
+        iv = self.steady(st)
+        print(f"\n  map: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} card rasters={st['rasters']} "
+              f"frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms",
+              file=sys.stderr)
+        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+            print("  software renderer under 30 fps: frame timing reported, not enforced")
+        else:
+            self.check_frames(st)
+            self.check_input(st)
+        self.check_photosensitive(page.evaluate("__dive.luma()"))
+        self.assertEqual(self.errors, [])
+
+        # Esc closes the details, then leaves, and the link no longer opens the map
+        self.assertTrue(page.locator(".dv-mp").is_visible())
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        self.assertTrue(page.locator("#dive").is_visible())
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(page.evaluate("location.hash"), "")
+        ctx.close()
+
+    def test_the_maps_list_opens_a_map_and_reply_dives_are_unchanged(self):
+        maps = os.path.join(self.data, "maps")
+        os.rename(maps, maps + ".off")
+        try:
+            ctx, page = self.page()
+            page.wait_for_timeout(500)
+            self.assertTrue(page.locator(".dv-mw").is_hidden(), "no maps, no Maps button")
+            ctx.close()
+        finally:
+            os.rename(maps + ".off", maps)
+        ctx, page = self.page()
+        page.wait_for_selector(".dv-mw:not([hidden])")
+        page.click(".dv-mb")
+        page.wait_for_selector(".dv-ml:not([hidden]) [data-map]")
+        row = page.locator(".dv-ml [data-map]")
+        self.assertEqual(row.count(), 1)
+        self.assertIn("Kitchen refit", row.inner_text())
+        self.assertIn("7 items", row.inner_text())
+        row.click()
+        self.wait_map(page)
+        self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        wait_js(page, "!document.fullscreenElement", 3000)
+        # a map that isn't there says so
+        page.evaluate("location.hash='#map=no-such-map'")
+        self.wait_map(page)
+        self.assertEqual(page.inner_text(".dv-title"), "Map not found")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        # a reply's dive afterwards: its own tools and map, none of the map's
+        self.hold_and_release(page)
+        page.wait_for_selector("#dive:not([hidden])")
+        wait_js(page, "__dive.stats().phase==='narr'", 15000)
+        self.assertEqual(page.inner_text(".dv-tag"), "DIVE")
+        self.assertIsNone(page.evaluate("__dive.map()"))
+        for sel in (".dv-find", ".dv-hideb", ".dv-mp"):
+            self.assertTrue(page.locator(sel).is_hidden(), sel)
+        for sel in (".dv-playb", ".dv-followb"):
+            self.assertTrue(page.locator(sel).is_visible(), sel)
+        self.assertEqual([n["kind"] for n in page.evaluate("__dive.nodes()")][:5], ["root", "callout", "flow", "compare", "hub"])
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(self.errors, [])

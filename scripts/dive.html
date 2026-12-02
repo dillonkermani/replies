@@ -107,6 +107,55 @@ html.dv-open,html.dv-open body{overflow:hidden}
   font-size:max(13px,2.2vmin);font-weight:650;opacity:0;transition:opacity .3s;pointer-events:none}
 .dv-toast.on{opacity:1}
 .dv-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* Maps: a mind map from <data folder>/maps/<name>.json, opened from the header's Maps list or #map=<name> */
+.dv-find{font:inherit;font-size:max(13px,1.8vmin);min-height:40px;width:min(220px,26vw);padding:0 1.3vmin;border-radius:1vmin;border:1px solid #ffffff24;
+  background:#141a26e8;color:#eef2f8;pointer-events:auto;-webkit-user-select:text;user-select:text}
+.dv-find:focus{outline:none;border-color:var(--dv-acc)}
+.dv-find[hidden]{display:none}
+.dv-mp{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);bottom:max(2vmin,env(safe-area-inset-bottom));
+  width:min(420px,40vw);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:14px;background:rgba(14,18,28,.97);
+  box-shadow:0 0 0 1px #ffffff1c,0 12px 40px #000c;color:#dfe5f0;font:15px/1.45 system-ui,-apple-system,sans-serif;z-index:4;touch-action:pan-y;-webkit-user-select:text;user-select:text}
+.dv-mp[hidden],.dv-mp [hidden]{display:none}
+.dv-mpx{float:right;font:inherit;font-size:20px;line-height:1;width:40px;height:40px;margin:-6px -8px 0 8px;border-radius:10px;border:1px solid #ffffff24;background:#1a2130;color:#fff;cursor:pointer}
+.dv-mpg{font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--dv-tone,var(--dv-acc))}
+.dv-mpt{margin:6px 0 2px;font-size:21px;font-weight:750;line-height:1.25;color:#fff}
+.dv-mps{color:#a3aec1;font-size:14px}
+.dv-mpb{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:700;background:#ffffff17;color:#eef2f8}
+.dv-mpn{margin:14px 0 4px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--dv-acc) 14%,#141a26);border-left:4px solid var(--dv-acc)}
+.dv-mpn b{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dv-acc);margin-bottom:2px}
+.dv-mpn span{font-size:16px;font-weight:600;color:#fff}
+.dv-mpbody{margin:12px 0 0;white-space:pre-line;color:#dfe5f0}
+.dv-mpp{margin:10px 0 0;padding-left:1.2em}.dv-mpp li{margin:3px 0}
+.dv-mpa{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dv-mpa>span{font-weight:700;color:var(--dv-dec)}
+.dv-mpa button,.dv-mpd{font:inherit;font-size:14px;font-weight:650;min-height:36px;padding:4px 12px;border-radius:9px;border:1px solid #ffffff2a;background:#1a2130;color:#eef2f8;cursor:pointer}
+.dv-mpa button.done{opacity:.6;text-decoration:line-through}
+.dv-mpl{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
+.dv-mpl a{color:var(--dv-acc);font-weight:600;word-break:break-word}
+.dv-mpd{display:block;width:100%;margin-top:16px;min-height:44px;font-size:15px}
+.dv-mpd[aria-pressed=true]{background:color-mix(in srgb,#4fd18b 22%,#1a2130);border-color:#4fd18b}
+.dv-mp button:focus-visible,.dv-mp a:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+@media (max-width:700px){
+  .dv-mp{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:16px 16px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  /* a phone: the title and × on one row, the filter and map tools on the next */
+  #dive.dv-map .dv-top{flex-wrap:wrap;row-gap:1.2vmin}
+  #dive.dv-map .dv-ttl{flex:1 1 0}#dive.dv-map .dv-x{order:1}
+  #dive.dv-map .dv-tools{order:2;flex:1 1 100%;min-width:0;flex-wrap:nowrap}
+  #dive.dv-map .dv-find{flex:1 1 auto;min-width:0;width:auto;font-size:16px}
+  #dive.dv-map .dv-tb{white-space:nowrap}
+  #dive.dv-map .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
+  #dive.dv-map .dv-prevb,#dive.dv-map .dv-nextb{display:none}}
+.dv-mw{position:relative;flex:none}
+.dv-mw[hidden]{display:none}
+.dv-mb{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);
+  color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+@media (hover:hover){.dv-mb:hover{color:var(--ink)}}
+.dv-mb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dv-mb[aria-expanded="true"]{color:var(--ink);border-color:var(--accent)}
+@media (max-width:640px),(hover:none){.dv-mb{min-height:44px;padding:3px 14px}}
+.dv-mb svg{width:15px;height:15px;flex:none}
+@media (max-width:640px){.dv-mb{font-size:0;gap:0}.dv-mb svg{width:18px;height:18px}}  /* a phone's header row is full: the icon alone */
+.dv-ml{left:0;right:auto}
 @media (prefers-reduced-motion:reduce){.play[data-key].dv-charge{animation:none!important}.dv-help,.dv-toast{transition:none}}
 </style>
 <div id="dive" hidden tabindex="-1" role="application" aria-roledescription="map" aria-label="Dive into this reply">
@@ -116,6 +165,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
   <div class="dv-top">
    <div class="dv-ttl"><span class="dv-tag">DIVE</span><span class="dv-title"></span></div>
    <div class="dv-tools" role="toolbar" aria-label="Map">
+    <input type="search" class="dv-find" hidden placeholder="Filter (/)" aria-label="Filter the map" autocomplete="off" spellcheck="false">
+    <button type="button" class="dv-tb dv-hideb" hidden aria-pressed="false" title="Hide finished items (H)">Hide done</button>
     <button type="button" class="dv-tb dv-prevb" title="Previous (←)">Prev</button>
     <button type="button" class="dv-tb dv-playb" title="Pause or play (Space)">Pause</button>
     <button type="button" class="dv-tb dv-nextb" title="Next (→)">Next</button>
@@ -127,6 +178,15 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <button type="button" class="dv-x" aria-label="Leave the dive">×</button>
   </div>
   <div class="dv-tune" id="dv-tune" hidden role="dialog" aria-label="Tune the dive"></div>
+  <aside class="dv-mp" hidden role="region" aria-label="Item details">
+   <button type="button" class="dv-mpx" aria-label="Close details">×</button>
+   <div class="dv-mpg"></div><h2 class="dv-mpt"></h2><div class="dv-mps"></div><span class="dv-mpb"></span>
+   <div class="dv-mpn"><b>Next step</b><span></span></div>
+   <p class="dv-mpbody"></p><ul class="dv-mpp"></ul>
+   <div class="dv-mpa"><span>Needs first:</span></div>
+   <ul class="dv-mpl"></ul>
+   <button type="button" class="dv-mpd" aria-pressed="false">Mark done</button>
+  </aside>
   <div class="dv-help"></div>
   <div class="dv-cap" aria-hidden="true"></div>
   <div class="dv-gate" hidden role="group" aria-label="Decision"><div class="dv-gk"></div><div class="dv-gq"></div><div class="dv-gopts"></div><div class="dv-ghint"></div></div>
@@ -143,14 +203,15 @@ const HOLD_MS=500,MOVE_TOL=10,TICKS=[.25,.5,.75];       // Android long-press 40
 const PREROLL=.8,CAP_BIAS=.02,GUARD_MS=350;               // captions lead the voice by 20 ms (BT.1359: early is tolerated)
 const SANS='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',MONO='ui-monospace,Menlo,Consolas,monospace';
 // the map, in world units (CSS pixels at zoom 1): card widths, the gaps between cards, each card's shadow margin
-const WID={root:480,callout:420,flow:400,compare:540,code:540,chips:420,list:440,brief:440,hub:250,todo:440,q:440,opt:330};
+const WID={root:480,callout:420,flow:400,compare:540,code:540,chips:420,list:440,brief:440,hub:250,todo:440,q:440,opt:330,mroot:480,mgroup:380,mitem:400};
 const GAP=110,DECGAP=130,OPTGAP=90,ROWGAP=18,BLOCKGAP=48,PAD=22,RAD=14,SH=56,CM=2,SETTLE=.15;
 const FRAME_T=1000/60;
 const dv=document.getElementById('dive'),stage=dv.querySelector('.dv-stage'),cv=dv.querySelector('.dv-cv'),fx=dv.querySelector('.dv-fx');
 const q=s=>dv.querySelector(s);
 const H={title:q('.dv-title'),help:q('.dv-help'),cap:q('.dv-cap'),gate:q('.dv-gate'),gk:q('.dv-gk'),gq:q('.dv-gq'),gopts:q('.dv-gopts'),
   ghint:q('.dv-ghint'),toast:q('.dv-toast'),end:q('.dv-end'),card:q('.dv-card'),x:q('.dv-x'),sr:q('.dv-sr'),tl:q('.dv-tl'),tlp:q('.dv-tlp'),
-  top:q('.dv-top'),prevb:q('.dv-prevb'),playb:q('.dv-playb'),nextb:q('.dv-nextb'),followb:q('.dv-followb'),overb:q('.dv-overb'),doneb:q('.dv-doneb'),tuneb:q('.dv-tuneb')};
+  top:q('.dv-top'),prevb:q('.dv-prevb'),playb:q('.dv-playb'),nextb:q('.dv-nextb'),followb:q('.dv-followb'),overb:q('.dv-overb'),doneb:q('.dv-doneb'),tuneb:q('.dv-tuneb'),
+  tag:q('.dv-tag'),find:q('.dv-find'),hideb:q('.dv-hideb')};
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -171,7 +232,10 @@ function screenRect(n){const v=view(),z=G.cam.z,r=stage.getBoundingClientRect();
 window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
     focus:G&&G.steps[G.fi]?G.steps[G.fi].id:null,cam:G?G.cam:null,canvas:{w:cv.width,h:cv.height,css:cv.clientWidth,cssH:cv.clientHeight},gate:G&&G.gate?G.gate.node.id:null}))),
   luma:()=>{if(!G)return null;let b='';const out=G.luma.map(f=>{let x='';for(let i=0;i<f.l.length;i+=4096)x+=String.fromCharCode.apply(null,f.l.subarray(i,i+4096));b+=x;return[f.t,f.w,f.h]});return{frames:out,b64:btoa(b)}},
-  nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h})):[],
+  nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h,ref:n.ref,al:n.al})):[],
+  map:()=>{const M=G&&G.map;if(!M||!M.root)return null;const f=G.steps[G.fi];
+    return{name:M.name,find:M.find,hide:M.hide,panel:M.panel?M.panel.ref:null,focus:f?f.ref||f.kind:null,done:[...M.done],
+      open:M.groups.filter(isOpen).map(g=>g.ref),visible:G.nodes.map(n=>n.ref||n.kind)}},
   rect:id=>{const n=G&&G.nodes.find(x=>x.id===id);return n?screenRect(n):null},
   active:()=>!!G};
 function hz(p){ST.haptics.push({t:performance.now(),p});
@@ -217,10 +281,7 @@ async function launch(e,btn){if(G)return;
   // narration plays through it so the map's clock is the audio hardware's clock.
   let ac=null;try{if(navigator.audioSession)navigator.audioSession.type='playback';ac=new(window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});ac.resume()}catch(_){ac=null}
   dv.hidden=false;document.documentElement.classList.add('dv-open');
-  G={e,btn,ac,phase:'load',t:-PREROLL,dur:0,words:[],chunks:[],chunkOf:[],wordK:-1,chunkK:-1,nodes:[],edges:[],steps:[],fi:0,cur:0,gates:[],
-    dec:{},todo:[],gate:null,oc:0,cam:{x:0,y:0,z:1},tgt:null,follow:true,paused:false,inputTs:[],raf:0,lastNow:0,sync:loadNum('replies-dive-sync',0),
-    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,rep:[],gen:0,dirty:true,still:0,
-    dash:0,hover:null,ptrs:new Map(),drag:null,pinch:null,summary:false,pad:{},safe:{l:0,t:0,r:1,b:1},player:null,textK:T.v.text};const me=G;
+  G=blankG({e,btn,ac});const me=G;setMode(false);
   H.title.textContent=e.title||(e.questions||[]).map(x=>x.header).filter(Boolean).join(' · ')||'Reply';
   H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');
   const coarse=matchMedia('(pointer:coarse)').matches;
@@ -236,14 +297,24 @@ async function launch(e,btn){if(G)return;
   try{await load(e,me)}catch(err){if(G===me)toast('Couldn’t load this reply');console.warn('dive load',err)}
   if(G===me&&G.phase==='load')start()}
 
+function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],chunks:[],chunkOf:[],wordK:-1,chunkK:-1,nodes:[],edges:[],steps:[],fi:0,cur:0,gates:[],
+    dec:{},todo:[],gate:null,oc:0,cam:{x:0,y:0,z:1},tgt:null,follow:true,paused:false,inputTs:[],raf:0,lastNow:0,sync:loadNum('replies-dive-sync',0),
+    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,rep:[],gen:0,dirty:true,still:0,
+    dash:0,hover:null,ptrs:new Map(),drag:null,pinch:null,summary:false,pad:{},safe:{l:0,t:0,r:1,b:1},player:null,textK:T.v.text,map:null},o)}
+// a reply's dive and a map share the drawing, camera and tools; only these differ
+function setMode(map){dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
+  dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;
+  H.playb.hidden=H.followb.hidden=map;H.find.hidden=H.hideb.hidden=!map;
+  if(map){H.find.value='';H.hideb.setAttribute('aria-pressed','false')}}
 function stopAudio(g){try{g.player&&g.player.stop()}catch(_){}try{g.qsrc&&g.qsrc.stop()}catch(_){}try{g.ac&&g.ac.close()}catch(_){}}
 function exitDive(){if(!G)return;const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
   dv.hidden=true;document.documentElement.classList.remove('dv-open');stage.style.cssText='';
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
+  if(g.map){MP.el.hidden=true;setHashMap('')}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
-document.addEventListener('fullscreenchange',()=>{if(G&&ST.fullscreen&&!document.fullscreenElement)exitDive()});
+document.addEventListener('fullscreenchange',()=>{if(G&&ST.fullscreen&&!document.fullscreenElement){if(G.map)ST.fullscreen=false;else exitDive()}});
 H.x.addEventListener('click',exitDive);
 dv.addEventListener('click',ev=>ev.stopPropagation());
 
@@ -321,12 +392,13 @@ function build(e,script,brief,checked,buf,qsets){
     const di=steps.findIndex(n=>n.gate);if(di>0){const m=document.createElement('button');m.type='button';m.className='dv-tlm dec';m.dataset.i=di;m.style.left='100%';
       m.setAttribute('aria-label','Go to the decisions');m.title='Decisions';H.tl.append(m)}}
   computeSafe();snapCamera()}
-function label(n){const d=n.data||{};return n.kind==='root'?n.title:n.kind==='callout'?(d.value?d.value+': ':'')+(d.text||'Key point'):n.kind==='flow'?'Flow: '+(d.steps||[]).join(' → ')
+function label(n){const d=n.data||{};if(G&&G.map&&n.kind[0]==='m')return mapLabel(n);return n.kind==='root'?n.title:n.kind==='callout'?(d.value?d.value+': ':'')+(d.text||'Key point'):n.kind==='flow'?'Flow: '+(d.steps||[]).join(' → ')
   :n.kind==='compare'?'Compare: '+((d.left||{}).title||'')+' and '+((d.right||{}).title||''):n.kind==='code'?'Code':n.kind==='chips'?(d.items||[]).join(', ')
   :n.gate&&n.kind!=='opt'?(n.gate.kind==='todo'?'To-do: ':'Decision: ')+n.title:n.title||(d.items||[]).join('; ')}
 const MX=document.createElement('canvas').getContext('2d');
 function relayout(){const k=T.v.text;
-  for(const n of G.nodes){n.w=WID[n.kind]*k;MX.setTransform(k,0,0,k,0,0);n.h=drawCard(MX,n)*k}
+  for(const n of G.map?G.map.all:G.nodes){n.w=WID[n.kind]*k;MX.setTransform(k,0,0,k,0,0);n.h=drawCard(MX,n)*k}
+  if(G.map){placeMap();G.gen++;G.cache.clear(),G.shade.clear();G.dirty=true;return}
   let x=0;const spine=G.nodes.filter(n=>!n.gate);
   spine.forEach((n,i)=>{if(i)x+=spine[i-1].w/2+GAP*k+n.w/2;n.x=x;n.y=0});
   if(G.gates.length){const hub=G.hub,dw=WID.q*k,ow=WID.opt*k,dx=hub.x+hub.w/2+DECGAP*k+dw/2,ox=dx+dw/2+OPTGAP*k+ow/2;
@@ -385,7 +457,7 @@ function voiceOut(){const ac=G.ac;if(G.vout)return G.vout;const hp=ac.createBiqu
 
 // ---------- moving around: steps, follow, overview ----------
 function announce(){const n=G.steps[G.fi];if(n)H.sr.textContent=label(n)}
-function goStep(i){if(!G||!G.steps.length)return;i=clamp(i,0,G.steps.length-1);const n=G.steps[i];G.fi=i;setFollow(true,true);
+function goStep(i){if(!G||!G.steps.length)return;i=clamp(i,0,G.steps.length-1);if(G.map){mapGo(i);return}const n=G.steps[i];G.fi=i;setFollow(true,true);
   if(n.gate)openGate(n.gate,true);
   else{if(G.gate)closeGate(true);if(G.player&&n.t!==null)seekTo(Math.max(0,n.t-.05))}
   G.fi=i;announce();G.dirty=true}
@@ -396,7 +468,7 @@ function overview(){if(!G.nodes.length)return;setFollow(false);fitTo(bounds(G.no
 function bounds(ns){let l=1e9,t=1e9,r=-1e9,b=-1e9;for(const n of ns){l=Math.min(l,n.x-n.w/2);r=Math.max(r,n.x+n.w/2);t=Math.min(t,n.y-n.h/2);b=Math.max(b,n.y+n.h/2)}return{l,t,r,b}}
 function fitZ(b,frac,max){const s=G.safe;return clamp(Math.min((s.r-s.l)*frac/(b.r-b.l),(s.b-s.t)*frac/(b.b-b.t)),.08,max)}
 function fitTo(b,frac){G.tgt={x:(b.l+b.r)/2,y:(b.t+b.b)/2,z:fitZ(b,frac,2.4)};G.dirty=true}
-function followTarget(){const n=G.steps[G.fi];if(!n)return null;
+function followTarget(){const n=G.steps[G.fi];if(!n)return null;if(G.map)return mapTarget(n);
   if(n.gate){const b=bounds([n,...n.gate.optNodes]),p=40;b.l-=p;b.r+=p;b.t-=p;b.b+=p;
     return{x:(b.l+b.r)/2,y:(b.t+b.b)/2,z:fitZ(b,.96,1.6*T.v.zoom)}}
   // a point fills about 60% of the free screen, its neighbours in view at the sides
@@ -435,19 +507,191 @@ function nextGate(after){const i=after?G.gates.indexOf(after):-1;
   if(g){openGate(g,false);return}
   finish()}
 
+// ---------- maps: a mind map read from <data folder>/maps/<name>.json ----------
+// The root (title, summary, progress) on the left, its groups to the right of it, and each group's
+// items to the right of the group. An item's `after` ids are dashed arcs from the items it waits on.
+// No voice: you explore, open an item's details, and tick it done (saved on the Mac). All map text
+// is drawn on the canvas or set as textContent.
+const MAPNAME=/^[a-z0-9][a-z0-9-]{0,39}$/,MAP_OPEN_MAX=25,CARD_BG=[.082,.106,.153];
+const TONE_LABEL={go:'Go',wait:'Waiting',decide:'Decide',stop:'Stop',info:'Info'};
+const toneC=t=>T.tone[t]||T.acc;
+const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
+  n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),links:f('.dv-mpl'),done:f('.dv-mpd')}})();
+const isOpen=g=>g.open||!!(G.map.find&&g.hits);
+function hashMap(){const m=location.hash.match(/(?:^#|&)map=([^&]*)/);let v='';try{v=m?decodeURIComponent(m[1]):''}catch(_){}return MAPNAME.test(v)?v:''}
+function setHashMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));if(name)p.push('map='+name);
+  try{history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''))}catch(_){}}
+function fmtWhen(s){const d=new Date(s);return s&&!isNaN(d)?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):String(s||'')}
+async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
+  if(typeof audio!=='undefined'&&!audio.paused)audio.pause();
+  stReset();ST.launchAt=performance.now();
+  dv.hidden=false;document.documentElement.classList.add('dv-open');
+  G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0}});
+  const me=G;setMode(true);setHashMap(name);
+  H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');
+  H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap a group to open or fold it · tap an item for its details · drag to explore · pinch to zoom'
+    :'<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>←</kbd><kbd>→</kbd> out and in · <kbd>Enter</kbd> details · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> close';
+  H.help.classList.remove('gone');
+  if(btn)try{if(dv.requestFullscreen){await dv.requestFullscreen({navigationUI:'hide'});ST.fullscreen=true}   // only from a click: a link can't go full screen
+    else if(dv.webkitRequestFullscreen){dv.webkitRequestFullscreen();ST.fullscreen=true}}catch(_){}
+  if(G!==me)return;
+  layout();paintTools();dv.focus({preventScroll:true});G.raf=requestAnimationFrame(frame);
+  let m=null;try{m=await getJSON('/api/map?name='+encodeURIComponent(name))}catch(_){}
+  if(G!==me)return;
+  if(!m||!Array.isArray(m.groups))m={title:'Map not found',summary:`There is no map called “${name}” on this Mac.`,groups:[]};
+  buildMap(m)}
+function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.isArray(v)?v:[];let id=0;
+  const node=o=>{const n=Object.assign({id:'n'+id++,x:0,y:0,w:0,h:0,al:1,t:null},o);M.all.push(n);return n};
+  H.title.textContent=str(m.title)||'Map';dv.setAttribute('aria-label','Map: '+H.title.textContent);
+  M.root=node({kind:'mroot',title:H.title.textContent,body:str(m.summary),stamp:fmtWhen(str(m.updated))});
+  for(const g of arr(m.groups)){if(!g||typeof g!=='object')continue;
+    const gn=node({kind:'mgroup',ref:'group:'+str(g.id),title:str(g.title),body:str(g.body),tone:TONE_LABEL[g.tone]?g.tone:'info',kids:[],open:false});
+    for(const it of arr(g.items)){const iid=it&&str(it.id);if(!iid||M.items.has(iid))continue;
+      const item={id:iid,title:str(it.title)||iid,subtitle:str(it.subtitle),badge:str(it.badge),action:str(it.action),body:str(it.body),
+        points:arr(it.points).filter(p=>p&&typeof p==='string'),links:arr(it.links).filter(l=>l&&typeof l.url==='string'),after:arr(it.after).filter(a=>typeof a==='string')};
+      const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn});
+      n.text=[item.title,item.subtitle,item.badge,item.action,item.body,...item.points,...item.links.map(l=>str(l.label)),gn.title].join('\n').toLowerCase();
+      M.items.set(iid,n);gn.kids.push(n)}
+    gn.text=(gn.title+'\n'+gn.body).toLowerCase();M.groups.push(gn)}
+  M.total=M.items.size;for(const g of M.groups)g.open=M.total<=MAP_OPEN_MAX;   // a big map starts folded
+  for(const x of arr(m.checked))if(M.items.has(x))M.done.add(x);
+  refreshMap();relayout();G.phase='map';ST.phase='map';computeSafe();G.helpAt=performance.now()+7000;
+  G.fi=0;overview();Object.assign(G.cam,G.tgt);announce();G.dirty=true}
+// what shows: the root and every group; a group's items when it's open (or holds a filter match),
+// minus finished ones under Hide done. Tree order is also the arrow keys' order.
+function refreshMap(){const M=G.map,f=M.find.split(/\s+/).filter(Boolean),has=t=>f.every(w=>t.includes(w)),keep=G.steps[G.fi];
+  M.doneN=0;
+  for(const g of M.groups){g.hits=0;g.doneN=0;
+    for(const n of g.kids){n.done=M.done.has(n.ref);if(n.done){M.doneN++;g.doneN++}
+      n.need=n.it.after.filter(a=>M.items.has(a)&&!M.done.has(a)).length;n.hit=f.length>0&&has(n.text);if(n.hit)g.hits++}
+    g.hit=f.length>0&&(g.hits>0||has(g.text))}
+  M.root.hit=true;
+  const N=[M.root],E=[];
+  for(const g of M.groups){N.push(g);E.push({a:M.root,b:g,k:'mtree'});if(!isOpen(g))continue;
+    for(const n of g.kids)if(!(M.hide&&n.done)){N.push(n);E.push({a:g,b:n,k:'mtree'})}}
+  const vis=new Set(N);
+  for(const n of N)if(n.kind==='mitem')for(const a of n.it.after){const p=M.items.get(a);if(p&&p!==n&&vis.has(p))E.push({a:p,b:n,k:'mdep'})}
+  for(const n of M.all){const sig=n.kind==='mroot'?String(M.doneN):n.kind==='mgroup'?n.doneN+'|'+isOpen(n):n.done+'|'+n.need;   // redraw a card only when it changed
+    if(n.sig!==sig){if(n.sig!==undefined)G.cache.delete(n);n.sig=sig}}
+  G.nodes=N;G.edges=E;G.steps=N;let i=N.indexOf(keep);if(i<0&&keep&&keep.group)i=N.indexOf(keep.group);G.fi=Math.max(0,i);G.dirty=true}
+function placeMap(){const k=T.v.text,M=G.map,r=M.root,gw=WID.mgroup*k,iw=WID.mitem*k,RG=16*k,BG=44*k,vis=new Set(G.nodes);
+  r.x=0;r.y=0;const gx=r.w/2+150*k+gw/2,ix=gx+gw/2+120*k+iw/2;
+  const blocks=M.groups.map(g=>{const kids=g.kids.filter(n=>vis.has(n)),ih=kids.reduce((s,n)=>s+n.h,0)+RG*Math.max(0,kids.length-1);return{g,kids,ih,bh:Math.max(g.h,ih)}});
+  let y=-(blocks.reduce((s,b)=>s+b.bh,0)+BG*Math.max(0,blocks.length-1))/2;
+  for(const b of blocks){b.g.x=gx;b.g.y=y+b.bh/2;let iy=y+b.bh/2-b.ih/2;for(const n of b.kids){n.x=ix;n.y=iy+n.h/2;iy+=n.h+RG}y+=b.bh+BG}
+  G.dirty=true}
+function mapAlpha(n){const M=G.map;if(n.kind==='mroot')return 1;if(M.find)return n.hit?n.done?.6:1:.22;return n.done?.42:1}
+function mapLabel(n){const M=G.map;if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} done`;
+  const k=n.kids?n.kids.length:0;if(n.kind==='mgroup')return `${TONE_LABEL[n.tone]}: ${n.title}. ${n.doneN} of ${k} done${k?isOpen(n)?', open':', folded':''}`;
+  const it=n.it;return `${it.title}${n.done?', done':n.need?`, needs ${n.need} first`:''}${it.action?'. Next step: '+it.action:''}`}
+// the camera: the root with its groups; a group with its items; an item beside its group (or alone on a narrow screen)
+function mapTarget(n){const zm=T.v.zoom,mid=b=>({x:(b.l+b.r)/2,y:(b.t+b.b)/2});
+  if(n.kind==='mroot'){const b=bounds(G.nodes.filter(c=>c.kind!=='mitem'));return Object.assign(mid(b),{z:fitZ(b,.94,1.2*zm)})}
+  if(n.kind==='mgroup'){const b=bounds([n,...n.kids.filter(c=>G.steps.includes(c))]),zAll=fitZ(b,.94,1.2*zm),zRow=fitZ({l:b.l,r:b.r,t:n.y-n.h/2,b:n.y+n.h/2},.94,1.2*zm);
+    return zAll>=.6*zRow?Object.assign(mid(b),{z:zAll}):{x:(b.l+b.r)/2,y:n.y,z:.6*zRow}}
+  const g=n.group,span={l:g.x-g.w/2,r:n.x+n.w/2,t:n.y-n.h/2,b:n.y+n.h/2},zSpan=fitZ(span,.94,1.1*zm),zOne=fitZ({l:n.x-n.w/2,r:n.x+n.w/2,t:span.t,b:span.b},.9,1.1*zm);
+  return zSpan>=.7*zOne?{x:(span.l+span.r)/2,y:n.y,z:zSpan}:{x:n.x,y:n.y,z:zOne}}
+function mapGo(i){const n=G.steps[i];G.fi=i;setFollow(true,true);
+  if(G.map.panel){if(n.kind==='mitem')showPanel(n);else closePanel(true)}   // open details follow the focus
+  announce();G.dirty=true}
+function mapAct(a){const M=G.map,n=G.steps[G.fi];if(!n||G.phase!=='map')return;
+  if(a==='find'){H.find.focus();H.find.select();return}
+  if(a==='hide'){setHide(!M.hide);return}
+  if(a==='u'||a==='prev'){goStep(G.fi-1);return}
+  if(a==='d'||a==='next'){goStep(G.fi+1);return}
+  if(a==='first'){goStep(0);return}if(a==='last'){goStep(G.steps.length-1);return}
+  if(a==='l'){const p=n.kind==='mitem'?n.group:n.kind==='mgroup'?M.root:null;if(p)goStep(G.steps.indexOf(p));return}
+  if(a==='r'){if(n.kind==='mroot'&&M.groups.length)goStep(G.steps.indexOf(M.groups[0]));
+    else if(n.kind==='mgroup'&&n.kids.length){if(!isOpen(n))setOpen(n,true);const c=n.kids.find(x=>G.steps.includes(x));if(c)goStep(G.steps.indexOf(c))}
+    return}
+  if(a==='ok'){if(n.kind==='mitem')showPanel(n);else if(n.kind==='mgroup')setOpen(n,!isOpen(n));else overview();return}
+  if(a==='space'){if(n.kind==='mitem')toggleDone(n);else if(n.kind==='mgroup')setOpen(n,!isOpen(n))}}
+function mapClick(n){const i=G.steps.indexOf(n);if(i<0||G.phase!=='map')return;goStep(i);
+  if(n.kind==='mgroup')setOpen(n,!isOpen(n));else if(n.kind==='mitem')showPanel(n)}
+function setOpen(g,on){g.open=on;refreshMap();placeMap();announce()}
+function setHide(on){const M=G.map;M.hide=on;H.hideb.setAttribute('aria-pressed',String(on));refreshMap();placeMap();
+  toast(on?'Finished items hidden':'Finished items shown')}
+function applyFind(v){const M=G.map;M.find=String(v).trim().toLowerCase();refreshMap();placeMap();
+  const hits=G.nodes.filter(n=>n.hit&&n.kind==='mitem');
+  if(hits.length){setFollow(false);fitTo(bounds([...hits,...new Set(hits.map(n=>n.group))]),.9)}
+  H.sr.textContent=M.find?`${hits.length} match${hits.length===1?'':'es'}`:'Filter cleared'}
+function findKey(ev){
+  if(ev.code==='Escape'){ev.preventDefault();if(H.find.value){H.find.value='';applyFind('')}else dv.focus({preventScroll:true});return}
+  if(ev.code==='Enter'||ev.code==='NumpadEnter'||ev.code==='ArrowDown'){ev.preventDefault();const n=G.nodes.find(x=>x.hit&&x.kind==='mitem');
+    dv.focus({preventScroll:true});if(n)goStep(G.steps.indexOf(n))}}
+async function toggleDone(n){const M=G.map,me=G,on=!M.done.has(n.ref);setDone(n,on);hz(on?[14,30,14]:8);
+  let ok=false;try{ok=(await post('/api/map/check',JSON.stringify({name:M.name,id:n.ref,done:on}),{'Content-Type':'application/json'})).ok}catch(_){}
+  if(G!==me)return;if(!ok){setDone(n,!on);toast('Couldn’t save that on your Mac')}}
+function setDone(n,on){const M=G.map;if(on)M.done.add(n.ref);else M.done.delete(n.ref);refreshMap();placeMap();
+  if(M.panel)showPanel(M.panel);H.sr.textContent=`${n.it.title}: ${on?'done':'not done'}. ${M.doneN} of ${M.total} done`}
+function showPanel(n){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t);M.panel=n;
+  P.el.style.setProperty('--dv-tone',rgb(toneC(n.tone)));
+  P.g.textContent=TONE_LABEL[n.tone]+(n.group.title?' · '+n.group.title:'');
+  P.t.textContent=it.title;P.s.textContent=it.subtitle;P.s.hidden=!it.subtitle;P.b.textContent=it.badge;P.b.hidden=!it.badge;
+  P.nv.textContent=it.action;P.n.hidden=!it.action;P.body.textContent=it.body;P.body.hidden=!it.body;
+  P.pts.replaceChildren(...it.points.map(p=>{const li=el('li');li.textContent=p;return li}));P.pts.hidden=!it.points.length;
+  const ls=[];for(const l of it.links){let u=null;try{u=new URL(l.url)}catch(_){}if(!u||(u.protocol!=='http:'&&u.protocol!=='https:'))continue;   // http and https only
+    const li=el('li'),a=el('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=String(l.label||u.host);li.append(a);ls.push(li)}
+  P.links.replaceChildren(...ls);P.links.hidden=!ls.length;
+  const pre=it.after.map(x=>M.items.get(x)).filter(Boolean);
+  P.af.replaceChildren(P.afl,...pre.map(p=>{const b=el('button');b.type='button';b.dataset.ref=p.ref;b.textContent=(p.done?'✓ ':'')+p.it.title;if(p.done)b.className='done';return b}));
+  P.af.hidden=!pre.length;
+  P.done.setAttribute('aria-pressed',String(!!n.done));P.done.textContent=n.done?'✓ Done':'Mark done';
+  const was=P.el.hidden;P.el.hidden=false;if(was){P.el.scrollTop=0;computeSafe()}H.help.classList.add('gone')}
+function closePanel(keepFocus){const M=G&&G.map;if(!M)return;M.panel=null;MP.el.hidden=true;computeSafe();if(!keepFocus)dv.focus({preventScroll:true})}
+MP.x.addEventListener('click',()=>closePanel());
+MP.done.addEventListener('click',ev=>{const n=G&&G.map&&G.map.panel;if(!n)return;G.inputTs.push(ev.timeStamp);toggleDone(n)});
+MP.af.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ref]'),M=G&&G.map;if(!b||!M)return;const n=M.items.get(b.dataset.ref);if(!n)return;
+  G.inputTs.push(ev.timeStamp);if(!isOpen(n.group))setOpen(n.group,true);if(M.hide&&n.done)setHide(false);
+  const i=G.steps.indexOf(n);if(i>=0){goStep(i);showPanel(n)}});
+H.find.addEventListener('input',()=>{if(G&&G.map&&G.phase==='map')applyFind(H.find.value)});
+H.hideb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);setHide(!G.map.hide)}});
+// a dependency: a dashed arc out to the right of the item column, from the item that comes first to
+// the one that waits on it, with an arrowhead on the one that waits
+function depEdge(x,a,b,e){const z=G.cam.z,x1=a.x+a.w/2,y1=a.y,x2=b.x+b.w/2,y2=b.y,off=clamp(Math.abs(y2-y1)*.3,40*z,260*z);
+  if(Math.min(x1,x2)>G.W+50||Math.max(x1,x2)+off<-50||Math.max(y1,y2)<-50||Math.min(y1,y2)>G.H+50)return;
+  const f=G.map.find,dim=e.a.done||f&&!(e.a.hit||e.b.hit);
+  const s=clamp(z,.5,1);x.strokeStyle=x.fillStyle=dim?'rgba(255,255,255,.3)':rgb(T.dec,.85);x.lineWidth=2*s;x.setLineDash([7*s,6*s]);
+  x.beginPath();x.moveTo(x1,y1);x.bezierCurveTo(x1+off,y1,x2+off,y2,x2+9*s,y2);x.stroke();x.setLineDash([]);
+  x.beginPath();x.moveTo(x2+s,y2);x.lineTo(x2+11*s,y2-5.5*s);x.lineTo(x2+11*s,y2+5.5*s);x.closePath();x.fill()}
+// the header's Maps list: shown only when there is a map to open
+const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const mk=(t,c)=>{const e=document.createElement(t);e.className=c;return e};
+  const w=mk('div','dv-mw'),b=mk('button','dv-mb'),p=mk('div','panel dv-ml'),l=mk('div','plist');w.hidden=true;
+  b.type='button';b.title='Open a map';b.setAttribute('aria-label','Maps');
+  b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg>Maps';  // fixed markup, no datab.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','dv-ml');
+  p.id='dv-ml';p.hidden=true;p.setAttribute('role','group');p.setAttribute('aria-label','Maps');p.append(l);w.append(b,p);
+  row.insertBefore(w,row.querySelector('.themes'));return{w,b,p,l}})();
+async function refreshMaps(){if(!MAPS)return;let list=[];
+  try{const r=await fetch('/api/maps',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j.maps))list=j.maps}}catch(_){}
+  MAPS.w.hidden=!list.length;if(!list.length)setMapsList(false);
+  MAPS.l.replaceChildren(...list.map(m=>{const b=document.createElement('button'),sp=(c,t)=>{const s=document.createElement('span');s.className=c;s.textContent=t;return s};
+    b.type='button';b.className='pi';b.dataset.map=String(m.name);const k=+m.items||0;
+    b.append(sp('n',String(m.title||m.name)),sp('c',`${k} item${k===1?'':'s'}`),sp('ago',fmtWhen(String(m.updated||''))));return b}))}
+function setMapsList(open){if(!MAPS)return;MAPS.p.hidden=!open;MAPS.b.setAttribute('aria-expanded',String(open))}
+if(MAPS){MAPS.b.addEventListener('click',async ev=>{const open=MAPS.p.hidden;setMapsList(open);if(!open)return;await refreshMaps();
+    if(ev.detail===0){const f=MAPS.l.querySelector('[data-map]');if(f)f.focus()}});
+  MAPS.l.addEventListener('click',ev=>{const x=ev.target.closest('[data-map]');if(!x)return;setMapsList(false);launchMap(x.dataset.map,MAPS.b)});
+  MAPS.p.addEventListener('keydown',ev=>{const items=[...MAPS.l.querySelectorAll('[data-map]')],i=items.indexOf(document.activeElement);
+    if(ev.key==='Escape'){ev.stopPropagation();setMapsList(false);MAPS.b.focus()}
+    else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=items[clamp(i+(ev.key==='ArrowDown'?1:-1),0,items.length-1)];if(n)n.focus()}});
+  document.addEventListener('click',ev=>{if(!MAPS.p.hidden&&!ev.target.closest('.dv-mw'))setMapsList(false)});
+  refreshMaps();setInterval(()=>{if(!document.hidden&&!G)refreshMaps()},30000)}
+addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)});
+
 // ---------- input ----------
 const KEYS={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',PageUp:'prev',PageDown:'next',Home:'first',End:'last',
   Space:'space',Enter:'ok',NumpadEnter:'ok',KeyS:'skip',KeyP:'pause',KeyK:'pause',KeyF:'follow',KeyO:'over',Escape:'esc',
   Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',Equal:'zin',NumpadAdd:'zin',Minus:'zout',NumpadSubtract:'zout',
-  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune'};
+  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
   const a=KEYS[ev.code];ev.stopImmediatePropagation();
-  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else exitDive();return}
+  if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
+  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&G.map.panel)closePanel();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
   if(!a)return;
-  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm')&&(a==='ok'||a==='space')))return;  // let a focused button press itself
+  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a')&&(a==='ok'||a==='space')))return;  // let a focused button press itself
   ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a,ev.timeStamp)},true);
 addEventListener('keyup',ev=>{if(G)ev.stopImmediatePropagation()},true);
 let shiftDown=false;addEventListener('keydown',ev=>{shiftDown=ev.shiftKey},true);
@@ -459,6 +703,7 @@ function act(a,ts){if(!G)return;G.inputTs.push(ts);
   if(a==='follow'){setFollow(true);return}
   if(a==='over'){overview();return}
   if(a==='zin'||a==='zout'){const v=view();zoomAt(a==='zin'?1.25:.8,v.cx,v.cy);return}
+  if(G.map){mapAct(a);return}
   if(a==='pause'){playPause();return}
   const g=G.gate;
   if(g){const n=g.opts.length;
@@ -508,6 +753,7 @@ function ptrEnd(ev){if(!G||!G.ptrs.has(ev.pointerId))return;G.ptrs.delete(ev.poi
   if(G.pinch){if(G.ptrs.size<2)G.pinch=null;G.drag=null;return}
   const d=G.drag;G.drag=null;if(!d||d.moved||ev.type==='pointercancel'||!H.end.hidden)return;
   const n=hit(local(ev));if(!n)return;G.inputTs.push(ev.timeStamp);
+  if(G.map){mapClick(n);return}
   if(n.kind==='opt'){const g=n.gate;if(G.gate!==g)openGate(g,true);if(!g.ro){g.at=0;choose(g,n.oi)}return}
   if(n.kind==='hub'){const g=G.gates.find(x=>!x.ro&&!x.res)||G.gates[0];if(g)goStep(G.steps.indexOf(g.node));return}
   goStep(G.steps.indexOf(n))}
@@ -530,8 +776,9 @@ const TUNE_UI=[['Colour',[['hueA','Accent',-180,180,5,'°'],['hueB','Decisions',
   ['Camera',[['speed','Glide speed',.4,2,.05],['zoom','Follow zoom',.7,1.4,.05]]]];
 const TUNE_PRE={Default:{},Projector:{text:1.2,cap:1.25,grid:.7,zoom:1.15,bg:1.2},Calm:{speed:.6,depth:.3,grid:.5,glow:.6},
   Large:{text:1.4,cap:1.5,zoom:1.3},Warm:{hueA:-175,hueB:-20,sat:.9},Mono:{sat:0}};
-const BASE={a:[.353,.663,1],d:[1,.784,.341],bg:[.043,.059,.09]};
+const BASE={a:[.353,.663,1],d:[1,.784,.341],bg:[.043,.059,.09],go:[.31,.82,.545],wait:[.725,.643,1],stop:[1,.478,.478]};
 const T={v:Object.assign({},TUNE_DEF),acc:BASE.a.slice(),dec:BASE.d.slice(),panel:q('.dv-tune')};
+T.tone={go:BASE.go.slice(),wait:BASE.wait.slice(),stop:BASE.stop.slice(),decide:T.dec,info:T.acc};  // a map group's colour
 const RANGE={};for(const [,rows] of TUNE_UI)for(const [k,,lo,hi] of rows)RANGE[k]=[lo,hi];
 const inRange=(k,x)=>clamp(x,RANGE[k][0],RANGE[k][1]);  // stored values from another build can't leave the slider range
 try{const o=JSON.parse(localStorage.getItem('replies-dive-tune')||'{}');for(const k in TUNE_DEF)if(typeof o[k]==='number'&&isFinite(o[k]))T.v[k]=inRange(k,o[k])}catch(_){}
@@ -541,6 +788,7 @@ function hueRot(c,deg,sat,out){const r=deg*Math.PI/180,co=Math.cos(r),si=Math.si
   for(let i=0;i<3;i++)out[i]=clamp(l+(x[i]-l)*sat,0,1);return out}
 const rgb=(c,a=1)=>`rgba(${Math.round(c[0]*255)},${Math.round(c[1]*255)},${Math.round(c[2]*255)},${a})`;
 function applyTune(){const v=T.v;hueRot(BASE.a,v.hueA,v.sat,T.acc);hueRot(BASE.d,v.hueB,v.sat,T.dec);
+  for(const k of ['go','wait','stop'])hueRot(BASE[k],0,v.sat,T.tone[k]);
   dv.style.setProperty('--dv-acc',rgb(T.acc));dv.style.setProperty('--dv-dec',rgb(T.dec));dv.style.setProperty('--dvcap',String(v.cap));
   dv.style.background=rgb(BASE.bg.map(x=>x*v.bg));
   for(const k of ['hueA','hueB']){const el=T.panel.querySelector(`[data-sw=${k}]`);if(el)el.style.background=rgb(k==='hueA'?T.acc:T.dec)}
@@ -560,7 +808,7 @@ T.panel.addEventListener('click',ev=>{if(!G)return;if(ev.target.closest('.dv-tx'
   if(ev.target.closest('.dv-sm')){nudgeSync(-.05);return}if(ev.target.closest('.dv-sp')){nudgeSync(.05);return}if(ev.target.closest('.dv-castb')){setCast(!G.cast);return}
   const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
   for(const k in TUNE_DEF)setTune(k,k in pre?pre[k]:TUNE_DEF[k]);applyTune();saveTune();toast(b.dataset.pre+' look')});
-function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
+function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();if(on&&G.map)closePanel();T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
   if(on){H.help.classList.add('gone');paintSync();setCast(G.cast,true);const f=T.panel.querySelector('input,button');if(f)f.focus({preventScroll:true})}else dv.focus({preventScroll:true})}
 applyTune();
 function loadNum(k,d){try{const v=parseFloat(localStorage.getItem(k));return isFinite(v)?v:d}catch(_){return d}}
@@ -599,7 +847,7 @@ function update(dt){
     if(Math.abs(nx-c.x)*c.z>.05||Math.abs(ny-c.y)*c.z>.05||Math.abs(nz/c.z-1)>2e-4){c.x=nx;c.y=ny;c.z=nz;G.dirty=true;G.still=0}
     else{if(c.x!==tg.x||c.y!==tg.y||c.z!==tg.z){c.x=tg.x;c.y=tg.y;c.z=tg.z;G.dirty=true}const was=G.still;G.still+=dt;if(was<=SETTLE&&G.still>SETTLE)G.dirty=true}}
   // cards ahead of the voice wait at half strength, and come up as it reaches them
-  for(const n of G.nodes){const want=n.t!==null&&G.phase==='narr'&&n.t>G.t+.05&&n.kind!=='root'?.45:1;
+  for(const n of G.nodes){const want=G.map?mapAlpha(n):n.t!==null&&G.phase==='narr'&&n.t>G.t+.05&&n.kind!=='root'?.45:1;
     if(Math.abs(n.al-want)>.005){n.al=lerp(n.al,want,1-Math.exp(-dt*7));G.dirty=true}else n.al=want}
   if(G.phase==='narr'&&!G.paused&&!G.cast&&!calm())G.dash+=dt*36}
 function wordAt(t){const W=G.words;if(!W.length||t<W[0].t0)return -1;let lo=0,hi=W.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(W[m].t0<=t)lo=m;else hi=m-1}return lo}
@@ -616,7 +864,7 @@ function hud(){if(!G)return;
 // Each card is drawn once into its own bitmap at the current zoom, so text stays sharp, and again at
 // the exact zoom once the camera comes to rest. The map is only repainted when something changes.
 function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matchMedia('(pointer:coarse)').matches||navigator.maxTouchPoints>0&&!matchMedia('(hover:hover)').matches;
-  G.rot=portrait&&coarse&&ST.orient!=='locked';
+  G.rot=!G.map&&portrait&&coarse&&ST.orient!=='locked';
   if(G.rot){stage.style.width=innerHeight+'px';stage.style.height=innerWidth+'px';stage.style.transform='rotate(90deg) translateY(-100%)'}
   else stage.style.cssText='';
   const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
@@ -631,7 +879,9 @@ function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025,top=H.t
   let bot=H.tl.hidden?G.H-m:H.tl.offsetTop-m;
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;
   else if(G.phase==='narr'||G.phase==='load')bot-=Math.min(G.W,G.H)*(.06*T.v.cap*1.18+.04)+m;
-  G.safe={l:m*1.5,t:top,r:G.W-m*1.5,b:Math.max(top+80,bot)};G.dirty=true}
+  let right=G.W-m*1.5;
+  if(G.map&&!MP.el.hidden){if(MP.el.offsetTop>G.H*.3)bot=Math.min(bot,MP.el.offsetTop-m);else right=Math.max(G.W*.3,MP.el.offsetLeft-m)}  // a bottom sheet, or a side panel
+  G.safe={l:m*1.5,t:top,r:right,b:Math.max(top+80,bot)};G.dirty=true}
 const view=()=>({cx:(G.safe.l+G.safe.r)/2,cy:(G.safe.t+G.safe.b)/2});
 function rr(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
 function wrap(x,text,maxW,maxL){const words=String(text||'').split(/\s+/).filter(Boolean),out=[];let line='';
@@ -661,6 +911,17 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
   case 'chips':{tag('Key terms',A,n.stamp);font(600,16);let X=PAD;for(const it of (d.items||[]).slice(0,8)){const s=clip(x,it,MW-24),tw=x.measureText(s).width+24;if(X+tw>W-PAD&&X>PAD){X=PAD;y+=38}
       rr(x,X,y,tw,30,15);x.fillStyle=rgb(T.acc,.14);x.fill();x.lineWidth=1;x.strokeStyle=rgb(T.acc,.5);x.stroke();x.fillStyle=TX;x.fillText(s,X+12,y+7);X+=tw+8}y+=38;break}
   case 'hub':tag('Decisions',D);lines(n.body,17,560,TX,2);break;
+  case 'mroot':{const M=G.map;tag('Map',A,n.stamp);lines(n.title,28,750,TX,3,1.18);if(n.body){y+=8;lines(n.body,18,420,MU,6,1.38)}
+      y+=14;font(650,16);x.fillStyle=TX;x.fillText(`${M.doneN} of ${M.total} done`,PAD,y);y+=28;
+      rr(x,PAD,y,MW,8,4);x.fillStyle='#ffffff1a';x.fill();if(M.total&&M.doneN){rr(x,PAD,y,Math.max(8,MW*M.doneN/M.total),8,4);x.fillStyle=A;x.fill()}y+=12;break}
+  case 'mgroup':{const k=n.kids.length;tag(TONE_LABEL[n.tone],rgb(toneC(n.tone)),k?`${n.doneN} of ${k} done`:'');
+      lines(n.title,24,750,TX,3,1.2);if(n.body){y+=4;lines(n.body,16,420,MU,4,1.36)}
+      y+=8;font(600,14.5);x.fillStyle=MU;x.fillText(k?`${isOpen(n)?'▾':'▸'} ${k} item${k===1?'':'s'}`:'No items',PAD+2,y);y+=20;break}
+  case 'mitem':{const it=n.it;tag(n.done?'✓ Done':n.need?`Needs ${n.need} first`:'Open',n.done?MU:n.need?D:rgb(toneC(n.tone)));
+      if(it.badge){y-=26;font(700,12.5);const s=clip(x,it.badge,MW*.5),tw=x.measureText(s).width+16;rr(x,W-PAD-tw,y-3,tw,20,10);x.fillStyle='#ffffff1a';x.fill();
+        x.fillStyle=TX;x.textAlign='right';x.fillText(s,W-PAD-8,y+1);x.textAlign='left';y+=26}
+      lines(it.title,20,680,TX,3,1.26);if(it.subtitle)lines(it.subtitle,15,450,MU,2,1.32);
+      if(it.action){y+=6;font(700,16);x.fillStyle=A;x.fillText('→',PAD,y);lines(it.action,16,560,TX,3,1.3,PAD+24,MW-24)}break}
   case 'todo':case 'q':tag(n.tag,D);lines(n.title,20,650,TX,4,1.3);break;
   case 'opt':{rr(x,PAD,y,26,26,7);x.fillStyle='#ffffff17';x.fill();font(800,15);x.fillStyle=TX;x.textAlign='center';x.fillText(String(n.oi+1),PAD+13,y+5);x.textAlign='left';
       if(n.rec){font(800,11.5);x.fillStyle=D;x.textAlign='right';x.fillText('RECOMMENDED',W-PAD,y+7);x.textAlign='left'}y+=36;
@@ -669,9 +930,11 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
   return y+PAD-4}
 function raster(n,s){const k=T.v.text,w=n.w,h=n.h,c=document.createElement('canvas');
   c.width=Math.ceil((w+2*CM)*s);c.height=Math.ceil((h+2*CM)*s);const x=c.getContext('2d');x.scale(s,s);x.translate(CM,CM);
-  const dec=n.gate&&n.kind!=='opt',bgc=dec?'#1b1912':n.kind==='hub'?'#11161f':'#151b27';
+  const dec=n.gate&&n.kind!=='opt',tc=n.tone&&toneC(n.tone),grp=n.kind==='mgroup';
+  const bgc=dec?'#1b1912':n.kind==='hub'?'#11161f':grp?rgb(CARD_BG.map((c,i)=>c*.88+tc[i]*.12)):'#151b27';
   rr(x,0,0,w,h,RAD*k);x.fillStyle=bgc;x.fill();
-  x.lineWidth=1;x.strokeStyle=dec?rgb(T.dec,.35):'#ffffff1c';rr(x,.5,.5,w-1,h-1,RAD*k);x.stroke();
+  if(tc){x.save();rr(x,0,0,w,h,RAD*k);x.clip();x.fillStyle=rgb(tc,grp?1:.8);x.fillRect(0,0,5*k,h);x.restore()}   // the group's colour down the left edge
+  x.lineWidth=1;x.strokeStyle=dec?rgb(T.dec,.35):grp?rgb(tc,.4):'#ffffff1c';rr(x,.5,.5,w-1,h-1,RAD*k);x.stroke();
   x.save();x.scale(k,k);drawCard(x,n);x.restore();ST.rasters++;return{c,s}}
 function card(n,want,budget){let e=G.cache.get(n);
   if(e&&Math.abs(e.req/want-1)<.002)return e;
@@ -712,11 +975,13 @@ function draw(){const x=cv.getContext('2d');if(!x)return;const d=G.dpr,v=view(),
   const A=T.acc,D=T.dec,narr=G.phase==='narr',GREY='#3a4559';
   // links: a curve from a card's right edge to the next card's left edge
   let live=null;
-  for(const e of G.edges){const a=S(e.a),b=S(e.b),x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,mx=(x1+x2)/2;
+  for(const e of G.edges){if(e.k==='mdep'){depEdge(x,S(e.a),S(e.b),e);continue}
+    const a=S(e.a),b=S(e.b),x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,mx=(x1+x2)/2;
     if(Math.max(x1,x2)<-50||Math.min(x1,x2)>G.W+50||Math.max(y1,y2)<-50||Math.min(y1,y2)>G.H+50)continue;
     let c=GREY,w=2;
     if(e.k==='spine'){if(!narr||e.b.t!==null&&e.b.t<=G.t+.05){c=rgb(A,.85);w=2.5}}
     else if(e.k==='dec')c=rgb(D,e.g.res||e.g.ro?.85:.45);
+    else if(e.k==='mtree'){const f=G.map.find,dim=e.b.done||f&&!e.b.hit;c=dim?GREY:rgb(toneC(e.b.tone),.7);w=dim?1.6:2.2}
     else{const on=e.g.sel.includes(e.i);c=on?rgb(D):GREY;w=on?3:1.6}
     x.strokeStyle=c;x.lineWidth=w;x.beginPath();x.moveTo(x1,y1);x.bezierCurveTo(mx,y1,mx,y2,x2,y2);x.stroke();
     if(e.k==='spine'&&e.b===G.steps[G.cur+1])live=[x1,y1,mx,x2,y2]}
@@ -732,6 +997,7 @@ function draw(){const x=cv.getContext('2d');if(!x)return;const d=G.dpr,v=view(),
       if(halo){x.strokeStyle=rgb(col,.18);x.lineWidth=lw+6;x.stroke()}x.strokeStyle=rgb(col);x.lineWidth=lw;x.stroke()};
     if(n.kind==='opt'){const g=n.gate;if(g.sel.includes(n.oi))ring(D,2.5,false);if(G.gate===g&&G.oc===n.oi&&!g.ro)ring(A,2.5,true)}
     else if(n===focus)ring(n.gate?D:A,2.5,true);
+    else if(G.map&&G.map.find&&n.hit&&n.kind==='mitem')ring(D,2,false);   // a filter match
     if(n===G.hover&&n!==focus){x.globalAlpha=.5;ring(A,1.5,false);x.globalAlpha=1}}
   // the map fades out under the bars, so nothing pokes out around the panels
   const sb=G.safe.b,st=G.safe.t,key=sb+'|'+st+'|'+T.v.bg;
@@ -799,5 +1065,6 @@ H.card.addEventListener('click',async ev=>{const b=ev.target.closest('.dv-btn');
     if(ok){if(typeof autoAnswered==='function')autoAnswered();last='';poll()}if(fail)b.disabled=false;return}
   if(a==='todo'){let ok=0;for(const key of G.todo){try{const r=await post('/api/brief/check',JSON.stringify({id:G.e.id,key,done:true}),{'Content-Type':'application/json'});if(r.ok)ok++}catch(_){}}
     msg.textContent=ok===G.todo.length?`Ticked ${ok}.`:`Ticked ${ok} of ${G.todo.length}.`;if(typeof briefs!=='undefined'&&briefs.delete)briefs.delete(G.e.id)}});
+{const n=hashMap();if(n)launchMap(n,null)}   // a link straight to a map: #map=<name>
 })();
 </script>

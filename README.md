@@ -87,6 +87,43 @@ second. It measures 0. The check covers the map. It does not cover the captions 
 over it, the red-flash rule, or spatial patterns. Reduced motion (your system setting) turns off
 the shake and the flowing dash, and the camera moves quickly instead of gliding.
 
+### Maps
+
+A map is a mind map you, Claude, or a script write as a JSON file, opened full screen in the same
+view with no voice. Put it in the data folder's `maps` folder, as `maps/<name>.json`, where the
+name is lowercase letters, digits and dashes (up to 40). The data folder holds `heard.json` and
+`r/`: it is the Data folder setting, or the plugin's own folder. Once a map is there, a **Maps**
+button in the header lists it. A link opens one directly: add `map=<name>` to the link's `#` part,
+as in `…/#k=<key>&map=<name>`.
+
+```json
+{
+  "title": "Kitchen refit",
+  "updated": "2099-01-01T09:30:00Z",
+  "summary": "What is left before the builders start.",
+  "groups": [
+    {"id": "ready", "title": "Ready to go", "tone": "go", "body": "Nothing blocks these.",
+     "items": [
+       {"id": "tiles", "title": "Order the floor tiles", "subtitle": "Tile shop", "badge": "Quoted",
+        "action": "Place the order", "body": "The quote holds until Friday.",
+        "points": ["Grey, matte"], "links": [{"label": "Quote", "url": "https://example.com/quote"}]},
+       {"id": "sparky", "title": "Book the electrician", "action": "Pick a date", "after": ["tiles"]}]}
+  ]
+}
+```
+
+`tone` (`go`, `wait`, `decide`, `stop` or `info`) colours a group. Every item field but `id` and
+`title` is optional. `action` is the next step, and `after` lists the ids of items that must be done
+first, drawn as dashed arrows. Unknown fields are ignored. Only `http` and `https` links are kept.
+A map is read fresh each time it opens, up to 500 KB and 200 items.
+
+Click a group to fold or open it (all open when there are 25 items or fewer). Click an item for its
+details, in a side panel or a bottom sheet on a phone, and tick it **Done** there. Ticks are saved
+beside the map, in `maps/<name>.checks.json`, so rewriting the map keeps them. The filter box (`/`)
+highlights matching items, and **Hide done** (H) hides finished ones. On a keyboard, ↑ ↓ move,
+← → go out to the group and in to its items, Enter opens the details, Space ticks, O shows the
+whole map and Esc closes the details, then the map.
+
 ## Privacy
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
