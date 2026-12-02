@@ -11,3 +11,15 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 -I -m unittest discover -s tests -v
+  e2e:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: python -m playwright install chromium
+      # no GPU on the runner: the page renders with SwiftShader and the test holds it to the
+      # software-rendering thresholds (see tests/test_dive_e2e.py)
+      - run: python3 -I -m unittest discover -s tests -p "test_dive_e2e.py" -v

@@ -1,0 +1,460 @@
+"""End to end: the dive (hold a reply's play button) in a real browser, held to flow-state thresholds.
+
+A real server runs in a temporary home with a synthetic reply and question set; headless Chromium
+holds the play button with the mouse, flies the run, hits beats, picks gates and sends the answers.
+The only thing stubbed is POST /api/respond, which would otherwise type into (or resume) a real
+chat; its payload is checked against the server's own validation instead.
+
+Skips unless Playwright is installed (CI's e2e job installs it). REPLIES_E2E_CHANNEL=chromium tests
+on the GPU (full Chromium, new headless); the default headless shell renders in software.
+    pip install playwright && python -m playwright install chromium
+    python3 -I -m unittest discover -s tests -p "test_dive_e2e.py" -v
+
+Thresholds (research 2026-12-01). Frame-rate checks are relaxed under software rendering
+(SwiftShader on GPU-less CI), where the governor converging is what's asserted rather than raw fps;
+clock-driven checks (captions, hold, judgement windows) stay strict on any renderer.
+"""
+import json
+import math
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import importlib.util
+import urllib.request
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:  # the unit-test job runs without it
+    sync_playwright = None
+
+FRAME_MS = 1000 / 60
+# RAIL (web.dev/articles/rail): a 16.7 ms frame; p95 within ~1.2x of it on a GPU.
+GPU_P95_MS = 20.0
+GPU_P99_MS = 33.4
+GPU_MAX_MS = 100.0           # NVIDIA 2026 stutter study: single 225 ms spikes hurt play
+GPU_WORST_WINDOW_DROP = 0.05  # Chrome smoothness metric: worst 1 s window of dropped frames
+SW_P95_OVER_P50 = 2.0        # software: steady pacing rather than speed
+SW_MAX_MS = 250.0
+SW_WORST_WINDOW_DROP = 0.15   # at the converged scale
+GOVERNOR_MAX_FLIPS_PER_5S = 2     # direction reversals: one probe up and its undo
+GOVERNOR_SETTLE_S = 5.0          # settles within 5 s in software, 3 s on a GPU (one late climb back allowed)
+INPUT_P95_MS = 50.0          # RAIL: handle input within 50 ms
+INPUT_SW_FRAMES = 3          # software: within three frames of the converged pace
+CAPTION_EARLY_MS = -45.0     # ITU-R BT.1359 detectability: 45 ms early ...
+CAPTION_LATE_MS = 60.0       # ... EBU R37: at most 60 ms late
+HOLD_MIN_MS, HOLD_MAX_MS = 400.0, 600.0   # AOSP long-press 400 ms, iOS minimumPressDuration 0.5 s
+HOLD_FIRST_FRAME_MS = 50.0   # the fill starts on the first frame (well inside 100 ms)
+JUDGE_MIN_WINDOW_MS = 150.0  # osu! OD5 "50" window: the loosest timing never drops below +-150 ms
+MAX_FLASHES_PER_S = 3        # WCAG 2.3.1
+CAPTION_MIN_CAP_HEIGHT = 0.04  # proav.de 4 mm per metre of viewing distance -> 4% of the stage height
+CAPTION_LIT_CONTRAST = 7.0   # WCAG AAA
+CAPTION_TEXT_CONTRAST = 4.5  # WCAG AAA for large text
+WARMUP_MS = 1500
+
+ROOT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+SERVER = os.path.join(ROOT_DIR, "scripts", "reply-audio-server.py")
+SID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+RID = "20990101-120000-abcdef"
+QID = "20990101-120030-fedcba"
+DUR = 10.0
+SOFTWARE = re.compile(r"SwiftShader|llvmpipe|Software|softpipe", re.I)
+
+
+def _server_module():
+    spec = importlib.util.spec_from_file_location("reply_audio_server_e2e", SERVER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def silent_mp3(seconds):
+    """A valid MPEG-1 Layer III stream of silence: 48 kHz mono 64 kbit/s frames are exactly 192
+    bytes, and a frame whose side info and main data are all zero decodes to silence."""
+    frame = bytes([0xFF, 0xFB, 0x54, 0xC0]) + bytes(188)
+    return frame * math.ceil(seconds / (1152 / 48000))
+
+
+def free_pair():
+    """A port whose neighbour below is free too (the server also listens on port - 1)."""
+    for _ in range(50):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        try:
+            with socket.socket() as s:
+                s.bind(("127.0.0.1", port - 1))
+            return port
+        except OSError:
+            continue
+    raise RuntimeError("no free port pair")
+
+
+SCRIPT_WORDS = ("The registry now keeps a small cache in front of the database. "
+                "Lookups hit it ninety four percent of the time once it warms up. "
+                "Writes go straight through and clear the entry. "
+                "Two things are still open, and one question needs your call.").split()
+
+
+def fixture(root):
+    n = len(SCRIPT_WORDS)
+    step = (DUR - 1.0) / n
+    words = [[w, round(.4 + i * step, 3), round(.4 + i * step + step * .9, 3)] for i, w in enumerate(SCRIPT_WORDS)]
+    reply = {
+        "id": RID, "kind": "reply", "created": time.time() - 60, "status": "ready", "audio": RID + ".mp3",
+        "session": SID[:8], "session_id": SID, "project": "dive-test", "style": "standard",
+        "title": "Cache in front of the pill registry", "script": " ".join(SCRIPT_WORDS), "words": words,
+        "brief": {"tldr": "A read-through cache with write-through invalidation; two to-dos and one decision left.",
+                  "blocks": [{"kind": "points", "title": "What changed", "items": ["Read-through cache — lookups skip the database",
+                                                                                   "Writes clear the entry — no stale reads after an edit"]},
+                             {"kind": "todo", "title": "Open", "items": ["Run the migration on test", "Tell QA what to retest"]}]},
+        "visuals": [
+            {"at": "ninety four percent", "kind": "callout", "data": {"text": "Cache hit rate once warm", "value": "94%"}, "t": 2.4},
+            {"at": "writes go straight", "kind": "flow", "data": {"steps": ["Write", "Database", "Clear cache entry"]}, "t": 5.2},
+            {"at": "two things are still open", "kind": "compare",
+             "data": {"left": {"title": "Before", "items": ["Every lookup hits the database"]},
+                      "right": {"title": "After", "items": ["94% served from memory"]}}, "t": 7.9},
+        ],
+    }
+    questions = {
+        "id": QID, "kind": "questions", "created": time.time() - 30, "status": "ready", "tool_use_id": "toolu_01DiveTest",
+        "session": SID[:8], "session_id": SID, "project": "dive-test",
+        "questions": [{"header": "Eviction", "question": "How should stale entries leave the cache?", "multiSelect": False,
+                       "summary": "How stale entries leave the cache", "script": "How should stale entries leave the cache?",
+                       "audio": QID + "-q0.mp3",
+                       "options": [{"label": "Five-minute TTL (Recommended)", "description": "Simple, bounded staleness"},
+                                   {"label": "Invalidate on write", "description": "Exact, a little more code"},
+                                   {"label": "LRU only", "description": "No bound on staleness"}]}],
+    }
+    for e in (reply, questions):
+        with open(os.path.join(root, e["id"] + ".json"), "w") as fh:
+            json.dump(e, fh)
+    with open(os.path.join(root, RID + ".mp3"), "wb") as fh:
+        fh.write(silent_mp3(DUR))
+    with open(os.path.join(root, QID + "-q0.mp3"), "wb") as fh:
+        fh.write(silent_mp3(2.5))
+
+
+def pct(xs, p):
+    s = sorted(xs)
+    return s[min(len(s) - 1, int(len(s) * p))] if s else 0.0
+
+
+def worst_window_drop(intervals):
+    """Chrome's smoothness metric: the worst 1 s sliding window's share of dropped frames."""
+    worst, t, marks = 0.0, 0.0, []
+    for d in intervals:
+        t += d
+        marks.append((t, max(0, round(d / FRAME_MS) - 1)))
+    for i, (end, _) in enumerate(marks):
+        start = end - 1000
+        win = [m for m in marks[:i + 1] if m[0] > start]
+        expected = 1000 / FRAME_MS
+        worst = max(worst, sum(m[1] for m in win) / expected)
+    return worst
+
+
+def contrast(fg, bg):
+    def lum(c):
+        def ch(v):
+            v /= 255
+            return v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4
+        return .2126 * ch(c[0]) + .7152 * ch(c[1]) + .0722 * ch(c[2])
+    a, b = sorted((lum(fg), lum(bg)), reverse=True)
+    return (a + .05) / (b + .05)
+
+
+def rgba(s):
+    nums = [float(x) for x in re.findall(r"[\d.]+", s)]
+    return nums + [1.0] * (4 - len(nums))
+
+
+def wait_js(page, expr, timeout=10000):
+    """page.wait_for_function evaluates a string, which the page's CSP (no unsafe-eval) refuses;
+    page.evaluate goes through the debugger, so poll with that and keep the real CSP on."""
+    end = time.time() + timeout / 1000
+    while time.time() < end:
+        if page.evaluate(expr):
+            return
+        time.sleep(.03)
+    raise AssertionError(f"timed out waiting for {expr}")
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright not installed")
+class DiveEndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="dive-e2e-")
+        home = os.path.join(cls.tmp, "home")
+        data = os.path.join(cls.tmp, "data")
+        root = os.path.join(data, "r")
+        os.makedirs(root)
+        work = os.path.join(cls.tmp, "work")
+        os.makedirs(work)
+        proj = os.path.join(home, ".claude", "projects", "-dive-test")
+        os.makedirs(proj)
+        with open(os.path.join(proj, SID + ".jsonl"), "w") as fh:  # a closed chat that can be resumed
+            fh.write(json.dumps({"type": "user", "cwd": work, "message": {"role": "user", "content": "hi"}}) + "\n")
+        fixture(root)
+        cls.port = free_pair()
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0")
+        cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
+        cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(cls.base + "/api/style", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise RuntimeError("server didn't start")
+        cls.pw = sync_playwright().start()
+        args = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
+        if os.environ.get("REPLIES_E2E_GL") == "swiftshader":
+            args.append("--use-angle=swiftshader")
+        # REPLIES_E2E_CHANNEL=chromium runs full Chromium in new-headless mode, which uses the GPU
+        # where there is one (the default headless shell renders in software)
+        channel = os.environ.get("REPLIES_E2E_CHANNEL") or None
+        cls.browser = cls.pw.chromium.launch(args=args, channel=channel)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.proc.terminate()
+        cls.proc.wait(5)
+        cls.log.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def page(self, **kw):
+        # a projector: 16:9 at 1080p backing pixels
+        ctx = self.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5, **kw)
+        ctx.add_init_script("""window.__vib=[];Object.defineProperty(Navigator.prototype,'vibrate',
+          {configurable:true,value:p=>{window.__vib.push(p);return true}});""")
+        page = ctx.new_page()
+        self.errors = []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(self.base + "/")
+        page.wait_for_selector(f'.play[data-key="{RID}"]')
+        return ctx, page
+
+    def hold_and_release(self, page, ms=650):
+        b = page.locator(f'.play[data-key="{RID}"]').bounding_box()
+        page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+        page.mouse.down()
+        page.wait_for_timeout(120)
+        page.evaluate("last='';render()")  # the feed redraws mid-hold (a poll does this): the charge must carry over
+        page.wait_for_timeout(140)
+        mid = page.evaluate(f"""(()=>{{const b=document.querySelector('.play[data-key="{RID}"]');
+          return {{charge:b.classList.contains('dv-charge'),p:+getComputedStyle(b).getPropertyValue('--dvp'),
+                  a:+getComputedStyle(b).getPropertyValue('--dva'),dive:!document.getElementById('dive').hidden}}}})()""")
+        page.wait_for_timeout(ms - 260)
+        armed = page.evaluate(f"document.querySelector('.play[data-key=\"{RID}\"]').classList.contains('dv-armed')")
+        page.mouse.up()
+        return mid, armed
+
+    def test_full_run_keeps_flow_thresholds(self):
+        ctx, page = self.page()
+        sent = []
+
+        def respond(route):  # would type into a real chat: capture the payload instead
+            sent.append(json.loads(route.request.post_data))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps({"id": QID + ".resp-00000000", "status": "queued"}))
+        page.route("**/api/respond", respond)
+
+        # 1. the hold: charges and shakes before it commits, ticks, locks, launches on release
+        mid, armed = self.hold_and_release(page)
+        self.assertTrue(mid["charge"], "the button should be charging mid-hold")
+        self.assertGreater(mid["p"], .3)
+        self.assertGreater(mid["a"], .5, "the shake should be building")
+        self.assertFalse(mid["dive"], "nothing launches before the hold commits")
+        self.assertTrue(armed)
+        page.wait_for_selector("#dive:not([hidden])")
+        st = page.evaluate("__dive.stats()")
+        hold = st["hold"]
+        self.assertLessEqual(hold["firstFrame"], HOLD_FIRST_FRAME_MS)
+        self.assertGreaterEqual(hold["armed"], HOLD_MIN_MS)
+        self.assertLessEqual(hold["armed"], HOLD_MAX_MS + 2 * FRAME_MS)
+        vib = page.evaluate("window.__vib")
+        self.assertEqual(vib[:3], [12, 12, 12], "a tick at each quarter")
+        self.assertIsInstance(vib[3], list, "a stronger pattern when it locks")
+        self.assertIsNone(page.evaluate("cur"), "the release must not also start the normal player")
+        wait_js(page, "__dive.stats().fullscreen", 3000)
+        self.assertEqual(page.evaluate("document.fullscreenElement&&document.fullscreenElement.id"), "dive")
+
+        # 2. the narration: steer and hit beats as they arrive
+        wait_js(page, "__dive.stats().phase==='narr'&&__dive.stats().t>0", 15000)
+        caption_checked = False
+        deadline = time.time() + DUR + 10
+        while time.time() < deadline:
+            s = page.evaluate("({p:__dive.stats().phase,n:__dive.nextHit(),lane:__dive.stats().t})")
+            if s["p"] != "narr":
+                break
+            n = s["n"]
+            if not caption_checked and page.evaluate("!!document.querySelector('.dv-cap .n')"):
+                self.check_caption(page)
+                caption_checked = True
+            if n and n["in"] < .12:
+                time.sleep(max(0, n["in"] - .012))
+                page.keyboard.press("Space")
+                time.sleep(.05)
+            else:
+                time.sleep(.02)
+        self.assertTrue(caption_checked, "captions should have shown")
+        st = page.evaluate("__dive.stats()")
+        hits = [v for v in st["judged"] if v > 0]
+        self.assertGreaterEqual(len(hits), 3, f"the bot should land beats: {st['judged']}")
+
+        # 3. the gates: two to-dos and one question
+        page.wait_for_selector(".dv-gate:not([hidden])", timeout=15000)
+        self.assertIn("Run the migration", page.inner_text(".dv-gq"))
+        page.keyboard.press("Digit1")                     # Done
+        wait_js(page, "document.querySelector('.dv-gq').textContent.includes('Tell QA')", 10000)
+        page.keyboard.press("ArrowRight")                 # steer into "Still open" ...
+        page.keyboard.press("Space")                      # ... and fly through it
+        wait_js(page, "document.querySelector('.dv-gq').textContent.includes('stale entries')", 10000)
+        self.assertEqual(page.locator(".dv-o.rec").count(), 1, "the recommended option is marked")
+        page.keyboard.press("Digit2")                     # Invalidate on write
+        page.wait_for_selector(".dv-end:not([hidden])", timeout=15000)
+
+        # 4. the summary applies the decisions through the real endpoints
+        page.click(".dv-btn[data-a='send']")
+        wait_js(page, "document.querySelector('.dv-msg').textContent.length>0")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["entry"], QID)
+        self.assertEqual(sent[0]["text"], "My answers, picked on the replies page. Eviction: Invalidate on write")
+        srv = _server_module()
+        self.assertEqual(srv.clean_response(sent[0]["text"]), sent[0]["text"])
+        self.assertLessEqual(len(sent[0]["text"]), srv.MAX_RESPONSE_CHARS)
+        page.click(".dv-btn[data-a='todo']")
+        wait_js(page, "document.querySelector('.dv-msg').textContent.startsWith('Ticked')")
+        brief = json.loads(urllib.request.urlopen(f"{self.base}/api/brief?id={RID}").read())
+        self.assertEqual(brief["checked"], ["1.0"], "only the to-do chosen as Done is ticked")
+
+        # 5. the numbers
+        st = page.evaluate("__dive.stats()")
+        self.report(st)
+        self.assertTrue(st["webgl"], "WebGL2 should be up")
+        self.assertEqual(st["glErrors"], 0)
+        self.check_frames(st)
+        self.check_input(st)
+        self.assertTrue(st["capLag"], "caption timing should be measured")
+        for lag in st["capLag"]:
+            self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
+            self.assertLessEqual(lag, CAPTION_LATE_MS)
+        self.assertGreaterEqual(min(st["windows"]), JUDGE_MIN_WINDOW_MS)
+        flashes = st["flashes"]
+        for i, t in enumerate(flashes):
+            self.assertLessEqual(sum(1 for u in flashes[i:] if u - t < 1000), MAX_FLASHES_PER_S)
+        self.assertEqual(self.errors, [])
+
+        # 6. Esc leaves and puts the page back
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        wait_js(page, "!document.fullscreenElement", 3000)
+        ctx.close()
+
+    def test_reduced_motion_and_a_short_tap(self):
+        ctx, page = self.page(reduced_motion="reduce")
+        b = page.locator(f'.play[data-key="{RID}"]').bounding_box()
+        page.mouse.click(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)  # a tap plays, as before
+        wait_js(page, "cur!==null&&!audio.paused&&audio.currentTime>0", 10000)  # really playing, so pausing can't cut off play()
+        self.assertTrue(page.locator("#dive").is_hidden())
+        page.evaluate("audio.pause()")
+        mid, armed = self.hold_and_release(page)
+        self.assertEqual(mid["a"], 0, "no shake with reduced motion")
+        self.assertTrue(armed)
+        wait_js(page, "__dive.stats().phase==='narr'&&__dive.stats().t>1.5", 15000)
+        page.keyboard.press("Space")
+        page.wait_for_timeout(1500)
+        st = page.evaluate("__dive.stats()")
+        self.assertEqual(st["flashes"], [], "no flashes with reduced motion")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    # ---- helpers ----
+    def software(self, st):
+        return bool(SOFTWARE.search(st["renderer"] or ""))
+
+    def settled_at(self, st):
+        """ms after launch when the governor's opening burst of steps (same direction, each within
+        1.5 s of the last) ended, or warm-up if later. Steps after it answer new load."""
+        ch = st["scaleChanges"]
+        run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
+        end = ch[run - 1]["t"] - st["launchAt"] if run else 0
+        return max(WARMUP_MS, end + 1000)
+
+    def steady(self, st):
+        """Frame intervals once warmed up and settled."""
+        cut = self.settled_at(st)
+        return [d for d, at in zip(st["intervals"], st["frameAt"]) if at > cut]
+
+    def check_frames(self, st):
+        iv = self.steady(st)
+        self.assertGreater(len(iv), 60, "enough frames to judge")
+        p50, p95, p99, mx = pct(iv, .5), pct(iv, .95), pct(iv, .99), max(iv)
+        # the governor: its opening burst of steps (toward what this renderer can hold) ends by the
+        # settle time, and after that no 5 s window holds more than one probe and its undo
+        ch = st["scaleChanges"]
+        settle = GOVERNOR_SETTLE_S if self.software(st) else GOVERNOR_SETTLE_S - 2
+        run = next((i for i, c in enumerate(ch) if i and (c["dir"] != ch[0]["dir"] or c["t"] - ch[i - 1]["t"] > 1500)), len(ch))
+        if run:
+            self.assertLessEqual((ch[run - 1]["t"] - st["launchAt"]) / 1000, settle, f"governor slow to settle: {ch}")
+        flips = [c["t"] for p, c in zip(ch, ch[1:]) if c["dir"] != p["dir"]]
+        for i, t in enumerate(flips):
+            self.assertLessEqual(sum(1 for u in flips[i:] if u - t < 5000), GOVERNOR_MAX_FLIPS_PER_5S, f"governor oscillating: {ch}")
+        if self.software(st):
+            self.assertLessEqual(p95 / p50, SW_P95_OVER_P50, f"uneven pacing p50={p50:.1f} p95={p95:.1f}")
+            self.assertLessEqual(mx, SW_MAX_MS)
+            # "at the converged scale": the frames after the governor's last step (the slow frames
+            # before a step are what triggered it)
+            last = max([c["t"] - st["launchAt"] for c in st["scaleChanges"]] + [self.settled_at(st)])
+            conv = [d for d, at in zip(st["intervals"], st["frameAt"]) if at > last + 500]
+            if sum(conv) >= 2000:
+                self.assertLessEqual(worst_window_drop(conv), SW_WORST_WINDOW_DROP)
+        else:
+            self.assertLessEqual(p95, GPU_P95_MS)
+            self.assertLessEqual(p99, GPU_P99_MS)
+            self.assertLessEqual(mx, GPU_MAX_MS)
+            self.assertLessEqual(worst_window_drop(iv), GPU_WORST_WINDOW_DROP)
+
+    def check_input(self, st):
+        lat = st["inputLat"]
+        self.assertTrue(lat, "inputs should be measured")
+        if self.software(st):
+            self.assertLessEqual(pct(lat, .95), INPUT_SW_FRAMES * pct(self.steady(st), .5))
+        else:
+            self.assertLessEqual(pct(lat, .95), INPUT_P95_MS)
+
+    def check_caption(self, page):
+        m = page.evaluate("""(()=>{const c=document.querySelector('.dv-cap'),cs=getComputedStyle(c),n=c.querySelector('.n');
+          const x=document.createElement('canvas').getContext('2d');x.font=cs.fontWeight+' '+cs.fontSize+' '+cs.fontFamily;
+          const stage=document.querySelector('.dv-stage').getBoundingClientRect();
+          return {cap:x.measureText('H').actualBoundingBoxAscent,h:Math.min(stage.width,stage.height),bg:cs.backgroundColor,
+                  text:cs.color,lit:getComputedStyle(n).color}})()""")
+        self.assertGreaterEqual(m["cap"] / m["h"], CAPTION_MIN_CAP_HEIGHT)
+        bg = rgba(m["bg"])
+        worst = [bg[i] * bg[3] + 255 * (1 - bg[3]) for i in range(3)]  # the plate over the brightest scene
+        self.assertGreaterEqual(contrast(rgba(m["lit"])[:3], worst), CAPTION_LIT_CONTRAST)
+        self.assertGreaterEqual(contrast(rgba(m["text"])[:3], worst), CAPTION_TEXT_CONTRAST)
+
+    def report(self, st):
+        iv = self.steady(st)
+        print(f"\n  renderer={st['renderer']!r} hdr={st['hdr']} scale={st['scaleNow']} floored={st['floored']} "
+              f"changes={len(st['scaleChanges'])} settled={self.settled_at(st) / 1000:.1f}s\n  frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} "
+              f"p99={pct(iv, .99):.1f} max={max(iv):.1f} ms worst-1s-drop={worst_window_drop(iv):.1%}\n"
+              f"  input p95={pct(st['inputLat'], .95):.1f} ms  captions {min(st['capLag']):.0f}..{max(st['capLag']):.0f} ms  "
+              f"judged={st['judged']} flashes={len(st['flashes'])}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
