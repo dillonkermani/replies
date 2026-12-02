@@ -10,7 +10,7 @@ Answer by typing or talking, from your Mac or your phone.
 - **Answer from anywhere:** tap an option on a question card, type, or tap the mic and talk. Your answer is typed into the chat for you.
 - **Phone access** over your own [Tailscale](https://tailscale.com) network. Nothing is put on the public internet.
 - **A to-do list** above the feed that Claude can keep up to date from your chats.
-- **Dive:** hold a reply's play button until it locks, then let go. The reply opens full screen as a 3D run you can put on a projector: the narration flies you down a neon track, its points dock beside you as they're spoken, and its open to-dos and questions become gates you choose between.
+- **Dive:** hold a reply's play button until it locks, then let go. The reply opens full screen as a map you can put on a projector: its points in the order they're spoken, then its open to-dos and questions with their options branching off. The voice walks the map, and you can step, jump, explore and decide on it.
 
 ## Install
 
@@ -48,36 +48,44 @@ Hold any reply's play button: it shakes harder as it charges, ticks at each quar
 after half a second. Let go and the reply opens full screen (sideways on a phone). A quick tap
 still just plays it.
 
-- **During the narration**, beats arrive down the lanes in time with the voice: press Space or tap
-  as each one reaches you. Arrow keys, a swipe or the mouse change lane; a game controller works too.
-- **After it**, each open to-do and each unanswered question becomes a set of gates. Steer into one
-  and press Space, press 1 to 4, or tap an option. S skips.
+The reply becomes a map. The reply's summary comes first, then each point the voice makes (a key
+number, a flow, a before-and-after, some code) as a card in the order it's spoken. After that come
+the open to-dos and questions, each with its options branching off it.
+
+- **Follow the voice.** The map glides to each card as the voice reaches it, and the cards still
+  ahead wait at half strength. Space pauses.
+- **Step and jump.** ← and → (or Page Up and Page Down, so a presentation clicker works) move between
+  cards, and the voice jumps with you. Click or tap a card, or a mark on the timeline at the bottom,
+  to jump there.
+- **Explore.** Drag to look around, and scroll or pinch to zoom. Follow lets go while you explore;
+  F (or the Follow button) brings you back to where the voice is. O shows the whole map.
+- **Decide.** When the voice ends, each open to-do and question opens in turn. Press 1 to 4, use
+  ← → and Enter, click an option in the panel, or click it on the map. S skips. You can open any
+  decision from the map at any time, including while the voice is still playing.
 - **At the end**, nothing has been sent yet. The summary offers to send your answers to the chat and
-  tick the to-dos you marked done. P pauses, Esc leaves.
+  tick the to-dos you marked done. Back to the map keeps everything you chose; Esc leaves.
 
-**On AirPlay or a Bluetooth speaker**, the visuals wait for the speaker's reported delay. If
-they still run ahead or behind, `[` and `]` (or the − and + by SYNC) move them by 0.05 s, and the
-setting is remembered. **CAST** (or C) tunes the picture for AirPlay mirroring and screen sharing:
-no film grain or colour fringing, thicker lines, and a steady 60 fps that a video encoder keeps
-sharp. It turns on by itself when the speaker reports more than 0.3 s of delay.
+**On AirPlay or a Bluetooth speaker**, the map and captions wait for the speaker's reported delay.
+If they still run ahead or behind, `[` and `]` (or Audio sync under Tune) move them by 0.05 s, and
+the setting is remembered. **Cast mode** (C, or under Tune) suits AirPlay mirroring and screen
+sharing: the background moves only with the map, and the frame rate stays at an even 60. It turns
+on by itself when the speaker reports more than 0.3 s of delay.
 
-**TUNE** (or T) opens sliders for the look while it plays: both neon colours and saturation; sky
-glow, grid, lasers and stars; brightness, glow, vignette, colour fringe and film grain; star speed,
-beat pulse, camera sway, hit flashes and sparks; and caption size. Presets (Projector, Calm, Sunset,
-Ice) are a starting point. Settings are saved on each device.
+**Tune** (or T) has sliders for both accent colours and saturation; background brightness, the dot
+grid, depth and card shadows; card text and caption size; and how fast and how close the camera
+follows. Presets (Projector, Calm, Large, Warm, Mono) are a starting point. Settings are saved on
+each device.
 
-It is built to stay within WCAG 2.3.1's flashing limit. Hit flashes are small and come at most
-twice a second, together with beat bumps. Speech no longer pulses the scene. Gates fade before they
-sweep past the camera, the floor dims under the camera, and the glow is steadied from frame to frame
-so it can't shimmer. Stored settings are clamped to the slider ranges, which set the limits.
-
-The E2E checks this with a per-pixel flash tracker on the WebGL scene, the way PEAT analyses video,
-with every slider at its brightest. The rule it applies is for a projector filling 40 degrees of
-view: no 10-degree area flashes more than three times in any second. It measures 1 to 2 at those
-settings and 0 at the defaults. The check covers general (luminance) flashes in the 3D scene. It
-does not cover the HUD and captions drawn over it, the red-flash rule, or spatial patterns.
-Reduced motion (your system setting) also turns off shake, flashes and camera roll. The dive lowers
-its render resolution on its own to hold the frame rate.
+The map is drawn with Canvas 2D at the screen's own resolution. Each card is drawn once at the
+current zoom, so text stays sharp, and the map is only repainted when something moves. On a slow
+machine it lowers its resolution to keep up, but never below one pixel per CSS pixel. Nothing
+flashes: the only continuous motion is a slow dash on the link to the next card, and cards fade in
+over a fraction of a second. The E2E checks this with a per-pixel flash tracker on the drawn map,
+the way PEAT analyses video, with every slider at its brightest. The rule it applies is for a
+projector filling 40 degrees of view: no 10-degree area flashes more than three times in any
+second. It measures 0. The check covers the map. It does not cover the captions and panels drawn
+over it, the red-flash rule, or spatial patterns. Reduced motion (your system setting) turns off
+the shake and the flowing dash, and the camera moves quickly instead of gliding.
 
 ## Privacy
 
