@@ -90,6 +90,7 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1450,6 +1451,147 @@ def check_brief(entry_id, key, done):
     return 200, {"checked": ticked}
 
 
+# Maps: a mind map another tool writes as <data folder>/maps/<name>.json (beside ROOT, which the hook
+# prunes), opened full screen in the dive. Done ticks live beside it in <name>.checks.json, so the
+# writer can replace the map without losing them. The format is in the README.
+MAPS_DIR = os.path.join(os.path.dirname(ROOT), "maps")
+MAP_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")  # fullmatch: no dots, slashes or dotfiles
+MAP_MAX_BYTES = 512_000
+MAP_MAX_LISTED = 50
+MAP_MAX_GROUPS = 40
+MAP_MAX_ITEMS = 200
+MAP_TONES = ("go", "wait", "decide", "stop", "info")
+_maps_lock = threading.Lock()
+
+
+def _map_bytes(name, suffix):
+    """A map file's bytes, or None: a bad name, a missing file, a symlink (O_NOFOLLOW, so nothing
+    outside MAPS_DIR is read), anything but a regular file (O_NONBLOCK: a FIFO can't hang the
+    request), or over MAP_MAX_BYTES."""
+    if not isinstance(name, str) or not MAP_NAME.fullmatch(name):
+        return None
+    try:
+        fd = os.open(os.path.join(MAPS_DIR, name + suffix), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, "rb") as fh:
+            if not stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+                return None
+            data = fh.read(MAP_MAX_BYTES + 1)
+    except OSError:
+        return None
+    return data if len(data) <= MAP_MAX_BYTES else None
+
+
+def _map_text(v, cap):
+    return v.strip()[:cap] if isinstance(v, str) else ""
+
+
+def _map_list(v):
+    return v if isinstance(v, list) else []
+
+
+def clean_map(m):
+    """The map with only the known fields, each the right type and length; None if it isn't a map.
+    An item id counts once (the first), and `after` keeps only ids that exist."""
+    if not isinstance(m, dict) or not isinstance(m.get("groups"), list):
+        return None
+    groups, ids = [], set()
+    for gi, g in enumerate(m["groups"][:MAP_MAX_GROUPS]):
+        if not isinstance(g, dict):
+            continue
+        items = []
+        for it in _map_list(g.get("items")):
+            iid = _map_text(it.get("id"), 80) if isinstance(it, dict) else ""
+            if not iid or iid in ids or len(ids) >= MAP_MAX_ITEMS:
+                continue
+            ids.add(iid)
+            links = []
+            for ln in _map_list(it.get("links"))[:12]:
+                url = _map_text(ln.get("url"), 2000) if isinstance(ln, dict) else ""
+                if re.match(r"https?://[^\s/]", url, re.I):  # no javascript:, data: or relative links
+                    links.append({"label": _map_text(ln.get("label"), 120) or url[:120], "url": url})
+            items.append({"id": iid, "title": _map_text(it.get("title"), 200) or iid,
+                          "subtitle": _map_text(it.get("subtitle"), 200), "badge": _map_text(it.get("badge"), 40),
+                          "action": _map_text(it.get("action"), 400), "body": _map_text(it.get("body"), 4000),
+                          "points": [p for p in (_map_text(p, 400) for p in _map_list(it.get("points"))) if p][:20],
+                          "links": links, "after": [_map_text(a, 80) for a in _map_list(it.get("after"))[:20]]})
+        groups.append({"id": _map_text(g.get("id"), 80) or f"g{gi}", "title": _map_text(g.get("title"), 200),
+                       "tone": g.get("tone") if g.get("tone") in MAP_TONES else "info",
+                       "body": _map_text(g.get("body"), 1000), "items": items})
+    for g in groups:
+        for it in g["items"]:
+            it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
+    return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
+            "summary": _map_text(m.get("summary"), 1000), "groups": groups}
+
+
+def read_map(name):
+    data = _map_bytes(name, ".json")
+    try:
+        return clean_map(json.loads(data)) if data is not None else None
+    except (ValueError, RecursionError):  # bad JSON or text, or nested too deep
+        return None
+
+
+def _map_ids(m):
+    return {it["id"] for g in m["groups"] for it in g["items"]}
+
+
+def _map_checks(name):
+    """A map's done item ids. Caller holds _maps_lock."""
+    data = _map_bytes(name, ".checks.json")
+    try:
+        saved = json.loads(data) if data is not None else None
+    except (ValueError, RecursionError):
+        saved = None
+    got = saved.get("checked") if isinstance(saved, dict) else None
+    return [x for x in got if isinstance(x, str)] if isinstance(got, list) else []
+
+
+def list_maps():
+    try:
+        names = [f[:-5] for f in os.listdir(MAPS_DIR) if f.endswith(".json") and MAP_NAME.fullmatch(f[:-5])]
+    except OSError:
+        names = []
+    out = []
+    for name in names:
+        m = read_map(name)
+        if m:
+            out.append({"name": name, "title": m["title"], "updated": m["updated"],
+                        "items": sum(len(g["items"]) for g in m["groups"])})
+    out.sort(key=lambda x: (x["updated"], x["name"]), reverse=True)
+    return {"maps": out[:MAP_MAX_LISTED]}
+
+
+def get_map(name):
+    m = read_map(name)
+    if not m:
+        return 404, {"error": "Not found."}
+    ids = _map_ids(m)
+    with _maps_lock:
+        m["checked"] = [x for x in _map_checks(name) if x in ids]
+    return 200, m
+
+
+def check_map(name, item_id, done):
+    """Tick or untick one item of a map, in one atomic write. Ticks for items the map no longer has
+    are dropped."""
+    if not isinstance(item_id, str) or not isinstance(done, bool):
+        return 400, {"error": "Bad request."}
+    m = read_map(name)
+    if not m:
+        return 404, {"error": "Not found."}
+    ids = _map_ids(m)
+    if item_id not in ids:
+        return 400, {"error": "Bad request."}
+    with _maps_lock:
+        ticked = [x for x in _map_checks(name) if x in ids and x != item_id] + ([item_id] if done else [])
+        write_json(os.path.join(MAPS_DIR, name + ".checks.json"), {"checked": ticked, "t": time.time()})
+    return 200, {"checked": ticked}
+
+
 # Todo lists: one plain markdown file per list, <id>.md, so Claude and a person can edit them by hand.
 # master.md is the default list other tooling knows by path: its file is never moved or deleted.
 TODO_DIR = os.path.expanduser("~/.claude/todo")
@@ -2471,6 +2613,14 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/style":
             self._send(200, "application/json", json.dumps({"style": voice_style()}).encode())
             return
+        if path == "/api/maps":
+            self._send(200, "application/json", json.dumps(list_maps()).encode())
+            return
+        if path == "/api/map":
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            code, out = get_map((query.get("name") or [""])[0])
+            self._send(code, "application/json", json.dumps(out).encode())
+            return
         if path == "/api/screen":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             code, out = chat_screen((query.get("chat") or [""])[0])
@@ -2526,7 +2676,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stt":
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
-                      "/api/newchat", "/api/fs", "/api/style", "/api/brief/check") \
+                      "/api/newchat", "/api/fs", "/api/style", "/api/brief/check", "/api/map/check") \
                 or path in TODO_POSTS:
             try:
                 req = json.loads(body)
@@ -2545,6 +2695,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = set_mark(req.get("id"), req.get("state"))
             elif path == "/api/brief/check":
                 code, out = check_brief(req.get("id"), req.get("key"), req.get("done"))
+            elif path == "/api/map/check":
+                code, out = check_map(req.get("name"), req.get("id"), req.get("done"))
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":
@@ -2606,7 +2758,8 @@ PAGE = r"""<!doctype html>
 // on every request; all of the page's requests, audio included, go through fetch.
 const RKEY=(()=>{const m=location.hash.match(/(?:^#|&)k=([A-Za-z0-9_-]{20,200})/);let k=m?m[1]:'';
   try{if(m)localStorage.setItem('replies-key',k);else k=localStorage.getItem('replies-key')||''}catch(_){}
-  if(m)history.replaceState(history.state,'',location.pathname+location.search);return k})();
+  if(m){const rest=location.hash.slice(1).split('&').filter(p=>p&&!p.startsWith('k=')).join('&');  // keep #map=
+    history.replaceState(history.state,'',location.pathname+location.search+(rest?'#'+rest:''))}return k})();
 {const f0=window.fetch.bind(window);let told=false;
   window.fetch=(u,o={})=>{const h=new Headers(o.headers||{});if(RKEY)h.set('X-Replies-Key',RKEY);
     return f0(u,{...o,headers:h}).then(r=>{if(r.status===401&&!told){told=true;const d=document.createElement('div');
