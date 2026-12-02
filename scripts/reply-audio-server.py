@@ -3865,9 +3865,12 @@ function togglePick(id,qi,oi){const e=data.entries.find(x=>x.id===id);const q=e&
   const p=picks[id]||(picks[id]={}),cur=p[qi]||[];
   p[qi]=cur.includes(oi)?cur.filter(x=>x!==oi):q.multiSelect?[...cur,oi]:[oi];
   if(!p[qi].length)delete p[qi];if(!Object.keys(p).length){delete picks[id];openTools.add('q:'+id)}buzz('tap');render()}  // clearing the last pick keeps a finished card open
+// The answer text a chat receives for a set of picks ({question index: [option indexes]}), from a
+// question card or from a dive's gates alike.
+const picksText=(e,p)=>'My answers, picked on the replies page. '+e.questions.map((q,i)=>`${q.header||'Question '+(i+1)}: `+
+  (p[i]?p[i].map(oi=>plain(q.options[oi].label)).join(' + '):'no pick, ask me again')).join('; ');
 async function sendPicks(id,btn){const e=data.entries.find(x=>x.id===id),p=picks[id];if(!e||!p||btn.disabled)return;
-  const text='My answers, picked on the replies page. '+e.questions.map((q,i)=>`${q.header||'Question '+(i+1)}: `+
-    (p[i]?p[i].map(oi=>plain(q.options[oi].label)).join(' + '):'no pick, ask me again')).join('; ');
+  const text=picksText(e,p);
   btn.disabled=true;btn.textContent='Sending…';
   try{const r=await post('/api/respond',JSON.stringify({entry:id,text}),{'Content-Type':'application/json'});
     if(!r.ok){btn.disabled=false;btn.textContent=await reason(r,'Couldn’t send');buzz('bad');return}
@@ -4877,6 +4880,14 @@ $('#pp').innerHTML=PLAY;poll();setInterval(shown(poll),2500);setInterval(pollCon
 </body>
 </html>
 """
+# Dive mode (hold a play button): its own file, so the page's script stays readable. It goes in
+# before </body>, ahead of the nonce rewrite in _send_page, so its <script> runs under the CSP too.
+try:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "dive.html"), encoding="utf-8") as _fh:
+        _i = PAGE.rindex("</body>")
+        PAGE = PAGE[:_i] + _fh.read() + "\n" + PAGE[_i:]
+except OSError as exc:  # an install missing the file still serves the page, without dives
+    print(f"dive mode off: {exc}", file=sys.stderr)
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8799

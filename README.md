@@ -10,6 +10,7 @@ Answer by typing or talking, from your Mac or your phone.
 - **Answer from anywhere:** tap an option on a question card, type, or tap the mic and talk. Your answer is typed into the chat for you.
 - **Phone access** over your own [Tailscale](https://tailscale.com) network. Nothing is put on the public internet.
 - **A to-do list** above the feed that Claude can keep up to date from your chats.
+- **Dive:** hold a reply's play button until it locks, then let go. The reply opens full screen as a 3D run you can put on a projector: the narration flies you down a neon track, its points dock beside you as they're spoken, and its open to-dos and questions become gates you choose between.
 
 ## Install
 
@@ -40,6 +41,28 @@ waits until Claude's prompt is empty, and closes an open question only when it a
   <img src="docs/phone.png" alt="The page on a phone, in dark mode" width="300">
   <img src="docs/todo.png" alt="The to-do list in dark mode, with an item in progress and done items folded" width="520">
 </p>
+
+## Dive
+
+Hold any reply's play button: it shakes harder as it charges, ticks at each quarter, and locks
+after half a second. Let go and the reply opens full screen (sideways on a phone). A quick tap
+still just plays it.
+
+- **During the narration**, beats arrive down the lanes in time with the voice: press Space or tap
+  as each one reaches you. Arrow keys, a swipe or the mouse change lane; a game controller works too.
+- **After it**, each open to-do and each unanswered question becomes a set of gates. Steer into one
+  and press Space, press 1 to 4, or tap an option. S skips.
+- **At the end**, nothing has been sent yet. The summary offers to send your answers to the chat and
+  tick the to-dos you marked done. P pauses, Esc leaves.
+
+**On AirPlay or a Bluetooth speaker**, the visuals wait for the speaker's reported delay. If
+they still run ahead or behind, `[` and `]` (or the − and + by SYNC) move them by 0.05 s, and the
+setting is remembered. **CAST** (or C) tunes the picture for AirPlay mirroring and screen sharing:
+no film grain or colour fringing, thicker lines, and a steady 60 fps that a video encoder keeps
+sharp. It turns on by itself when the speaker reports more than 0.3 s of delay.
+
+It follows your system's reduced-motion setting (no shake, flashes or camera roll), keeps flashes to
+at most three a second, and lowers its render resolution on its own to hold the frame rate.
 
 ## Privacy
 

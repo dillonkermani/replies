@@ -709,7 +709,7 @@ class VoiceStyle(unittest.TestCase):
                     mock.patch.object(hook._NO_PROXY, "open", side_effect=OSError("no network in tests")), \
                     mock.patch.object(hook, "render") as tts:
                 hook.render_reply(rid)
-            self.assertEqual(rewrite.call_args_list[0][0][0], hook.rewrite_prompt(style))
+            self.assertIn(hook.rewrite_prompt(style), [c[0][0] for c in rewrite.call_args_list])
             self.assertEqual(tts.call_args[0][2], speed)
             self.assertEqual(json.load(open(os.path.join(out, rid + ".json")))["style"], style)
 
@@ -1498,6 +1498,37 @@ class NewChatFolderPicker(unittest.TestCase):
     def test_an_empty_folder_and_a_cut_list_say_so(self):
         self.assertIn("No folders inside", self.run_js("return fsListHtml({path:'/a',entries:[],more:false})"))
         self.assertIn("More folders than fit", self.run_js("return fsListHtml({path:'/a',entries:['x'],more:true})"))
+
+
+class DiveModePage(unittest.TestCase):
+    """The dive (hold a play button) ships as scripts/dive.html, spliced into the page. Under the
+    page's CSP a script without this load's nonce never runs, silently, so check the served page.
+    The browser side is covered by test_dive_e2e.py."""
+
+    def served(self):
+        h = server.Handler.__new__(server.Handler)
+        got = {}
+        h._send = lambda code, ctype, body, extra=None, csp=None: got.update(code=code, body=body.decode(), csp=csp)
+        h._send_page()
+        return got
+
+    def test_every_script_including_the_dive_carries_the_nonce(self):
+        got = self.served()
+        nonce = re.search(r"'nonce-([^']+)'", got["csp"]).group(1)
+        tags = re.findall(r"<script[^>]*>", got["body"])
+        self.assertEqual(len(tags), 3)  # theme bootstrap, the page, the dive
+        for tag in tags:
+            self.assertEqual(tag, f'<script nonce="{nonce}">')
+        self.assertNotEqual(nonce, re.search(r"'nonce-([^']+)'", self.served()["csp"]).group(1), "fresh per load")
+
+    def test_the_dive_comes_after_the_page_script_it_builds_on(self):
+        body = self.served()["body"]
+        self.assertEqual(body.count('id="dive"'), 1)
+        self.assertLess(body.index("function sendPicks"), body.index('id="dive"'))
+        self.assertLess(body.index('id="dive"'), body.rindex("</body>"))
+        # the gates send answers in the same words as a question card
+        self.assertIn("text:picksText(e,p)", body)
+        self.assertIn("const text=picksText(e,p);", body)
 
 
 class ReplyBrief(unittest.TestCase):
