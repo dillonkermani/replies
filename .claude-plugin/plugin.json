@@ -1,6 +1,6 @@
 {
   "name": "replies",
-  "version": "0.2.41",
+  "version": "0.2.42",
   "description": "Spoken replies for Claude Code: every longer reply becomes a short audio clip on a local web page, with question cards, a chat view, and text or voice responses typed back into the chat. Phone access over your own tailnet.",
   "keywords": [
     "audio",
@@ -13,7 +13,7 @@
     "model": {
       "type": "string",
       "title": "Rewrite model",
-      "description": "The Claude model that turns each reply into a short spoken script. It runs once per longer reply on your own Claude account.",
+      "description": "The Claude model that turns each reply into a short spoken script, and into a map when you click Make map. It runs once per longer reply on your own Claude account.",
       "default": "claude-sonnet-5-5"
     },
     "port": {
