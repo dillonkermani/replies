@@ -1712,7 +1712,11 @@ def answer_map(name, req):
         if not choice and not other:
             return 400, {"error": "Pick an option or write your own."}
     with _maps_lock:
-        answers = [a for a in _map_answers(name, m) if (a["item"], a["q"]) != (item_id, qid)]
+        saved = _map_answers(name, m)
+        prev = next((a for a in saved if (a["item"], a["q"]) == (item_id, qid)), None)
+        if not clear and prev and (prev["choice"], prev["other"], prev["note"]) == (choice, other, note):
+            return 200, {"answers": _public_answers(saved)}  # the same answer again stays as it was, sent or not
+        answers = [a for a in saved if a is not prev]
         if not clear:  # a changed answer is queued again, even if an earlier one was sent
             answers.append({"item": item_id, "q": qid, "choice": choice, "other": other, "note": note,
                             "at": time.time(), "sent": None})

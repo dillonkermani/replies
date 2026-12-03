@@ -1912,6 +1912,10 @@ class MapDecisions(unittest.TestCase):
                                               "retryable": True, "pickup": None})
         with self.fake_queue():
             self.assertEqual(self.send(), (409, {"error": "Nothing is queued.", "answers": got}))
+            # picking the same answer again (a second tap on the chosen option) leaves it sent
+            self.assertEqual(self.answer({"item": "roof", "q": "q1", "choice": ["Felt"], "note": "cheapest first"}),
+                             (200, {"answers": got}))
+            self.assertEqual(self.send()[0], 409)
             self.answer({"item": "roof", "q": "q1", "choice": ["Slate"]})  # changing a sent answer queues it again
             code, out = self.send()
         self.assertEqual((code, len(self.sent)), (200, 2))
