@@ -839,6 +839,16 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.evaluate("location.hash"), "")
         ctx.close()
 
+    def test_a_map_link_on_a_chat_page_opens_the_map(self):
+        # /replies hands out /c/<chat>#k=… links; the page renames the path to the chat's title on start-up
+        ctx, page = self.map_page(f"/c/{SID[:8]}#k={'A' * 32}&map={MAP_NAME}")
+        wait_js(page, f"location.pathname==='/c/dive-test-{SID[:8]}'", 10000)  # renamed, and the map is still there
+        self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
+        self.assertEqual(page.inner_text(".dv-title"), "Kitchen refit")
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_the_maps_list_opens_a_map_and_reply_dives_are_unchanged(self):
         maps = os.path.join(self.data, "maps")
         os.rename(maps, maps + ".off")
