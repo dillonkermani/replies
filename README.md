@@ -127,7 +127,9 @@ whole map and Esc closes the details, then the map.
 A map opens as close as it can while its card text stays readable (about 11 px on screen): the whole
 map when it fits, otherwise the summary with its groups, or the summary alone on a phone. **Overview**
 (O) always shows the whole map. Resizing the window or turning a phone fits it again the same way until
-you pan or zoom; after that the point at the centre stays where it is.
+you pan or zoom; after that the point at the centre stays where it is. On a narrow window the toolbar
+makes room for the title: the filter folds to an icon that opens when you click it or press `/`, Prev
+and Next move to the bottom corner of the map, and then the tools take a second row.
 
 #### Decisions
 
@@ -149,7 +151,7 @@ on the answers:
 ```
 
 Each question needs an `id` (unique in its item) and the `question`; `header` is a short chip, `multi`
-lets several options be picked, and up to four `options` are shown, each with an optional `gist`,
+lets several options be picked, and up to four `options` are shown (up to six questions an item), each with an optional `gist`,
 `pros` and `cons`. A free-text **Other** answer is always offered, and every answer can carry a short
 note. Picking an option or typing an answer queues it at once; the item's card shows "2 decisions",
 "1 answered · queued" or "Sent". **Send (N)** in the toolbar opens the queue, where each answer can be

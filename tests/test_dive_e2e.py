@@ -1047,8 +1047,66 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def settle(self, page, timeout=8000):
+        """Wait for the camera to come to rest (a slow runner glides for longer than a fast one)."""
+        end, last = time.time() + timeout / 1000, None
+        while time.time() < end:
+            cam = page.evaluate("__dive.stats().cam")
+            if cam == last:
+                return cam
+            last = cam
+            page.wait_for_timeout(150)
+        raise AssertionError("the camera never came to rest")
+
+    def check_toolbar(self, page):
+        """The title shows at least ~24 characters; every button is 40 px or more, on screen, and clear of the others."""
+        tb = page.evaluate("__dive.map().toolbar")
+        vw, vh = page.evaluate("[innerWidth, innerHeight]")
+        self.assertGreaterEqual(tb["title"], tb["need"] - 1, f"title squeezed at {vw}x{vh}: {tb}")
+        boxes = page.evaluate("""[...document.querySelectorAll('.dv-top .dv-tb,.dv-top .dv-x,.dv-findw,.dv-title')]
+          .map(e=>{const r=e.getBoundingClientRect();return {c:e.className,x:r.x,y:r.y,w:r.width,h:r.height}}).filter(b=>b.w>0&&b.h>0)""")
+        for b in boxes:
+            if b["c"] != "dv-title":
+                self.assertGreaterEqual(min(b["w"], b["h"]), 40 - .5, f"tap target at {vw}x{vh}: {b}")
+            self.assertTrue(b["x"] >= -.5 and b["y"] >= -.5 and b["x"] + b["w"] <= vw + .5 and b["y"] + b["h"] <= vh + .5, f"off screen at {vw}x{vh}: {b}")
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                apart = a["x"] + a["w"] <= b["x"] + .5 or b["x"] + b["w"] <= a["x"] + .5 or a["y"] + a["h"] <= b["y"] + .5 or b["y"] + b["h"] <= a["y"] + .5
+                self.assertTrue(apart, f"{a['c']} overlaps {b['c']} at {vw}x{vh}")
+        return tb["steps"]
+
     def test_a_map_opens_readable_at_any_window_size(self):
-        sizes = {"phone": (390, 844, 2), "laptop": (1280, 720, 1.5), "large": (2560, 1440, 1)}
+        sizes = {"phone": (390, 844, 2), "small window": (800, 900, 1), "desktop window": (1024, 1031, 1),
+                 "laptop": (1280, 720, 1.5), "large": (2560, 1440, 1)}
+        # a long title, with Send (1) in the toolbar too: the toolbar has to make room for both
+        long_map = os.path.join(self.data, "maps", "open-items.json")
+        with open(long_map, "w") as fh:
+            json.dump(dict(MAP, title="Open pull requests waiting on a decision this week"), fh)
+        self.addCleanup(lambda: [os.remove(os.path.join(self.data, "maps", f)) for f in os.listdir(os.path.join(self.data, "maps"))
+                                 if f.startswith("open-items.")])
+        req = urllib.request.Request(f"{self.base}/api/map/answer", headers={"X-Replies": "1", "Content-Type": "application/json"},
+                                     data=json.dumps({"name": "open-items", "item": "lights", "q": "fit", "choice": ["By the sink"]}).encode())
+        urllib.request.urlopen(req).read()
+        steps = {}
+        for name, (w, h, dpr) in sizes.items():
+            ctx = self.browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr)
+            page = ctx.new_page()
+            page.goto(f"{self.base}/#map=open-items")
+            self.wait_map(page)
+            page.wait_for_selector(".dv-sendb:not([hidden])")
+            with self.subTest(size=name, check="toolbar"):
+                steps[name] = self.check_toolbar(page)
+                page.keyboard.press("Slash")                  # a folded filter opens over the toolbar, and works
+                page.keyboard.type("worktop")
+                wait_js(page, "__dive.map().find==='worktop'", 3000)
+                self.assertTrue(page.evaluate("document.activeElement===document.querySelector('.dv-find')"))
+                self.assertGreaterEqual(page.evaluate("document.querySelector('.dv-find').getBoundingClientRect().width"), 120)
+                page.keyboard.press("Escape")
+                page.keyboard.press("Escape")
+            ctx.close()
+        self.assertEqual(steps["large"], [], "a wide window keeps the full toolbar")
+        for name in ("desktop window", "small window"):  # which steps depends on the fonts; that it adapted doesn't
+            self.assertTrue(steps[name], f"the toolbar made room at the {name} size")
         for name, (w, h, dpr) in sizes.items():
             ctx = self.browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr)
             page = ctx.new_page()
@@ -1058,12 +1116,13 @@ class DiveEndToEnd(unittest.TestCase):
             self.wait_map(page)
             page.wait_for_timeout(300)
             refs = [n.get("ref") or n["kind"] for n in page.evaluate("__dive.nodes()")]
-            framed = {"phone": ["mroot"], "laptop": ["mroot", "group:ready"], "large": refs}[name]
+            framed = {"large": refs, "laptop": ["mroot", "group:ready"]}.get(name, ["mroot"])
             with self.subTest(size=name):
                 self.check_open_state(page, framed)
+                self.check_toolbar(page)
                 if name != "large":  # Overview still shows the whole map, small or not
                     page.keyboard.press("KeyO")
-                    page.wait_for_timeout(1600)
+                    self.settle(page)
                     vw, vh = page.evaluate("[innerWidth, innerHeight]")
                     for n in page.evaluate("__dive.nodes()"):
                         r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
@@ -1109,8 +1168,7 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_selector("#dive:not([hidden])")
         wait_js(page, "__dive.stats().phase==='narr'", 15000)
         page.keyboard.press("KeyO")
-        page.wait_for_timeout(1600)
-        cam = page.evaluate("__dive.stats().cam")
+        cam = self.settle(page)
         self.assertLess(cam["z"], READ_PX / MAP_BODY_PX, "no readable floor in a reply's dive")
         page.evaluate("dispatchEvent(new Event('resize'))")  # full screen: the window itself can't be resized here
         page.wait_for_timeout(400)

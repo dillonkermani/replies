@@ -111,7 +111,28 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-find{font:inherit;font-size:max(13px,1.8vmin);min-height:40px;width:min(220px,26vw);padding:0 1.3vmin;border-radius:1vmin;border:1px solid #ffffff24;
   background:#141a26e8;color:#eef2f8;pointer-events:auto;-webkit-user-select:text;user-select:text}
 .dv-find:focus{outline:none;border-color:var(--dv-acc)}
-.dv-find[hidden]{display:none}
+.dv-find[hidden],.dv-findw[hidden]{display:none}
+/* A map's toolbar fits the window in steps (fitTools): the filter narrows, then folds to an icon that
+   opens over the toolbar on focus or /, then Prev and Next move down onto the map, then the tools take a
+   second row. The title keeps at least ~24 characters, and every button stays 40 px or more. */
+.dv-findw{position:relative;display:flex;flex:none}
+#dive.dv-map .dv-tools{flex-wrap:nowrap}
+#dive.dv-map.dv-tb1 .dv-find{width:120px}
+#dive.dv-map.dv-tb2 .dv-findw{width:40px;height:40px}
+#dive.dv-map.dv-tb2 .dv-find{position:absolute;right:0;top:0;width:40px;min-width:0;padding:0;cursor:pointer;color:transparent;
+  background:#141a26e8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23eef2f8' stroke-width='1.6'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3.5 3.5'/%3E%3C/svg%3E") center/18px no-repeat}
+#dive.dv-map.dv-tb2 .dv-find::placeholder{color:transparent}
+#dive.dv-map.dv-tb2 .dv-find:not(:placeholder-shown){border-color:var(--dv-acc);background-color:color-mix(in srgb,var(--dv-acc) 30%,#141a26)}
+#dive.dv-map.dv-tb2 .dv-find:focus{z-index:3;width:min(260px,calc(100vw - 6vmin));padding:0 1.3vmin;
+  color:#eef2f8;background:#141a26;cursor:text;box-shadow:0 6px 24px #000a}
+#dive.dv-map.dv-tb2 .dv-find:focus::placeholder{color:#8e9ab0}
+#dive.dv-map.dv-tb3 .dv-prevb,#dive.dv-map.dv-tb3 .dv-nextb{position:fixed;z-index:3;bottom:max(2vmin,env(safe-area-inset-bottom));box-shadow:0 4px 18px #0009}
+#dive.dv-map.dv-tb3 .dv-prevb{left:max(2.4vmin,env(safe-area-inset-left))}
+#dive.dv-map.dv-tb3 .dv-nextb{left:calc(max(2.4vmin,env(safe-area-inset-left)) + 76px)}
+#dive.dv-map.dv-tb4 .dv-top{flex-wrap:wrap;row-gap:1.2vmin}
+#dive.dv-map.dv-tb4 .dv-ttl{flex:1 1 0}#dive.dv-map.dv-tb4 .dv-x{order:1}
+#dive.dv-map.dv-tb4 .dv-tools{order:2;flex:1 1 100%;min-width:0;justify-content:flex-end}
+#dive.dv-map.dv-tb4 .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
 .dv-mp,.dv-qd{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);bottom:max(2vmin,env(safe-area-inset-bottom));
   width:min(420px,40vw);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:14px;background:rgba(14,18,28,.97);
   box-shadow:0 0 0 1px #ffffff1c,0 12px 40px #000c;color:#dfe5f0;font:15px/1.45 system-ui,-apple-system,sans-serif;z-index:4;touch-action:pan-y;-webkit-user-select:text;user-select:text}
@@ -141,7 +162,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
   #dive.dv-map .dv-top{flex-wrap:wrap;row-gap:1.2vmin}
   #dive.dv-map .dv-ttl{flex:1 1 0}#dive.dv-map .dv-x{order:1}
   #dive.dv-map .dv-tools{order:2;flex:1 1 100%;min-width:0;flex-wrap:nowrap}
-  #dive.dv-map .dv-find{flex:1 1 0;min-width:56px;width:auto;font-size:16px}
+  #dive.dv-map:not(.dv-tb2) .dv-findw{flex:1 1 0;min-width:56px}
+  #dive.dv-map:not(.dv-tb2) .dv-find{flex:1 1 0;min-width:0;width:auto}
+  #dive.dv-map .dv-find{font-size:16px}
   #dive.dv-map .dv-tb{flex:none;white-space:nowrap;padding:0 1.6vmin}
   #dive.dv-map .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
   #dive.dv-map .dv-prevb,#dive.dv-map .dv-nextb{display:none}}
@@ -202,7 +225,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   <div class="dv-top">
    <div class="dv-ttl"><span class="dv-tag">DIVE</span><span class="dv-title"></span></div>
    <div class="dv-tools" role="toolbar" aria-label="Map">
-    <input type="search" class="dv-find" hidden placeholder="Filter (/)" aria-label="Filter the map" autocomplete="off" spellcheck="false">
+    <span class="dv-findw" hidden><input type="search" class="dv-find" placeholder="Filter (/)" title="Filter (/)" aria-label="Filter the map" autocomplete="off" spellcheck="false"></span>
     <button type="button" class="dv-tb dv-hideb" hidden aria-pressed="false" title="Hide finished items (H)">Hide done</button>
     <button type="button" class="dv-tb dv-sendb" hidden aria-haspopup="dialog" aria-expanded="false" title="Your queued answers">Send</button>
     <button type="button" class="dv-tb dv-prevb" title="Previous (←)">Prev</button>
@@ -258,7 +281,7 @@ const q=s=>dv.querySelector(s);
 const H={title:q('.dv-title'),help:q('.dv-help'),cap:q('.dv-cap'),gate:q('.dv-gate'),gk:q('.dv-gk'),gq:q('.dv-gq'),gopts:q('.dv-gopts'),
   ghint:q('.dv-ghint'),toast:q('.dv-toast'),end:q('.dv-end'),card:q('.dv-card'),x:q('.dv-x'),sr:q('.dv-sr'),tl:q('.dv-tl'),tlp:q('.dv-tlp'),
   top:q('.dv-top'),prevb:q('.dv-prevb'),playb:q('.dv-playb'),nextb:q('.dv-nextb'),followb:q('.dv-followb'),overb:q('.dv-overb'),doneb:q('.dv-doneb'),tuneb:q('.dv-tuneb'),
-  tag:q('.dv-tag'),find:q('.dv-find'),hideb:q('.dv-hideb'),sendb:q('.dv-sendb')};
+  tag:q('.dv-tag'),find:q('.dv-find'),findw:q('.dv-findw'),hideb:q('.dv-hideb'),sendb:q('.dv-sendb'),tools:q('.dv-tools')};
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -284,7 +307,8 @@ window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:
     return{name:M.name,find:M.find,hide:M.hide,panel:M.panel?M.panel.ref:null,focus:f?f.ref||f.kind:null,done:[...M.done],
       open:M.groups.filter(isOpen).map(g=>g.ref),visible:G.nodes.map(n=>n.ref||n.kind),
       dec:Object.fromEntries([...M.items].filter(([,n])=>n.dq).map(([k,n])=>[k,n.dq.t])),queued:queuedAns().length,
-      queue:!QD.el.hidden,zRead:zRead(),moved:!!G.moved,refit:G.refit||null}},
+      queue:!QD.el.hidden,zRead:zRead(),moved:!!G.moved,refit:G.refit||null,
+      toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width}}},
   rect:id=>{const n=G&&G.nodes.find(x=>x.id===id);return n?screenRect(n):null},
   active:()=>!!G};
 function hz(p){ST.haptics.push({t:performance.now(),p});
@@ -353,8 +377,19 @@ function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],
 // a reply's dive and a map share the drawing, camera and tools; only these differ
 function setMode(map){dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
-  H.playb.hidden=H.followb.hidden=map;H.find.hidden=H.hideb.hidden=!map;
-  if(map){H.find.value='';H.hideb.setAttribute('aria-pressed','false')}}
+  H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=!map;
+  if(map){H.find.value='';H.hideb.setAttribute('aria-pressed','false')}
+  fitTools()}
+// a map's toolbar, fitted to the window in steps until the title shows ~24 characters, the filter has room, and nothing overflows
+const TB=['dv-tb1','dv-tb2','dv-tb3','dv-tb4'],TB_STEPS=[[],[0],[0,1],[0,1,2],[3],[3,0],[3,0,1],[3,0,1,2]],TMX=document.createElement('canvas').getContext('2d');
+function titleNeed(){const t=H.title.textContent||'',w=x=>TMX.measureText(x).width;TMX.font=getComputedStyle(H.title).font;
+  return Math.ceil(t.length>24?w(t.slice(0,24))+w('…'):w(t))}
+function fitTools(){const now=()=>TB.filter(c=>dv.classList.contains(c)).join(),was=now();dv.classList.remove(...TB);
+  if(G&&G.map&&!dv.hidden){const need=titleNeed();
+    for(const st of TB_STEPS){dv.classList.remove(...TB);for(const i of st)dv.classList.add(TB[i]);
+      if(H.title.getBoundingClientRect().width>=need-1&&H.top.scrollWidth<=H.top.clientWidth+1&&H.tools.scrollWidth<=H.tools.clientWidth+1
+        &&(st.includes(1)||H.find.getBoundingClientRect().width>=119))break}}   // an open filter keeps room to type in
+  if(now()!==was&&G)computeSafe()}
 function stopAudio(g){try{g.player&&g.player.stop()}catch(_){}try{g.qsrc&&g.qsrc.stop()}catch(_){}try{g.ac&&g.ac.close()}catch(_){}}
 function exitDive(){if(!G)return;if(G.map)flushPend();const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
   dv.hidden=true;document.documentElement.classList.remove('dv-open');stage.style.cssText='';
@@ -579,7 +614,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
     ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false}});
   const me=G;setMode(true);setHashMap(name);
-  H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');
+  H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
   H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap a group to open or fold it · tap an item for its details · drag to explore · pinch to zoom'
     :'<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>←</kbd><kbd>→</kbd> out and in · <kbd>Enter</kbd> details · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> close';
   H.help.classList.remove('gone');
@@ -593,7 +628,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   buildMap(m)}
 function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.isArray(v)?v:[];let id=0;
   const node=o=>{const n=Object.assign({id:'n'+id++,x:0,y:0,w:0,h:0,al:1,t:null},o);M.all.push(n);return n};
-  H.title.textContent=str(m.title)||'Map';dv.setAttribute('aria-label','Map: '+H.title.textContent);
+  H.title.textContent=str(m.title)||'Map';dv.setAttribute('aria-label','Map: '+H.title.textContent);fitTools();
   M.root=node({kind:'mroot',title:H.title.textContent,body:str(m.summary),stamp:fmtWhen(str(m.updated))});
   for(const g of arr(m.groups)){if(!g||typeof g!=='object')continue;
     const gn=node({kind:'mgroup',ref:'group:'+str(g.id),title:str(g.title),body:str(g.body),tone:TONE_LABEL[g.tone]?g.tone:'info',kids:[],open:false});
@@ -818,7 +853,8 @@ MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&
 // the toolbar's Send (N), and the queue it opens
 function paintSend(){const M=G&&G.map;if(!M){H.sendb.hidden=true;return}const n=queuedAns().length;
   const live=ansInOrder().some(a=>a.sent&&a.delivery&&a.delivery.status!=='sent');
-  H.sendb.hidden=!n&&!live&&QD.el.hidden;H.sendb.textContent=n?`Send (${n})`:'Sent';
+  const hid=!n&&!live&&QD.el.hidden,txt=n?`Send (${n})`:'Sent',moved=hid!==H.sendb.hidden||txt!==H.sendb.textContent;
+  H.sendb.hidden=hid;H.sendb.textContent=txt;if(moved)fitTools();
   H.sendb.title=n?`${n} answer${n===1?'':'s'} queued: review and send`:'What happened to your answers'}
 const dlvText=d=>!d?'Sent':d.status==='sent'?d.pickup?'In the chat’s queue: it reads it at its next step':'Delivered to the chat':d.status==='sending'?'Sending…'
   :d.status==='failed'?d.error||'Couldn’t send':(typeof HOLD!=='undefined'&&HOLD[d.hold])||'Queued for the chat';
@@ -1089,7 +1125,7 @@ function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matc
   else stage.style.cssText='';
   const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
   G.dpr=d;ST.dpr=d;cv.width=fx.width=Math.round(W*d);cv.height=fx.height=Math.round(Hh*d);G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
-addEventListener('resize',()=>{if(G){layout();mapResize()}});
+addEventListener('resize',()=>{if(G){fitTools();layout();mapResize()}});
 // a repaint is paid for in pixels: when repaints keep running under ~40 fps (a slow machine, a
 // software renderer), draw at a lower resolution, in steps, but never under one pixel per CSS pixel
 function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice().sort((a,b)=>a-b)[r.length>>1];r.length=0;
