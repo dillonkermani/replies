@@ -683,6 +683,13 @@ class DiveEndToEnd(unittest.TestCase):
         nodes = page.evaluate("__dive.nodes()")
         kinds = [n["kind"] for n in nodes]
         self.assertEqual((kinds.count("mroot"), kinds.count("mgroup"), kinds.count("mitem")), (1, 4, 7))
+        # it opens fitted and listening: every card below the toolbar and on screen, and the keys go to the map
+        vw, vh, top = page.evaluate("[innerWidth, innerHeight, document.querySelector('.dv-top').getBoundingClientRect().bottom]")
+        for n in nodes:
+            r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+            self.assertTrue(r["x"] >= 0 and r["y"] >= top - 1 and r["x"] + r["w"] <= vw + 1 and r["y"] + r["h"] <= vh + 1,
+                            f"{n['kind']} {n['id']} not fully on screen when the map opens: {r}")
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "keys reach the map at once")
         m = page.evaluate("__dive.map()")
         self.assertEqual(len(m["open"]), 4, "seven items: every group starts open")
         root, ready, tiles = nodes[0], self.node(page, "group:ready"), self.node(page, "tiles")
@@ -830,6 +837,16 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(page.evaluate("location.hash"), "")
+        ctx.close()
+
+    def test_a_map_link_on_a_chat_page_opens_the_map(self):
+        # /replies hands out /c/<chat>#k=… links; the page renames the path to the chat's title on start-up
+        ctx, page = self.map_page(f"/c/{SID[:8]}#k={'A' * 32}&map={MAP_NAME}")
+        wait_js(page, f"location.pathname==='/c/dive-test-{SID[:8]}'", 10000)  # renamed, and the map is still there
+        self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
+        self.assertEqual(page.inner_text(".dv-title"), "Kitchen refit")
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive")
+        self.assertEqual(self.errors, [])
         ctx.close()
 
     def test_the_maps_list_opens_a_map_and_reply_dives_are_unchanged(self):

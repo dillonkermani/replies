@@ -3854,7 +3854,7 @@ const agentPath=a=>a==='pi'?'/a/pi':'/';
 const fromAgent=()=>location.pathname==='/a/pi'?'pi':'claude';
 let want=fromPath(), view=want?'?'+want:'', filter='all', agent=fromAgent();  // view: the chat open in detail; filter: the chip narrowing the home feed
 function resolveWanted(){if(!want)return;const c=data.chats.find(x=>x.short===want);if(!c)return;
-  view=c.id;agent=c.agent;const p=chatPath(c);if(location.pathname!==p)history.replaceState(null,'',p)}
+  view=c.id;agent=c.agent;const p=chatPath(c);if(location.pathname!==p)history.replaceState(null,'',p+location.hash)}  // keep #map=
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hue=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))%360;return h};
