@@ -38,6 +38,7 @@ except ImportError:  # the unit-test job runs without it
     sync_playwright = None
 
 FRAME_MS = 1000 / 60
+READ_PX, MAP_BODY_PX = 11, 15  # a map's card text stays at 11 CSS px or more; its smallest body text is 15 px at zoom 1
 # RAIL (web.dev/articles/rail): a 16.7 ms frame; p95 within ~1.2x of it on a GPU.
 GPU_P95_MS = 20.0
 GPU_P99_MS = 33.4
@@ -158,8 +159,8 @@ def fixture(root):
 
 
 MAP_NAME = "kitchen-refit"
-MAP = {  # a made-up map: four groups, seven items, two of them waiting on others
-    "title": "Kitchen refit", "updated": "2099-01-01T09:30:00Z",
+MAP = {  # a made-up map: four groups, seven items, two of them waiting on others, two with decisions
+    "title": "Kitchen refit", "updated": "2099-01-01T09:30:00Z", "chat": SID,
     "summary": "What is left before the builders start, and what can wait.",
     "groups": [
         {"id": "ready", "title": "Ready to go", "tone": "go", "body": "Nothing blocks these.", "items": [
@@ -172,8 +173,14 @@ MAP = {  # a made-up map: four groups, seven items, two of them waiting on other
             {"id": "permit", "title": "Council permit", "badge": "Submitted", "action": "Nothing to do until they reply"},
             {"id": "plumber", "title": "Plumber's quote", "action": "Chase on Monday"}]},
         {"id": "choose", "title": "Needs a decision", "tone": "decide", "items": [
-            {"id": "worktop", "title": "Pick a worktop", "action": "Choose oak or quartz", "after": ["plumber"]},
-            {"id": "lights", "title": "Under-cabinet lights", "action": "Decide yes or no"}]},
+            {"id": "worktop", "title": "Pick a worktop", "action": "Choose oak or quartz", "after": ["plumber"], "questions": [
+                {"id": "material", "header": "Worktop?", "question": "Which worktop should go in?", "options": [
+                    {"label": "Oak", "recommended": True, "gist": "Warm, needs oiling", "pros": ["Cheapest"], "cons": ["Marks easily"]},
+                    {"label": "Quartz", "gist": "Hard wearing", "pros": ["No upkeep"], "cons": ["Twice the price"]}]},
+                {"id": "edge", "header": "Edge", "question": "Which edge profile?", "options": [{"label": "Square"}, {"label": "Rounded"}]}]},
+            {"id": "lights", "title": "Under-cabinet lights", "action": "Decide yes or no", "questions": [
+                {"id": "fit", "header": "Lights?", "question": "Where should lights go?", "multi": True,
+                 "options": [{"label": "Over the hob"}, {"label": "By the sink"}, {"label": "Along the window"}]}]}]},
         {"id": "drop", "title": "Not doing", "tone": "stop", "items": [
             {"id": "window", "title": "Move the window", "action": "Drop it: over budget"}]}]}
 
@@ -386,7 +393,15 @@ class DiveEndToEnd(unittest.TestCase):
         map_fixture(data)
         cls.data = data
         cls.port = free_pair()
-        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0")
+        # Sending a map's answers goes through the real respond machinery, which would reopen the closed
+        # chat in tmux: stand-ins for tmux and claude that only fail keep any real chat out of it.
+        fake = os.path.join(cls.tmp, "bin")
+        os.makedirs(fake)
+        for tool in ("tmux", "claude"):
+            with open(os.path.join(fake, tool), "w") as fh:
+                fh.write("#!/bin/sh\nexit 1\n")
+            os.chmod(os.path.join(fake, tool), 0o755)
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
         cls.base = f"http://127.0.0.1:{cls.port}"
@@ -683,12 +698,10 @@ class DiveEndToEnd(unittest.TestCase):
         nodes = page.evaluate("__dive.nodes()")
         kinds = [n["kind"] for n in nodes]
         self.assertEqual((kinds.count("mroot"), kinds.count("mgroup"), kinds.count("mitem")), (1, 4, 7))
-        # it opens fitted and listening: every card below the toolbar and on screen, and the keys go to the map
-        vw, vh, top = page.evaluate("[innerWidth, innerHeight, document.querySelector('.dv-top').getBoundingClientRect().bottom]")
-        for n in nodes:
-            r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
-            self.assertTrue(r["x"] >= 0 and r["y"] >= top - 1 and r["x"] + r["w"] <= vw + 1 and r["y"] + r["h"] <= vh + 1,
-                            f"{n['kind']} {n['id']} not fully on screen when the map opens: {r}")
+        # it opens readable and listening: text at a readable size, the cards it frames below the toolbar
+        # and on screen (the whole map once it fits readably; see test_a_map_opens_readable_at_any_window_size),
+        # and the keys go to the map
+        self.check_open_state(page, ["mroot", "group:ready"])
         self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "keys reach the map at once")
         m = page.evaluate("__dive.map()")
         self.assertEqual(len(m["open"]), 4, "seven items: every group starts open")
@@ -888,7 +901,7 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "__dive.stats().phase==='narr'", 15000)
         self.assertEqual(page.inner_text(".dv-tag"), "DIVE")
         self.assertIsNone(page.evaluate("__dive.map()"))
-        for sel in (".dv-find", ".dv-hideb", ".dv-mp"):
+        for sel in (".dv-find", ".dv-hideb", ".dv-mp", ".dv-sendb", ".dv-qd"):
             self.assertTrue(page.locator(sel).is_hidden(), sel)
         for sel in (".dv-playb", ".dv-followb"):
             self.assertTrue(page.locator(sel).is_visible(), sel)
@@ -900,6 +913,212 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def check_open_state(self, page, framed):
+        """Card text readable at the zoom the map opened at, and the cards it framed fully in view, below the toolbar."""
+        m, cam = page.evaluate("__dive.map()"), page.evaluate("__dive.stats().cam")
+        self.assertEqual((m["refit"], m["moved"]), ("open", False))
+        self.assertGreaterEqual(cam["z"] * MAP_BODY_PX * page.evaluate("JSON.parse(localStorage.getItem('replies-dive-tune')||'{}').text||1"),
+                                READ_PX - .01, "card text readable")
+        self.assertAlmostEqual(m["zRead"], READ_PX / MAP_BODY_PX / page.evaluate("JSON.parse(localStorage.getItem('replies-dive-tune')||'{}').text||1"), 4)
+        vw, vh, top = page.evaluate("[innerWidth, innerHeight, document.querySelector('.dv-top').getBoundingClientRect().bottom]")
+        for ref in framed:
+            n = next(n for n in page.evaluate("__dive.nodes()") if (n.get("ref") or n["kind"]) == ref)
+            r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+            self.assertTrue(r["x"] >= -1 and r["y"] >= top - 1 and r["x"] + r["w"] <= vw + 1 and r["y"] + r["h"] <= vh + 1,
+                            f"{ref} not fully on screen below the toolbar at {vw}x{vh}: {r}, toolbar to {top}")
+
+    def answers(self):
+        with urllib.request.urlopen(f"{self.base}/api/map?name={MAP_NAME}") as r:
+            return [(a["item"], a["q"], a["choice"], a["other"], a["note"], bool(a["sent"])) for a in json.loads(r.read())["answers"]]
+
+    def wait_answers(self, want):
+        for _ in range(100):
+            if self.answers() == want:
+                return
+            time.sleep(.05)
+        self.assertEqual(self.answers(), want)
+
+    def test_decisions_on_a_map_queue_up_and_go_to_its_chat_in_one_send(self):
+        ctx, page = self.map_page(f"/#map={MAP_NAME}")
+        self.assertEqual(page.evaluate("__dive.map().dec"), {"worktop": "2 decisions", "lights": "1 decision"})
+        self.assertTrue(page.locator(".dv-sendb").is_hidden(), "nothing queued, no Send")
+        # an item's panel: each question with its header, its options with their trade-offs, Other and a note
+        self.click_ref(page, "worktop")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        self.assertEqual(page.locator(".dv-mq").count(), 2)
+        q0, q1 = ".dv-mq[data-qi='0']", ".dv-mq[data-qi='1']"
+        self.assertEqual(page.inner_text(f"{q0} .dv-mqc"), "Worktop?")
+        self.assertEqual(page.inner_text(f"{q0} .dv-mqq"), "Which worktop should go in?")
+        oak = page.text_content(f"{q0} .dv-mqb[data-oi='0']")
+        for part in ("1", "Oak", "Recommended", "Warm, needs oiling", "+ Cheapest", "− Marks easily"):
+            self.assertIn(part, oak)
+        self.assertNotIn("Recommended", page.text_content(f"{q0} .dv-mqb[data-oi='1']"))
+        self.assertTrue(page.locator(f"{q0} .dv-mqt").is_visible(), "Other: write your own, always")
+        # 1 picks the first option of the question in hand, and it is queued on the Mac at once
+        page.evaluate("document.getElementById('dive').focus()")
+        page.keyboard.press("1")
+        self.wait_answers([("worktop", "material", ["Oak"], "", "", False)])
+        self.assertEqual(page.get_attribute(f"{q0} .dv-mqb[data-oi='0']", "aria-pressed"), "true")
+        self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "Queued")
+        wait_js(page, "__dive.map().dec.worktop==='1 answered · queued'", 3000)
+        self.assertEqual(page.inner_text(".dv-sendb"), "Send (1)")
+        # a note goes with it; the second question is answered in your own words
+        page.click(f"{q0} .dv-mqn")
+        page.keyboard.type("Matches the floor")  # letters the map uses as keys (H, O, F, S) stay typing here
+        page.click(f"{q1} .dv-mqt")
+        page.keyboard.type("Bullnose, like the old one")
+        self.wait_answers([("worktop", "material", ["Oak"], "", "Matches the floor", False),
+                           ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
+        self.assertFalse(page.evaluate("__dive.map().hide"), "H typed into the note didn't hide anything")
+        # changing an answer updates the queued one
+        page.click(f"{q0} .dv-mqb[data-oi='1']")
+        self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", False),
+                           ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
+        self.assertEqual(page.get_attribute(f"{q0} .dv-mqb[data-oi='0']", "aria-pressed"), "false")
+        wait_js(page, "__dive.map().dec.worktop==='2 answered · queued'", 3000)
+        # a question that takes several answers: the options toggle
+        self.click_ref(page, "lights")
+        page.wait_for_selector(".dv-mq[data-qi='0'] .dv-mqb[data-oi='2']")
+        for oi in (0, 2, 0):
+            page.click(f".dv-mq[data-qi='0'] .dv-mqb[data-oi='{oi}']")
+        self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", False),
+                           ("worktop", "edge", [], "Bullnose, like the old one", "", False),
+                           ("lights", "fit", ["Along the window"], "", "", False)])
+        self.assertEqual(page.inner_text(".dv-sendb"), "Send (3)")
+        # the queue: every answer, editable and removable
+        page.click(".dv-sendb")
+        page.wait_for_selector(".dv-qd:not([hidden])")
+        self.assertTrue(page.locator(".dv-mp").is_hidden())
+        rows = page.locator(".dv-qdl li")
+        self.assertEqual(rows.count(), 3)
+        first = rows.nth(0).inner_text()
+        for part in ("Pick a worktop", "Worktop?: Which worktop should go in?", "Quartz", "Note: Matches the floor"):
+            self.assertIn(part, first)
+        self.assertIn("Other: “Bullnose, like the old one”", rows.nth(1).inner_text())
+        self.assertIn("closed", page.inner_text(".dv-qdc"), "says plainly where they go")
+        rows.nth(2).locator("button[data-rm]").click()
+        wait_js(page, "document.querySelectorAll('.dv-qdl li').length===2", 3000)
+        self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", False),
+                           ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
+        wait_js(page, "__dive.map().dec.lights==='1 decision'", 3000)
+        rows.nth(0).locator("button[data-edit]").click()   # Edit jumps to its card
+        page.wait_for_selector(".dv-qd", state="hidden")
+        wait_js(page, "__dive.map().panel==='worktop'&&__dive.map().focus==='worktop'", 3000)
+        self.assertEqual(page.evaluate("document.activeElement.closest('.dv-mq').dataset.qi+':'+document.activeElement.dataset.oi"), "0:1")
+        # Send all: one message, typed by the server into the map's own chat
+        page.click(".dv-sendb")
+        page.wait_for_selector(".dv-qd:not([hidden])")
+        self.assertEqual(page.inner_text(".dv-qds"), "Send all (2)")
+        page.click(".dv-qds")
+        wait_js(page, "document.querySelector('.dv-qdm').textContent.startsWith('Sent 2 answers')", 5000)
+        self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", True),
+                           ("worktop", "edge", [], "Bullnose, like the old one", "", True)])
+        wait_js(page, "__dive.map().dec.worktop==='Sent'", 3000)
+        resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n]
+        self.assertEqual(len(resps), 1)
+        with open(os.path.join(self.data, "r", resps[0])) as fh:
+            r = json.load(fh)
+        self.assertEqual(r["session_id"], SID, "the map's own chat")
+        self.assertEqual(r["text"], 'Decisions from the map "Kitchen refit" (2): 1. Pick a worktop — Worktop?: Which worktop '
+                                    'should go in? Answer: Quartz Note: Matches the floor 2. Pick a worktop — Edge: Which edge '
+                                    'profile? Answer: Other: "Bullnose, like the old one" Act on these in order; anything '
+                                    'needing my confirmation, ask.')
+        # the delivery as the respond machinery reports it: here the closed chat can't be reopened, so Retry
+        wait_js(page, "document.querySelector('.dv-qdh').textContent.includes('Couldn’t reopen that chat')"
+                      "||document.querySelector('.dv-qdh').textContent.includes(\"Couldn't reopen that chat\")", 15000)
+        self.assertEqual(page.locator(".dv-qdh button[data-retry]").count(), 1)
+        self.assertEqual(page.locator(".dv-qdl li").count(), 1, "the queue is empty")
+        self.assertTrue(page.locator(".dv-qds").is_disabled())
+        # a reload keeps what was sent and what wasn't
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(page.evaluate("__dive.map().dec"), {"worktop": "Sent", "lights": "1 decision"})
+        self.assertEqual(page.inner_text(".dv-sendb"), "Sent")
+        page.click(".dv-sendb")
+        page.wait_for_selector(".dv-qd:not([hidden]) .dv-qdh li")
+        self.assertIn("2 answers", page.inner_text(".dv-qdh li"))
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-qd", state="hidden")
+        self.assertTrue(page.locator("#dive").is_visible())
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_a_map_opens_readable_at_any_window_size(self):
+        sizes = {"phone": (390, 844, 2), "laptop": (1280, 720, 1.5), "large": (2560, 1440, 1)}
+        for name, (w, h, dpr) in sizes.items():
+            ctx = self.browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr)
+            page = ctx.new_page()
+            self.errors = []
+            page.on("pageerror", lambda e: self.errors.append(str(e)))
+            page.goto(f"{self.base}/#map={MAP_NAME}")
+            self.wait_map(page)
+            page.wait_for_timeout(300)
+            refs = [n.get("ref") or n["kind"] for n in page.evaluate("__dive.nodes()")]
+            framed = {"phone": ["mroot"], "laptop": ["mroot", "group:ready"], "large": refs}[name]
+            with self.subTest(size=name):
+                self.check_open_state(page, framed)
+                if name != "large":  # Overview still shows the whole map, small or not
+                    page.keyboard.press("KeyO")
+                    page.wait_for_timeout(1600)
+                    vw, vh = page.evaluate("[innerWidth, innerHeight]")
+                    for n in page.evaluate("__dive.nodes()"):
+                        r = page.evaluate(f"__dive.rect({json.dumps(n['id'])})")
+                        self.assertTrue(r["x"] >= -1 and r["x"] + r["w"] <= vw + 1 and r["y"] >= -1 and r["y"] + r["h"] <= vh + 1, n)
+                    self.assertLess(page.evaluate("__dive.stats().cam.z"), page.evaluate("__dive.map().zRead"),
+                                    "the whole map is only unreadably small here, so it didn't open that way")
+            self.assertEqual(self.errors, [])
+            ctx.close()
+        # a resize before you move fits again by the same rule; after you move, the centre stays put
+        ctx = self.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5)
+        page = ctx.new_page()
+        page.goto(f"{self.base}/#map={MAP_NAME}")
+        self.wait_map(page)
+        page.wait_for_timeout(300)
+        page.set_viewport_size({"width": 390, "height": 844})   # a window dragged narrow, or a phone turned
+        page.wait_for_timeout(400)
+        self.check_open_state(page, ["mroot"])
+        page.set_viewport_size({"width": 2560, "height": 1440})
+        page.wait_for_timeout(400)
+        self.check_open_state(page, [n.get("ref") or n["kind"] for n in page.evaluate("__dive.nodes()")])
+        page.set_viewport_size({"width": 1280, "height": 720})
+        page.wait_for_timeout(400)
+        self.check_open_state(page, ["mroot", "group:ready"])
+        page.mouse.move(640, 420)
+        page.mouse.down()
+        page.mouse.move(460, 330, steps=8)
+        page.mouse.up()
+        page.wait_for_timeout(200)
+        self.assertTrue(page.evaluate("__dive.map().moved"))
+        cam = page.evaluate("__dive.stats().cam")
+        for vw, vh in ((390, 844), (2560, 1440)):
+            page.set_viewport_size({"width": vw, "height": vh})
+            page.wait_for_timeout(400)
+            now = page.evaluate("__dive.stats().cam")
+            self.assertAlmostEqual(now["x"], cam["x"], delta=.5, msg="the point under the centre stays put")
+            self.assertAlmostEqual(now["y"], cam["y"], delta=.5)
+            self.assertAlmostEqual(now["z"], max(cam["z"], page.evaluate("__dive.map().zRead")), delta=1e-6)
+            self.assertTrue(page.evaluate("__dive.map().moved"), "no snapping back to a fit")
+        ctx.close()
+        # a reply's dive keeps its own zoom: its overview goes as far out as the reply needs, and a resize leaves the camera
+        ctx, page = self.page()
+        self.hold_and_release(page)
+        page.wait_for_selector("#dive:not([hidden])")
+        wait_js(page, "__dive.stats().phase==='narr'", 15000)
+        page.keyboard.press("KeyO")
+        page.wait_for_timeout(1600)
+        cam = page.evaluate("__dive.stats().cam")
+        self.assertLess(cam["z"], READ_PX / MAP_BODY_PX, "no readable floor in a reply's dive")
+        page.evaluate("dispatchEvent(new Event('resize'))")  # full screen: the window itself can't be resized here
+        page.wait_for_timeout(400)
+        self.assertEqual(page.evaluate("__dive.stats().cam"), cam)
+        self.assertIsNone(page.evaluate("__dive.map()"))
+        self.assertTrue(page.locator(".dv-sendb").is_hidden())
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
         ctx.close()
 
     # ---- helpers ----

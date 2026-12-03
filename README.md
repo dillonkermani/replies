@@ -124,6 +124,41 @@ highlights matching items, and **Hide done** (H) hides finished ones. On a keybo
 ← → go out to the group and in to its items, Enter opens the details, Space ticks, O shows the
 whole map and Esc closes the details, then the map.
 
+A map opens as close as it can while its card text stays readable (about 11 px on screen): the whole
+map when it fits, otherwise the summary with its groups, or the summary alone on a phone. **Overview**
+(O) always shows the whole map. Resizing the window or turning a phone fits it again the same way until
+you pan or zoom; after that the point at the centre stays where it is.
+
+#### Decisions
+
+An item can carry questions for you to decide, and the map can name the Claude chat that should act
+on the answers:
+
+```json
+{
+  "title": "Garden shed",
+  "chat": "<the chat's full session id>",
+  "groups": [{"id": "build", "title": "Build", "items": [
+    {"id": "roof", "title": "Pick the roof", "questions": [
+      {"id": "q1", "header": "Roof?", "question": "Which roof should the shed get?", "multi": false,
+       "options": [
+         {"label": "Felt", "recommended": true, "gist": "Cheap and quick",
+          "pros": ["Lowest cost"], "cons": ["Lasts about ten years"]},
+         {"label": "Metal", "gist": "Loud in the rain"}]}]}]}]
+}
+```
+
+Each question needs an `id` (unique in its item) and the `question`; `header` is a short chip, `multi`
+lets several options be picked, and up to four `options` are shown, each with an optional `gist`,
+`pros` and `cons`. A free-text **Other** answer is always offered, and every answer can carry a short
+note. Picking an option or typing an answer queues it at once; the item's card shows "2 decisions",
+"1 answered · queued" or "Sent". **Send (N)** in the toolbar opens the queue, where each answer can be
+edited (it jumps to its card) or removed, and **Send all** types them into the map's chat as one
+message, so it starts on them while you carry on. The chat is read from the map file only; the page
+never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`, queued or sent, so a
+reload or a rewritten map keeps them. A map without `chat`, or with a chat that has closed for good,
+keeps its answers queued and says so. On a keyboard, 1–4 pick an option of the question you're on.
+
 ## Privacy
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
