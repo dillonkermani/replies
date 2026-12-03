@@ -1620,6 +1620,33 @@ class ReplyBrief(unittest.TestCase):
         self.assertEqual(fallback.count("<p>"), 2)
         self.assertNotIn("data-open", fallback)
 
+    @unittest.skipUnless(NODE or os.environ.get("CI"), "node is not installed")
+    def test_a_reply_offers_make_map_then_open_and_remake(self):
+        page = server.PAGE
+        esc = page.index("const esc=")
+        code = page[esc:page.index("\n", esc)] + "\nlet view='';const data={chats:[{id:'c1'}]};const chatPath=c=>'/c/'+c.id;\n" \
+            + page[page.index("const openAttr="):page.index("// A finished question card")]
+        body = ("const r={id:'20990101-000000-abcdef',kind:'reply',status:'ready',chat:'c1'};briefs.set(r.id,{text:'One.',final:true});"
+                "const out={make:mapBtns(r,false),brief:briefHTML(r)};r.map=true;out.open=mapBtns(r,false);out.openBrief=briefHTML(r);"
+                "making.set(r.id,{t0:1});out.busy=mapBtns(r,false);making.set(r.id,{err:'No <b>map</b>'});out.err=mapErr(r);"
+                "out.none=[mapBtns({...r,legacy:true},false),mapBtns({...r,kind:'questions'},false),mapBtns({...r,status:'voicing'},false)];return out")
+        out = subprocess.run([NODE, "-e", code + "\nprocess.stdout.write(JSON.stringify((()=>{" + body + "})()))"],
+                             capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        got = json.loads(out.stdout)
+        self.assertIn('<button type="button" class="rbtn" data-mkmap="20990101-000000-abcdef" aria-label="Make a map of this reply"', got["make"])
+        self.assertIn("<span>Make map</span>", got["make"])
+        self.assertIn('data-mkmap="20990101-000000-abcdef"', got["brief"])
+        self.assertIn('data-open="c1"', got["brief"])  # the chat link stays
+        self.assertIn('data-openmap="20990101-000000-abcdef"', got["open"])
+        self.assertNotIn("data-remake", got["open"])  # the row offers Open; Remake is in the brief
+        self.assertIn('data-openmap="20990101-000000-abcdef"', got["openBrief"])
+        self.assertIn('data-remake="1"', got["openBrief"])
+        self.assertIn('disabled aria-busy="true"', got["busy"])
+        self.assertIn("Making map", got["busy"])
+        self.assertEqual(got["err"], '<div class="mkerr" role="alert">No &lt;b&gt;map&lt;/b&gt;</div>')
+        self.assertEqual(got["none"], ["", "", ""])
+
 
 class MapRoutes(unittest.TestCase):
     """Maps (<data folder>/maps/<name>.json, opened in the dive) through the real handler on a real
@@ -2002,6 +2029,231 @@ class MapDecisions(unittest.TestCase):
         with self.fake_queue():
             self.call("/api/map/send", {"name": "shed", "chat": "9" * 8 + "-1111-2222-3333-444455556666"})
         self.assertEqual([c for _, _, c in self.sent], [self.CHAT])
+
+
+class MakeMap(unittest.TestCase):
+    """Make map (POST /api/map/make) through the real handler on a real socket: a reply becomes
+    maps/r-<entry id>.json. Only the model call is replaced, at the subprocess boundary."""
+    SID = "0a0a0a0a-1111-2222-3333-444455556666"
+    OTHER = "9" * 8 + "-1111-2222-3333-444455556666"
+    RID = "20990101-120000-abcdef"
+    QID = "20990101-120030-fedcba"
+    MODEL = "claude-test-model"
+    T = 4_070_000_000.0  # 2098-12-22, the reply's time; the transcript's records are around it
+    REPLY = ("The garden shed is framed. The roof is still open: felt is cheaper, metal lasts longer, "
+             "and I recommend felt. Order the screws before Friday.")
+    MODEL_MAP = {"title": "Shed: what's left", "summary": "The frame is up; the roof and screws are left.",
+                 "chat": OTHER, "extra": "dropped", "groups": [
+                     {"id": "now", "title": "Do now", "tone": "go", "items": [
+                         {"id": "screws", "title": "Order the screws", "action": "Order them before Friday",
+                          "links": [{"label": "Bad", "url": "javascript:alert(1)"}], "after": ["nowhere"], "colour": "dropped"}]},
+                     {"id": "decide", "title": "Decide", "tone": "decide", "items": [
+                         {"id": "roof", "title": "Pick the roof", "action": "Choose felt or metal", "questions": [
+                             {"id": "q1", "header": "Roof?", "question": "Which roof?", "options": [
+                                 {"label": "Felt", "recommended": True, "pros": ["Cheaper"]}, {"label": "Metal", "pros": ["Lasts longer"]},
+                                 {"label": "Slate"}, {"label": "Tile"}, {"label": "Fifth"}]}]}]}]}
+    KEY, MAP = MapRoutes.KEY, MapRoutes.MAP
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+
+    def setUp(self):
+        MapRoutes.setUp(self)
+        os.remove(os.path.join(self.maps, "garden.json"))
+        self.root = os.path.join(self.home, "data", "r")
+        os.makedirs(self.root)
+        projects = os.path.join(self.home, "projects")
+        for p in (mock.patch.object(server, "ROOT", self.root),
+                  mock.patch.object(server, "SESSIONS", os.path.join(self.home, "sessions")),
+                  mock.patch.object(server, "PROJECTS", projects),
+                  mock.patch.dict(os.environ, {"REPLIES_MODEL": self.MODEL})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.entry(self.RID)
+        os.makedirs(os.path.join(projects, "-shed"))
+        at = lambda dt: __import__("datetime").datetime.fromtimestamp(self.T + dt, __import__("datetime").timezone.utc).isoformat()
+        rec = lambda kind, dt, content: json.dumps({"type": kind, "timestamp": at(dt), "message": {"role": kind, "content": content}})
+        with open(os.path.join(projects, "-shed", self.SID + ".jsonl"), "w") as fh:
+            fh.write("\n".join([
+                rec("user", -300, "build the shed"),
+                rec("assistant", -290, [{"type": "text", "text": "An earlier reply about the foundations."}]),
+                rec("user", -200, "now the frame"),
+                rec("assistant", -100, [{"type": "text", "text": "Framing it now."},
+                                        {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "true"}}]),
+                rec("user", -99, [{"type": "tool_result", "tool_use_id": "t1", "content": "ok"}]),
+                rec("assistant", -5, [{"type": "text", "text": self.REPLY}]),
+                rec("user", 60, "a later message that isn't part of the reply")]) + "\n")
+        self.calls, self.out = [], "```json\n" + json.dumps(self.MODEL_MAP) + "\n```"
+        self.gate = None
+
+    def entry(self, rid, **kw):
+        e = dict({"id": rid, "kind": "reply", "created": self.T, "status": "ready", "audio": rid + ".mp3",
+                  "session": self.SID[:8], "session_id": self.SID, "title": "Shed frame done",
+                  "script": "The shed is framed. Pick a roof and order the screws.",
+                  "brief": {"tldr": "Frame up; roof and screws left.", "blocks": [
+                      {"kind": "todo", "title": "Outstanding", "items": ["Order the screws — before Friday"]}]}}, **kw)
+        server.write_json(os.path.join(self.root, rid + ".json"), e)
+
+    def fake_run(self, args, **kw):
+        """The headless claude call: record it, optionally wait to be let go, answer with self.out."""
+        self.calls.append((args, kw))
+        if self.gate:
+            self.gate[0].set()
+            self.gate[1].wait(5)
+        if isinstance(self.out, BaseException):
+            raise self.out
+        return mock.Mock(returncode=0, stdout=self.out, stderr="")
+
+    def make(self, body=None, headers=None, raw=None):
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            return self.call("/api/map/make", {"entry": self.RID} if body is None and raw is None else body, headers, raw)
+
+    def saved(self, name="r-" + RID):
+        with open(os.path.join(self.maps, name + ".json")) as fh:
+            return json.load(fh)
+
+    def test_a_reply_becomes_a_saved_map_made_by_the_rewrite_model(self):
+        qs = {"id": self.QID, "kind": "questions", "created": self.T + 30, "session": self.SID[:8], "session_id": self.SID,
+              "tool_use_id": "toolu_01Shed", "questions": [{"header": "Paint", "question": "Which paint colour?",
+                                                          "options": [{"label": "Green", "description": "Blends in"}, {"label": "Grey"}]}]}
+        server.write_json(os.path.join(self.root, self.QID + ".json"), qs)
+        code, out = self.make()
+        self.assertEqual((code, out["name"], out["made"]), (200, "r-" + self.RID, True))
+        self.assertRegex(out["name"], "^" + server.MAP_NAME.pattern + "$")
+        (args, kw), = self.calls
+        self.assertEqual(args[0], server.CLAUDE)
+        self.assertEqual(args[args.index("--model") + 1], self.MODEL)
+        with open(server.MAP_PROMPT_FILE, encoding="utf-8") as fh:
+            self.assertEqual(args[args.index("--system-prompt") + 1], fh.read())
+        self.assertIn("--tools", args)
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        self.assertEqual(kw["env"]["REPLY_AUDIO_CHILD"], "1", "the reply hook must not voice this run")
+        sent = kw["input"]
+        self.assertIn(self.REPLY, sent, "the reply as written, from its transcript")
+        for other in ("earlier reply", "Framing it now", "later message"):
+            self.assertNotIn(other, sent)
+        self.assertIn("Order the screws — before Friday", sent)  # the brief
+        self.assertIn("Which paint colour?", sent)  # its open question
+        self.assertIn("Blends in", sent)
+        m = self.saved()
+        self.assertEqual(m["chat"], self.SID)
+        self.assertEqual(m["title"], "Shed: what's left")
+        self.assertEqual(sorted(os.listdir(self.maps)), ["r-" + self.RID + ".json"], "saved once, no temp files")
+        code, got = self.get_map("r-" + self.RID)
+        self.assertEqual(code, 200)
+        self.assertEqual([it["id"] for g in got["groups"] for it in g["items"]], ["screws", "roof"])
+        self.assertEqual(self.call("/api/entries")[1]["entries"][-1].get("map"), True)
+
+    def test_the_answer_goes_through_the_map_sanitizer(self):
+        self.assertEqual(self.make()[0], 200)
+        m = self.saved()
+        self.assertEqual(m, server.clean_map(dict(self.MODEL_MAP, chat=self.SID, updated=m["updated"])))
+        self.assertNotIn("extra", m)
+        screws = m["groups"][0]["items"][0]
+        self.assertEqual((screws["links"], screws["after"]), ([], []))
+        self.assertNotIn("colour", screws)
+        (q,) = m["groups"][1]["items"][0]["questions"]
+        self.assertEqual([o["label"] for o in q["options"]], ["Felt", "Metal", "Slate", "Tile"])
+
+    def test_bad_json_or_an_empty_map_is_refused_and_nothing_is_saved(self):
+        for out in ("Sorry, I can't make a map of that.", "{not json}", "[1, 2]", json.dumps({"title": "No groups"}),
+                    json.dumps({"title": "Empty", "groups": [{"id": "g", "title": "G", "items": []}]}), "", "{" * 50_000):
+            self.out = out
+            code, got = self.make()
+            self.assertEqual(code, 502, out[:40])
+            self.assertIn("Nothing was saved", got["error"])
+        self.assertEqual(os.listdir(self.maps), [])
+
+    def test_a_failed_or_slow_model_call_saves_nothing(self):
+        self.out = subprocess.TimeoutExpired("claude", server.MAP_TIMEOUT)
+        self.assertEqual(self.make(), (504, {"error": "Making the map took too long. Nothing was saved."}))
+        self.out = OSError("no claude")
+        self.assertEqual(self.make()[0], 502)
+        with mock.patch.object(server.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="{}", stderr="auth")):
+            self.assertEqual(self.call("/api/map/make", {"entry": self.RID})[0], 502)
+        self.assertEqual(os.listdir(self.maps), [])
+
+    def test_the_chat_comes_from_the_reply_never_from_the_request_or_the_model(self):
+        code, _ = self.make({"entry": self.RID, "chat": self.OTHER, "name": "garden"})
+        self.assertEqual(code, 200)
+        self.assertEqual(self.saved()["chat"], self.SID)
+        self.assertNotIn(self.OTHER, json.dumps(self.saved()))
+        # an older entry with only the short session id: the full id comes from its transcript
+        old = "20990101-130000-123456"
+        self.entry(old, session_id=None)
+        self.assertEqual(self.make({"entry": old})[0], 200)
+        self.assertEqual(self.saved("r-" + old)["chat"], self.SID)
+        # a reply whose chat can't be found makes a map with no chat: its answers stay queued
+        lost = "20990101-140000-654321"
+        self.entry(lost, session_id=None, session="deadbeef")
+        self.assertEqual(self.make({"entry": lost})[0], 200)
+        self.assertEqual(self.saved("r-" + lost)["chat"], "")
+        self.assertEqual(sum(self.OTHER in json.dumps(a) for a, _ in self.calls), 0, "the request's chat never reaches the model")
+
+    def test_only_a_finished_reply_by_its_id_can_be_mapped(self):
+        self.entry("20990101-150000-aaaaaa", status="rendering", script=None)
+        server.write_json(os.path.join(self.root, self.QID + ".json"), {"id": self.QID, "kind": "questions", "created": self.T})
+        for body, code in (({"entry": "../r/" + self.RID}, 400), ({"entry": self.RID + ".json"}, 400), ({"entry": 7}, 400),
+                           ({}, 400), ({"entry": "20990101-000000-000000"}, 404), ({"entry": self.QID}, 404),
+                           ({"entry": "20990101-150000-aaaaaa"}, 409), ({"entry": self.RID, "remake": "yes"}, 400)):
+            self.assertEqual(self.make(body)[0], code, body)
+        self.assertEqual(self.make(["not", "an", "object"])[0], 400)
+        self.assertEqual(self.calls, [])
+
+    def test_the_key_the_page_header_and_the_body_cap_are_enforced(self):
+        with mock.patch.object(server, "REQUIRE_KEY", True):
+            self.assertEqual(self.make()[0], 401)
+            self.assertEqual(self.make(headers={"X-Replies-Key": "x" * 43})[0], 401)
+            self.assertEqual(self.calls, [])
+            self.assertEqual(self.make(headers={"X-Replies-Key": self.KEY})[0], 200)
+        os.remove(os.path.join(self.maps, "r-" + self.RID + ".json"))
+        self.assertEqual(self.make(headers={"X-Replies": "0"})[0], 403)
+        self.assertEqual(self.make(headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.make(raw=b"{" + b" " * server.MAX_JSON_BODY + b"}")[0], 413)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(os.listdir(self.maps), [])
+
+    def test_a_second_make_while_one_runs_is_refused_and_a_made_map_is_reused(self):
+        entered, release = threading.Event(), threading.Event()
+        self.gate = (entered, release)
+        first = {}
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            t = threading.Thread(target=lambda: first.update(r=self.call("/api/map/make", {"entry": self.RID})))
+            t.start()
+            self.assertTrue(entered.wait(5))
+            self.gate = None
+            code, out = self.call("/api/map/make", {"entry": self.RID, "remake": True})
+            self.assertEqual((code, out["error"]), (409, "A map of this reply is already being made."))
+            other = "20990101-160000-bbbbbb"
+            self.entry(other)
+            self.assertEqual(self.call("/api/map/make", {"entry": other})[0], 200, "another reply isn't held up")
+            release.set()
+            t.join(5)
+        self.assertEqual(first["r"][0], 200)
+        self.assertEqual(len(self.calls), 2)
+        # made already: a plain make returns it without asking the model again; Remake asks again
+        self.assertEqual(self.make(), (200, {"name": "r-" + self.RID, "made": False}))
+        self.assertEqual(len(self.calls), 2)
+        self.out = json.dumps({"title": "Again", "groups": [{"id": "g", "items": [{"id": "a", "title": "A"}]}]})
+        self.assertEqual(self.make({"entry": self.RID, "remake": True})[0], 200)
+        self.assertEqual((len(self.calls), self.saved()["title"]), (3, "Again"))
+
+    def test_at_most_two_makes_run_at_once(self):
+        entered, release = threading.Event(), threading.Event()
+        self.gate = (entered, release)
+        results = []
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            threads = []
+            for i in range(server.MAP_MAKE_MAX):
+                rid = f"20990101-17000{i}-cccccc"
+                self.entry(rid)
+                entered.clear()
+                threads.append(threading.Thread(target=lambda rid=rid: results.append(self.call("/api/map/make", {"entry": rid})[0])))
+                threads[-1].start()
+                self.assertTrue(entered.wait(5))
+            self.assertEqual(self.call("/api/map/make", {"entry": self.RID})[0], 429)
+            release.set()
+            for t in threads:
+                t.join(5)
+        self.assertEqual(results, [200] * server.MAP_MAKE_MAX)
 
 
 if __name__ == "__main__":

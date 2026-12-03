@@ -185,6 +185,20 @@ MAP = {  # a made-up map: four groups, seven items, two of them waiting on other
             {"id": "window", "title": "Move the window", "action": "Drop it: over budget"}]}]}
 
 
+MADE_MAP = {  # what the stubbed model answers to Make map: made up, with a chat the server must replace
+    "title": "Parts catalog cache", "summary": "The cache is in; a migration and a decision are left.",
+    "chat": "99999999-8888-4777-8666-555555555555",
+    "groups": [
+        {"id": "now", "title": "Do now", "tone": "go", "items": [
+            {"id": "migrate", "title": "Run the migration on test", "action": "Run it on test"},
+            {"id": "qa", "title": "Tell QA what to retest", "action": "Send QA the list", "after": ["migrate"]}]},
+        {"id": "decide", "title": "Decide", "tone": "decide", "items": [
+            {"id": "evict", "title": "Pick how entries leave", "action": "Choose an eviction rule", "questions": [
+                {"id": "q1", "header": "Eviction", "question": "How should stale entries leave the cache?", "options": [
+                    {"label": "Five-minute TTL", "recommended": True, "gist": "Simple, bounded staleness"},
+                    {"label": "Invalidate on write", "gist": "Exact, a little more code"}]}]}]}]}
+
+
 def map_fixture(data):
     os.makedirs(os.path.join(data, "maps"))
     with open(os.path.join(data, "maps", MAP_NAME + ".json"), "w") as fh:
@@ -394,13 +408,20 @@ class DiveEndToEnd(unittest.TestCase):
         cls.data = data
         cls.port = free_pair()
         # Sending a map's answers goes through the real respond machinery, which would reopen the closed
-        # chat in tmux: stand-ins for tmux and claude that only fail keep any real chat out of it.
+        # chat in tmux: stand-ins for tmux and claude that only fail keep any real chat out of it. The one
+        # headless call the page can start (`claude -p`, Make map) gets a made-up map after a second.
         fake = os.path.join(cls.tmp, "bin")
         os.makedirs(fake)
-        for tool in ("tmux", "claude"):
+        cls.made = os.path.join(cls.tmp, "made-map.json")
+        with open(cls.made, "w") as fh:
+            json.dump(MADE_MAP, fh)
+        for tool, script in (("tmux", "exit 1\n"),
+                             ("claude", 'for a in "$@"; do if [ "$a" = "-p" ]; then cat >"$0.in"; sleep 1; '
+                                        f'cat "{cls.made}"; exit 0; fi; done\nexit 1\n')):
             with open(os.path.join(fake, tool), "w") as fh:
-                fh.write("#!/bin/sh\nexit 1\n")
+                fh.write("#!/bin/sh\n" + script)
             os.chmod(os.path.join(fake, tool), 0o755)
+        cls.fake = fake
         env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
@@ -910,6 +931,60 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertFalse(page.evaluate("([c,k])=>{const e=new KeyboardEvent('keydown',{code:c,key:k,bubbles:true,"
                                            "cancelable:true});document.body.dispatchEvent(e);return e.defaultPrevented}",
                                            [code, key]), code)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_make_map_turns_a_reply_into_a_map_and_opens_it(self):
+        name = "r-" + RID
+        made = os.path.join(self.data, "maps", name + ".json")
+
+        def tidy():
+            for suffix in (".json", ".checks.json", ".answers.json"):
+                if os.path.exists(os.path.join(self.data, "maps", name + suffix)):
+                    os.remove(os.path.join(self.data, "maps", name + suffix))
+        self.addCleanup(tidy)
+        ctx, page = self.page()
+        make = page.locator(f'[data-mkmap="{RID}"]')
+        self.assertEqual(make.inner_text().strip(), "Make map")
+        self.assertEqual(make.get_attribute("aria-label"), "Make a map of this reply")
+        # by keyboard: it's a real button
+        make.focus()
+        page.keyboard.press("Enter")
+        busy = page.locator(".rbtn.mkbusy")
+        busy.wait_for(timeout=3000)
+        self.assertTrue(busy.is_disabled())
+        self.assertEqual(busy.get_attribute("aria-busy"), "true")
+        self.assertIn("Making map", busy.inner_text())
+        self.assertIn("Making a map", page.evaluate("document.querySelector('.vh[role=status]').textContent"))
+        self.assertFalse(os.path.exists(made), "nothing is saved before the model answers")
+        wait_js(page, "!document.getElementById('dive').hidden", 15000)
+        self.wait_map(page)
+        self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
+        self.assertEqual(page.evaluate("location.hash"), f"#map={name}")
+        kinds = [n["kind"] for n in page.evaluate("__dive.nodes()")]
+        self.assertEqual((kinds.count("mgroup"), kinds.count("mitem")), (2, 3))
+        self.assertEqual(page.evaluate("__dive.map().dec"), {"evict": "1 decision"})
+        with open(made) as fh:
+            saved = json.load(fh)
+        self.assertEqual(saved["chat"], SID, "the reply's own chat, never the model's")
+        with open(os.path.join(self.fake, "claude.in")) as fh:
+            sent = fh.read()
+        self.assertIn(" ".join(SCRIPT_WORDS), sent)  # its spoken text: the test chat's transcript has no reply in it
+        self.assertIn("Run the migration on test", sent)  # its brief
+        self.assertIn("How should stale entries leave the cache?", sent)  # its open question
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        # now it has a map: the row offers Open, the brief Open and Remake
+        page.wait_for_selector(f'[data-openmap="{RID}"]')
+        self.assertEqual(page.locator(f'[data-mkmap="{RID}"]').count(), 0)
+        page.click(f'.card[data-brief="{RID}"] .title')
+        page.wait_for_selector(f'.brief[data-b="{RID}"] [data-mkmap="{RID}"][data-remake="1"]')
+        self.assertIn("Open map", page.inner_text(f'.brief[data-b="{RID}"] .bmap'))
+        page.click(f'.card[data-brief="{RID}"] [data-openmap="{RID}"]')
+        self.wait_map(page)
+        self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(self.errors, [])
