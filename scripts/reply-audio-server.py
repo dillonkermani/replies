@@ -1728,8 +1728,8 @@ def answer_map(name, req):
 
 def _answer_lines(n, it, q, a, room=None):
     """One answer as it reads in the chat. `room` shortens the question to fit one message."""
-    question = q["question"] if room is None or len(q["question"]) <= room \
-        else q["question"][:max(0, room - 1)].rstrip() + "…"
+    question = clean_response(q["question"])  # as it is measured: runs of spaces count once
+    question = question if room is None or len(question) <= room else question[:max(0, room - 1)].rstrip() + "…"
     pick = " + ".join(a["choice"])
     if a["other"]:
         pick = (pick + "; " if pick else "") + f'Other: "{a["other"]}"'
@@ -1755,7 +1755,7 @@ def map_messages(m, queued):
         q = _map_question(m, a["item"], a["q"])
         lines = _answer_lines(n, it, q, a)
         if width(lines) > room:  # only a very long answer: shorten its question to fit
-            lines = _answer_lines(n, it, q, a, len(q["question"]) - (width(lines) - room))
+            lines = _answer_lines(n, it, q, a, len(clean_response(q["question"])) - (width(lines) - room))
         if cur and used + 1 + width(lines) > room:
             parts.append(cur)
             cur, used = [], 0

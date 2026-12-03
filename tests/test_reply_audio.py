@@ -1966,6 +1966,20 @@ class MapDecisions(unittest.TestCase):
         self.assertEqual(out["error"], "Sent 1; then: That chat has closed. The rest stay queued.")
         self.assertEqual([bool(a["sent"]) for a in self.saved()], [True, False, False])
 
+    def test_a_long_question_with_runs_of_spaces_still_fits_one_message(self):
+        # the message is measured with its whitespace collapsed, so the question is shortened the same way
+        labels = [c * 120 for c in "wxyz"]
+        roof = dict(self.MAP["groups"][0]["items"][0], title="t" * 200, questions=[
+            {"id": "q1", "header": "h" * 40, "question": "a" * 500 + " " * 400 + "b" * 99, "multi": True,
+             "options": [{"label": label} for label in labels]}])
+        self.put("shed", dict(self.MAP, title="s" * 200, groups=[{"id": "g", "items": [roof]}]))
+        self.assertEqual(self.answer({"item": "roof", "q": "q1", "choice": labels, "other": "o" * 1500,
+                                      "note": "n" * 1000})[0], 200)
+        with self.fake_queue():
+            code, out = self.send()
+        self.assertEqual((code, out["sent"]), (200, 1))
+        self.assertLessEqual(len(server.clean_response(self.sent[0][1])), server.MAX_RESPONSE_CHARS)
+
     def test_the_routes_keep_the_map_protections(self):
         self.put("shed", self.MAP)
         body = {"item": "roof", "q": "q1", "choice": ["Felt"]}
