@@ -556,7 +556,7 @@ function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.
   M.total=M.items.size;for(const g of M.groups)g.open=M.total<=MAP_OPEN_MAX;   // a big map starts folded
   for(const x of arr(m.checked))if(M.items.has(x))M.done.add(x);
   refreshMap();relayout();G.phase='map';ST.phase='map';computeSafe();G.helpAt=performance.now()+7000;
-  G.fi=0;overview();Object.assign(G.cam,G.tgt);announce();dv.focus({preventScroll:true});G.dirty=true}
+  G.fi=0;overview();Object.assign(G.cam,G.tgt);announce();if(T.panel.hidden)dv.focus({preventScroll:true});G.dirty=true}
 // what shows: the root and every group; a group's items when it's open (or holds a filter match),
 // minus finished ones under Hide done. Tree order is also the arrow keys' order.
 function refreshMap(){const M=G.map,f=M.find.split(/\s+/).filter(Boolean),has=t=>f.every(w=>t.includes(w)),keep=G.steps[G.fi];
