@@ -1821,6 +1821,189 @@ def check_map(name, item_id, done):
     return 200, {"checked": ticked}
 
 
+# Make map: one click turns a reply into maps/r-<entry id>.json. The rewrite model (the plugin's
+# `model` option, as for the spoken script) gets the reply's text, brief and open questions and the
+# prompt in make-map-prompt.txt; its answer goes through clean_map like any hand-written map. The map's
+# chat is the reply's own session, set here: the page sends only the entry id.
+MAP_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "make-map-prompt.txt")
+MAP_TIMEOUT = 180
+MAP_MAKE_MAX = 2  # makes at once, across all replies; one per reply
+MAP_TEXT_CHARS = 30_000  # the reply's own text handed to the model, as for the spoken rewrite
+MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
+_making = set()
+_making_lock = threading.Lock()
+
+
+def map_model():
+    """The configured rewrite model: REPLIES_MODEL, else the option the plugin saved at session start
+    (setup.py starts this server without it), else reply-audio.py's default."""
+    model = os.environ.get("REPLIES_MODEL", "")
+    if not model:
+        for path in sorted(glob.glob(os.path.expanduser("~/.claude/plugins/data/replies-*/config.json")),
+                           key=os.path.getmtime, reverse=True):
+            saved = load(path)
+            if isinstance(saved, dict) and isinstance(saved.get("model"), str) and saved["model"]:
+                model = saved["model"]
+                break
+    model = model.strip() or ("claude-sonnet-5-5" if REPLIES_HOME else "claude-opus-5-5")
+    return model if MODEL_NAME.fullmatch(model) else "claude-sonnet-5-5"
+
+
+def map_claude(system_prompt, user_input):
+    """Headless, tool-less, hook-less Claude call with the rewrite model, as todo_claude makes it.
+    (stdout, "") or (None, "timeout" | "failed")."""
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV and not k.startswith("CMUX_")}
+    env["REPLY_AUDIO_CHILD"] = "1"
+    try:
+        res = subprocess.run(
+            [CLAUDE, "-p", "--model", map_model(), "--tools", "", "--strict-mcp-config",
+             "--disable-slash-commands", "--no-session-persistence", "--safe-mode",
+             "--settings", '{"disableAllHooks": true}', "--system-prompt", system_prompt],
+            input=user_input, capture_output=True, text=True, timeout=MAP_TIMEOUT,
+            cwd=os.path.dirname(ROOT), env=env)
+    except subprocess.TimeoutExpired:
+        print("make map: claude call timed out", file=sys.stderr)
+        return None, "timeout"
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"make map: claude call failed: {type(exc).__name__}", file=sys.stderr)
+        return None, "failed"
+    if res.returncode != 0:
+        print(f"make map: claude rc={res.returncode} {res.stderr.strip()[-200:]!r}", file=sys.stderr)
+        return None, "failed"
+    return res.stdout.strip(), ""
+
+
+def reply_session(entry):
+    """The full session id of the chat a reply came from, or "" (queue_response finds it the same way)."""
+    sid = entry.get("session_id") if isinstance(entry.get("session_id"), str) else ""
+    if not sid:
+        short = entry.get("session") if isinstance(entry.get("session"), str) else ""
+        sid = next((k for k in open_sessions() if short and k[:8] == short), "") or full_session_id(short)
+    return sid if SESSION_ID.fullmatch(sid or "") else ""
+
+
+def reply_text(entry, sid):
+    """The reply as it was written, from its chat's transcript: the run of assistant text that ends
+    at or before the moment the reply was recorded, back to the tool call or message before it (as
+    the hook reads it). "" when it can't be found in the transcript's last few windows."""
+    created = entry.get("created")
+    if not sid or type(created) not in (int, float):
+        return ""
+    paths = glob.glob(os.path.join(PROJECTS, "*", sid + ".jsonl"))
+    path = paths[0] if paths else pi_transcripts().get(sid)
+    if not path:
+        return ""
+    try:
+        start, items = os.path.getsize(path), []
+        for _ in range(CONV_MAX_WINDOWS):
+            if start <= 0:
+                break
+            lines, start, _ = read_lines(path, max(0, start - CONV_WINDOW_BYTES), start)
+            items = conversation_items(lines) + items
+            before = [i for i in items if i["t"] <= created + 1]
+            k = len(before)
+            while k > 0 and before[k - 1]["role"] == "assistant":
+                k -= 1
+            if before and k == len(before):  # the last thing before the reply wasn't its text
+                return ""
+            if before and (k > 0 or start <= 0):  # the whole run, back to what came before it
+                return "\n\n".join(i["text"] for i in before[k:])[:MAP_TEXT_CHARS]
+    except OSError:
+        return ""
+    return ""
+
+
+def reply_questions(entry, sid):
+    """The open question sets the dive shows with a reply: the chat's next two, if not yet answered."""
+    out = []
+    try:
+        names = [n for n in os.listdir(ROOT) if ENTRY_JSON.match(n)]
+    except OSError:
+        return out
+    for n in names:
+        q = load(os.path.join(ROOT, n))
+        if not isinstance(q, dict) or q.get("kind") != "questions" or type(q.get("created")) not in (int, float) \
+                or q["created"] < entry["created"] - 1 or (q.get("session_id") or "") != sid:
+            continue
+        tid = q.get("tool_use_id") or ""
+        if re.fullmatch(r"[A-Za-z0-9_-]{1,100}", tid) and os.path.exists(os.path.join(ROOT, tid + ".answers.json")):
+            continue
+        out.append(q)
+    out.sort(key=lambda q: q["created"])
+    return [{"header": x.get("header") or "", "question": x.get("question") or "",
+             "multiSelect": bool(x.get("multiSelect")),
+             "options": [{"label": o.get("label") or "", "description": o.get("description") or ""}
+                         for o in x.get("options") or [] if isinstance(o, dict)]}
+            for q in out[:2] for x in q.get("questions") or [] if isinstance(x, dict)]
+
+
+def _map_from_model(out):
+    """The JSON object in the model's answer (a code fence or a stray line around it is allowed)."""
+    if not out or "{" not in out:
+        return None
+    try:
+        return json.loads(out[out.index("{"):out.rindex("}") + 1])
+    except (ValueError, RecursionError):
+        return None
+
+
+def make_map(entry_id, remake=False):
+    """Make (or with `remake`, make again) the map of one reply, and return its name."""
+    if not isinstance(entry_id, str) or not ENTRY_ID.fullmatch(entry_id) or not isinstance(remake, bool):
+        return 400, {"error": "Bad request."}
+    e = load(os.path.join(ROOT, entry_id + ".json"))
+    if not isinstance(e, dict) or e.get("kind") != "reply" or type(e.get("created")) not in (int, float):
+        return 404, {"error": "Unknown reply."}
+    if not isinstance(e.get("script"), str) or not e["script"].strip():
+        return 409, {"error": "This reply is still being written. Try again in a moment."}
+    name = "r-" + entry_id
+    path = os.path.join(MAPS_DIR, name + ".json")
+    if not remake and _map_bytes(name, ".json") is not None:
+        return 200, {"name": name, "made": False}
+    with _making_lock:
+        if entry_id in _making:
+            return 409, {"error": "A map of this reply is already being made."}
+        if len(_making) >= MAP_MAKE_MAX:
+            return 429, {"error": "Other maps are being made. Try again in a moment."}
+        _making.add(entry_id)
+    try:
+        try:
+            with open(MAP_PROMPT_FILE, encoding="utf-8") as fh:
+                prompt = fh.read()
+        except OSError:
+            return 500, {"error": "The map prompt is missing from this install."}
+        sid = reply_session(e)
+        brief = e.get("brief") if isinstance(e.get("brief"), dict) else None
+        text = reply_text(e, sid) or e["script"]
+        parts = [f"<title>{e.get('title') or ''}</title>", f"<text>\n{text}\n</text>"]
+        if brief:
+            parts.append(f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>")
+        questions = reply_questions(e, sid)
+        if questions:
+            parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
+        out, why = map_claude(prompt, "<reply>\n" + "\n".join(parts) + "\n</reply>")
+        if out is None:
+            return 504 if why == "timeout" else 502, {
+                "error": ("Making the map took too long." if why == "timeout" else "Couldn't reach Claude to make the map.")
+                + " Nothing was saved."}
+        raw = _map_from_model(out)
+        if isinstance(raw, dict):
+            raw["chat"] = sid  # never the model's: answers go to the chat this reply came from
+            raw["updated"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            if not isinstance(raw.get("title"), str) or not raw["title"].strip():
+                raw["title"] = e.get("title") or "Reply"
+        m = clean_map(raw)
+        if not m or not _map_ids(m):
+            return 502, {"error": "Claude's answer wasn't a usable map. Nothing was saved."}
+        os.makedirs(MAPS_DIR, exist_ok=True)
+        with _maps_lock:
+            write_json(path, m)
+        return 200, {"name": name, "made": True, "items": len(_map_ids(m))}
+    finally:
+        with _making_lock:
+            _making.discard(entry_id)
+
+
 # Todo lists: one plain markdown file per list, <id>.md, so Claude and a person can edit them by hand.
 # master.md is the default list other tooling knows by path: its file is never moved or deleted.
 TODO_DIR = os.path.expanduser("~/.claude/todo")
@@ -2633,6 +2816,10 @@ def entries_and_chats():
             if a and a.get("tool_use_id"):
                 answers[a["tool_use_id"]] = a
     out, described = [], set()
+    try:  # replies that have a map made from them (Make map): the page offers Open instead
+        mapped = {f[2:-5] for f in os.listdir(MAPS_DIR) if f.startswith("r-") and f.endswith(".json")}
+    except OSError:
+        mapped = set()
     for n in names:
         m = ENTRY_JSON.match(n)
         if not m:
@@ -2649,6 +2836,8 @@ def entries_and_chats():
             a = answers.get(e.get("tool_use_id")) or {}
             e["answers"], e["in_chat"] = a.get("answers") or {}, a.get("in_chat") or ""
         e["responses"] = sorted(responses.get(m.group(1), []), key=lambda r: r["created"] or 0)
+        if e.get("kind") == "reply" and m.group(1) in mapped:
+            e["map"] = True
         out.append(e)
     for n in names:  # replies rendered before the page existed: audio only, no chat
         if REPLY_MP3.match(n) and n not in described:
@@ -2906,7 +3095,7 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send") \
+                      "/api/map/answer", "/api/map/send", "/api/map/make") \
                 or path in TODO_POSTS:
             try:
                 req = json.loads(body)
@@ -2931,6 +3120,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = answer_map(req.get("name"), req)
             elif path == "/api/map/send":
                 code, out = send_map(req.get("name"))
+            elif path == "/api/map/make":
+                code, out = make_map(req.get("entry"), req.get("remake", False))
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":
@@ -3560,6 +3751,13 @@ button,summary,.tdck{-webkit-user-select:none;user-select:none;-webkit-touch-cal
 @media (hover:hover){.rbtn:hover{border-color:var(--accent);color:var(--accent)}}
 .rbtn:focus-visible,.send:focus-visible,.mic:focus-visible,.x:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rbtn svg{width:15px;height:15px}
+.rbtn.mkbusy{cursor:progress;color:var(--ink);border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.mkspin{flex:none;width:13px;height:13px;border-radius:50%;border:2px solid color-mix(in srgb,var(--accent) 25%,transparent);
+  border-top-color:var(--accent);animation:rspin .8s linear infinite}
+@media (prefers-reduced-motion:reduce){.mkspin{animation:none;border-color:var(--accent)}}
+.mkt{font-weight:inherit;font-variant-numeric:tabular-nums}
+.mkerr{margin:6px 0 0 28px;font-size:13px;color:var(--ink);opacity:.85}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .resps{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin:6px 0 0 28px}
 .resp{max-width:100%;background:var(--accent-soft);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line));
   border-radius:14px 14px 4px 14px;padding:7px 11px;font-size:14px;overflow-wrap:anywhere}
@@ -3937,7 +4135,10 @@ html[data-theme="violet"][data-scheme="dark"] .card{box-shadow:var(--shadow),ins
 .brief li b{font-weight:600}.brief .bw{color:var(--muted)}
 .brief code{font-size:12.5px;background:var(--panel-2);padding:1px 4px;border-radius:4px}
 .brief .bnone{color:var(--muted)}
-.brief .bfoot{display:flex;justify-content:flex-end;margin-top:8px;font-size:13px}
+.brief .bfoot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px;font-size:13px}
+.brief .bmap{display:flex;flex-wrap:wrap;gap:6px;margin-right:auto}
+.bfoot .rbtn{width:auto;padding:0 12px}
+.bfoot .rbtn span{display:inline}
 .brief .bfoot a{color:var(--accent);text-decoration:none;padding:6px 2px}
 .brief .skel{height:12px;margin:6px 0}
 .subs{margin:6px 0 0 14px;padding-left:14px;border-left:2px solid var(--spine);display:flex;flex-direction:column;gap:6px}
@@ -4310,7 +4511,8 @@ function briefHTML(e){const b=briefs.get(e.id),ch=!view&&data.chats.find(c=>c.id
   else if(b.text){const ss=b.text.split(/(?<=[.!?])\s+/),ps=[];for(let i=0;i<ss.length;i+=3)ps.push(ss.slice(i,i+3).join(' '));
     body=`<div class="bb bsp"><div class="bh">${b.final?'Spoken text':'Summary on its way · spoken text'}</div>${ps.map(p=>`<p>${esc(p)}</p>`).join('')}</div>`}
   else body='<p class="bnone">Nothing to show for this reply yet.</p>';
-  return `<div class="brief" data-b="${esc(e.id)}">${body}${ch?`<div class="bfoot"><a href="${esc(chatPath(ch))}" data-open="${esc(ch.id)}">Open chat →</a></div>`:''}</div>`}
+  const mb=mapBtns(e,true);
+  return `<div class="brief" data-b="${esc(e.id)}">${body}${ch||mb?`<div class="bfoot">${mb?`<div class="bmap">${mb}</div>`:''}${ch?`<a href="${esc(chatPath(ch))}" data-open="${esc(ch.id)}">Open chat →</a>`:''}</div>`:''}</div>`}
 async function loadBrief(id){let j=null;try{const r=await fetch('/api/brief?id='+encodeURIComponent(id),{cache:'no-store'});if(r.ok)j=await r.json()}catch(_){}
   if(!j){if(!briefs.has(id))briefs.set(id,{text:'',final:true});if(briefOpen.has(id))render();return}
   briefs.set(id,j);if(briefOpen.has(id))render();
@@ -4320,6 +4522,38 @@ function checkBrief(box){const id=box.dataset.bcheck,key=box.dataset.k,b=briefs.
   b.checked=(b.checked||[]).filter(k=>k!==key).concat(done?[key]:[]);render();
   post('/api/brief/check',JSON.stringify({id,key,done}),{'Content-Type':'application/json'})
     .then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.checked)){b.checked=j.checked;render()}}).catch(()=>{})}
+// Make map: the server turns a finished reply into a map (maps/r-<id>.json) with the rewrite model and
+// the page opens it in the dive. It takes a while, so the button counts the seconds; a reply that has
+// a map offers Open, and its brief offers Remake.
+const MAPI='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg>';
+const making=new Map();  // entry id -> {t0} while its map is being made, or {err} after a failed make
+const canMap=e=>!view&&e.kind==='reply'&&!e.legacy&&(e.status==='ready'||e.status==='failed');
+function mapBtns(e,inBrief){if(!canMap(e))return'';const mk=making.get(e.id),id=esc(e.id);
+  if(mk&&mk.t0)return `<button type="button" class="rbtn mkbusy" disabled aria-busy="true" aria-label="Making a map of this reply"><i class="mkspin" aria-hidden="true"></i><span>Making map<b class="mkt" data-mkt="${id}"></b></span></button>`;
+  const make=(remake,label)=>`<button type="button" class="rbtn" data-mkmap="${id}"${remake?' data-remake="1"':''} aria-label="${remake?'Make this reply’s map again':'Make a map of this reply'}" title="${remake?'Make the map again from this reply':'Make a map of this reply'}">${MAPI}<span>${label}</span></button>`;
+  if(!e.map)return make(false,'Make map');
+  const open=`<button type="button" class="rbtn" data-openmap="${id}" aria-label="Open this reply’s map" title="Open this reply’s map">${MAPI}<span>${inBrief?'Open map':'Map'}</span></button>`;
+  return inBrief?open+make(true,'Remake'):open}
+const mapErr=e=>{const mk=making.get(e.id);return mk&&mk.err?`<div class="mkerr" role="alert">${esc(mk.err)}</div>`:''};
+let mkLiveEl=null;  // a polite status line for screen readers, made on first use
+function mkSay(t){if(!mkLiveEl){mkLiveEl=document.createElement('div');mkLiveEl.className='vh';mkLiveEl.setAttribute('role','status');document.body.append(mkLiveEl)}mkLiveEl.textContent=t}
+function mkTick(){const now=Date.now();let any=false;
+  for(const [id,mk] of making)if(mk.t0){any=true;const s=Math.round((now-mk.t0)/1000);
+    document.querySelectorAll(`[data-mkt="${CSS.escape(id)}"]`).forEach(b=>{b.textContent=s>=1?` · ${s}s`:'…'})}
+  if(any)setTimeout(mkTick,500)}
+function openMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));
+  if(location.hash.slice(1).split('&').includes('map='+name))  // already in the link: drop it, so setting it fires hashchange
+    history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''));
+  location.hash=p.concat('map='+name).join('&')}  // the dive opens a #map= link when it changes
+async function makeMap(id,remake){const cur=making.get(id);if(cur&&cur.t0)return;
+  making.set(id,{t0:Date.now()});mkSay('Making a map of this reply. This takes a little while.');render();mkTick();
+  let err='';
+  try{const r=await post('/api/map/make',JSON.stringify({entry:id,remake:!!remake}),{'Content-Type':'application/json'});
+    if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e)e.map=true;
+      mkSay('The map is ready.');last='';render();if(j&&typeof j.name==='string')openMap(j.name);return}
+    err=await reason(r,'Couldn’t make a map of this reply.')}
+  catch(_){err='Couldn’t reach your Mac.'}
+  making.set(id,{err});mkSay(err);render()}
 // A finished question card (its dot shows a check or star, every question is answered, or it was
 // answered in the chat) folds to one line of answers; tapping it opens the cards again for this session.
 // A card with picks waiting to be sent stays open, so a tap never folds the options being picked.
@@ -4339,8 +4573,8 @@ function node(e){const isQ=e.kind==='questions';const busy=STATUS[e.status]&&e.s
   const title=e.title||(e.legacy?'Earlier reply':'');
   return `<div class="node ${busy?'busy':''}">${dotHTML(e.id,e.status==='ready'&&e.audio?[e.audio]:[])}<div class="card"${briefAttr(e)}>
     <div class="grow"><div class="title">${title?esc(title):'<div class="skel" style="width:55%"></div>'}</div>${meta(e)}</div>
-    ${replyBtn(e)}
-    ${playBtn(e.id,e.status==='ready'?e.audio:null,title||'Reply',e.status==='failed'||!!e.legacy&&!e.audio)}</div>${briefOpen.has(e.id)?briefHTML(e):''}${subCards(e,title)}${resps(e)}</div>`}
+    ${replyBtn(e)}${mapBtns(e,false)}
+    ${playBtn(e.id,e.status==='ready'?e.audio:null,title||'Reply',e.status==='failed'||!!e.legacy&&!e.audio)}</div>${mapErr(e)}${briefOpen.has(e.id)?briefHTML(e):''}${subCards(e,title)}${resps(e)}</div>`}
 // A reply's extra recordings exist only for a named reason (a decision, a warning, a next step): each
 // gets its own small titled card under the reply, played only if wanted. Unlabelled ones never show.
 const SUB_KINDS={Decision:'dec',Warning:'warn',Next:'next'};
@@ -5045,6 +5279,8 @@ document.addEventListener('click',ev=>{
   const pk=ev.target.closest('[data-pick]');if(pk){togglePick(pk.dataset.pick,+pk.dataset.q,+pk.dataset.o);return}
   const sp=ev.target.closest('[data-sendpicks]');if(sp){sendPicks(sp.dataset.sendpicks,sp);return}
   const rb=ev.target.closest('[data-reply]');if(rb){const e=data.entries.find(x=>x.id===rb.dataset.reply);if(e)openSheet(e,rb);return}
+  const mm=ev.target.closest('[data-mkmap]');if(mm){makeMap(mm.dataset.mkmap,mm.dataset.remake==='1');return}
+  const om=ev.target.closest('[data-openmap]');if(om){openMap('r-'+om.dataset.openmap);return}
   if(ev.target.closest('#back')){view='';want='';if(location.pathname!==agentPath(agent))history.pushState(null,'',agentPath(agent));setTimeout(render);return}
   if(ev.target.closest('[data-earlier]')){loadEarlier();return}
   const rt=ev.target.closest('[data-retry]');if(rt){rt.disabled=true;post('/api/respond/retry',JSON.stringify({id:rt.dataset.retry}),{'Content-Type':'application/json'}).finally(()=>{last='';poll()});return}
