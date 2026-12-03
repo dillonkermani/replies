@@ -1461,6 +1461,10 @@ MAP_MAX_LISTED = 50
 MAP_MAX_GROUPS = 40
 MAP_MAX_ITEMS = 200
 MAP_TONES = ("go", "wait", "decide", "stop", "info")
+MAP_MAX_QUESTIONS = 6   # per item
+MAP_MAX_OPTIONS = 4     # per question; a free-text "Other" is always offered beside them
+MAP_ANSWER_CHARS = 2000  # an Other answer, and a note, each
+MAP_ANSWER_TOTAL = 2500  # the two together, so any one answer fits in one message to the chat
 _maps_lock = threading.Lock()
 
 
@@ -1492,9 +1496,37 @@ def _map_list(v):
     return v if isinstance(v, list) else []
 
 
+def _map_questions(v):
+    """An item's decisions: each needs an id (unique in the item) and the question; up to four
+    options, each label unique in its question."""
+    out, seen = [], set()
+    for q in _map_list(v)[:MAP_MAX_QUESTIONS]:
+        if not isinstance(q, dict):
+            continue
+        qid, text = _map_text(q.get("id"), 40), _map_text(q.get("question"), 1000)
+        if not qid or qid in seen or not text:
+            continue
+        seen.add(qid)
+        opts, labels = [], set()
+        for o in _map_list(q.get("options")):
+            label = _map_text(o.get("label"), 120) if isinstance(o, dict) else ""
+            if not label or label in labels:
+                continue
+            labels.add(label)
+            lines = lambda k: [p for p in (_map_text(p, 200) for p in _map_list(o.get(k))[:6]) if p]
+            opts.append({"label": label, "recommended": o.get("recommended") is True,
+                         "gist": _map_text(o.get("gist"), 300), "pros": lines("pros"), "cons": lines("cons")})
+            if len(opts) == MAP_MAX_OPTIONS:
+                break
+        out.append({"id": qid, "header": _map_text(q.get("header"), 40), "question": text,
+                    "multi": q.get("multi") is True, "options": opts})
+    return out
+
+
 def clean_map(m):
     """The map with only the known fields, each the right type and length; None if it isn't a map.
-    An item id counts once (the first), and `after` keeps only ids that exist."""
+    An item id counts once (the first), and `after` keeps only ids that exist. `chat` (the session
+    answers are sent to) is kept only as a full session id, and never goes back to the page."""
     if not isinstance(m, dict) or not isinstance(m.get("groups"), list):
         return None
     groups, ids = [], set()
@@ -1517,14 +1549,19 @@ def clean_map(m):
                           "action": _map_text(it.get("action"), 400), "body": _map_text(it.get("body"), 4000),
                           "points": [p for p in (_map_text(p, 400) for p in _map_list(it.get("points"))) if p][:20],
                           "links": links, "after": [_map_text(a, 80) for a in _map_list(it.get("after"))[:20]]})
+            questions = _map_questions(it.get("questions"))
+            if questions:  # only on items that have them, so a map without decisions reads as before
+                items[-1]["questions"] = questions
         groups.append({"id": _map_text(g.get("id"), 80) or f"g{gi}", "title": _map_text(g.get("title"), 200),
                        "tone": g.get("tone") if g.get("tone") in MAP_TONES else "info",
                        "body": _map_text(g.get("body"), 1000), "items": items})
     for g in groups:
         for it in g["items"]:
             it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
+    chat = m.get("chat")
     return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
-            "summary": _map_text(m.get("summary"), 1000), "groups": groups}
+            "summary": _map_text(m.get("summary"), 1000), "groups": groups,
+            "chat": chat if isinstance(chat, str) and SESSION_ID.match(chat) else ""}
 
 
 def read_map(name):
@@ -1565,6 +1602,14 @@ def list_maps():
     return {"maps": out[:MAP_MAX_LISTED]}
 
 
+def _map_chat(chat):
+    """What the page may know about the chat a map's answers go to: its title and whether it's open,
+    never its id (the server alone picks where answers are typed)."""
+    if not chat:
+        return None
+    return {"title": transcript_title(chat) or "", "open": chat in open_sessions()}
+
+
 def get_map(name):
     m = read_map(name)
     if not m:
@@ -1572,7 +1617,191 @@ def get_map(name):
     ids = _map_ids(m)
     with _maps_lock:
         m["checked"] = [x for x in _map_checks(name) if x in ids]
+        m["answers"] = _public_answers(_map_answers(name, m))
+    m["chat"] = _map_chat(m["chat"])
     return 200, m
+
+
+# Decisions: an item's `questions`, answered in the item's panel. Answers queue up in
+# <name>.answers.json (beside the checks, so rewriting the map keeps them) and one Send has the server
+# write them into the map's own `chat` as one message, through queue_response like any other.
+def _map_question(m, item_id, qid):
+    for g in m["groups"]:
+        for it in g["items"]:
+            if it["id"] == item_id:
+                return next((q for q in it.get("questions") or [] if q["id"] == qid), None)
+    return None
+
+
+def _question_order(m):
+    return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
+        (it, q) for g in m["groups"] for it in g["items"] for q in it.get("questions") or [])}
+
+
+def _map_answers(name, m):
+    """The saved answers that still fit the map, in map order: unknown items, questions and options
+    are dropped (the writer may have changed the map). Caller holds _maps_lock."""
+    data = _map_bytes(name, ".answers.json")
+    try:
+        saved = json.loads(data) if data is not None else None
+    except (ValueError, RecursionError):
+        saved = None
+    got = saved.get("answers") if isinstance(saved, dict) else None
+    order = _question_order(m)
+    keep = {}
+    for a in got if isinstance(got, list) else []:
+        if not isinstance(a, dict) or not isinstance(a.get("item"), str) or not isinstance(a.get("q"), str) \
+                or (a["item"], a["q"]) not in order:
+            continue
+        q = _map_question(m, a["item"], a["q"])
+        labels = [o["label"] for o in q["options"]]
+        choice = [x for x in labels if x in _map_list(a.get("choice"))][:None if q["multi"] else 1]
+        other, note = _map_text(a.get("other"), MAP_ANSWER_CHARS), _map_text(a.get("note"), MAP_ANSWER_CHARS)
+        if not choice and not other:
+            continue
+        sent = a.get("sent")
+        sent = {"at": sent.get("at"), "rid": sent.get("rid")} \
+            if isinstance(sent, dict) and RESP_ID.match(str(sent.get("rid") or "")) else None
+        keep[(a["item"], a["q"])] = {"item": a["item"], "q": a["q"], "choice": choice, "other": other, "note": note,
+                                     "at": a.get("at") if isinstance(a.get("at"), (int, float)) else 0, "sent": sent}
+    return sorted(keep.values(), key=lambda a: order[(a["item"], a["q"])])
+
+
+def _write_answers(name, answers):
+    write_json(os.path.join(MAPS_DIR, name + ".answers.json"), {"answers": answers, "t": time.time()})
+
+
+def _public_answers(answers):
+    """Answers for the page, each sent one with its delivery as the respond machinery reports it."""
+    out = []
+    for a in answers:
+        p = dict(a, delivery=None)
+        if a["sent"]:
+            r = load(resp_path(a["sent"]["rid"]))
+            if r:
+                p["delivery"] = {k: r.get(k) for k in ("status", "hold", "error", "retryable", "pickup")}
+        out.append(p)
+    return out
+
+
+def answer_map(name, req):
+    """Queue, change or clear one answer: {item, q, choice?: [labels], other?, note?, clear?}."""
+    m = read_map(name)
+    if not m:
+        return 404, {"error": "Not found."}
+    item_id, qid = req.get("item"), req.get("q")
+    q = _map_question(m, item_id, qid) if isinstance(item_id, str) and isinstance(qid, str) else None
+    if not q:
+        return 400, {"error": "Unknown question."}
+    clear, choice, other, note = req.get("clear", False), req.get("choice", []), req.get("other", ""), req.get("note", "")
+    if not isinstance(clear, bool) or not isinstance(choice, list) or not all(isinstance(c, str) for c in choice) \
+            or not isinstance(other, str) or not isinstance(note, str):
+        return 400, {"error": "Bad request."}
+    if not clear:
+        if len(other) > MAP_ANSWER_CHARS or len(note) > MAP_ANSWER_CHARS:
+            return 413, {"error": f"Keep each under {MAP_ANSWER_CHARS} characters."}
+        other, note = other.strip(), note.strip()
+        if len(other) + len(note) > MAP_ANSWER_TOTAL:
+            return 413, {"error": f"Keep the answer and its note under {MAP_ANSWER_TOTAL} characters together."}
+        labels = [o["label"] for o in q["options"]]
+        if any(c not in labels for c in choice):
+            return 400, {"error": "Unknown option."}
+        choice = [x for x in labels if x in choice]  # the map's order, once each
+        if not q["multi"] and (len(choice) > 1 or choice and other):
+            return 400, {"error": "Pick one answer."}
+        if not choice and not other:
+            return 400, {"error": "Pick an option or write your own."}
+    with _maps_lock:
+        saved = _map_answers(name, m)
+        prev = next((a for a in saved if (a["item"], a["q"]) == (item_id, qid)), None)
+        if not clear and prev and (prev["choice"], prev["other"], prev["note"]) == (choice, other, note):
+            return 200, {"answers": _public_answers(saved)}  # the same answer again stays as it was, sent or not
+        answers = [a for a in saved if a is not prev]
+        if not clear:  # a changed answer is queued again, even if an earlier one was sent
+            answers.append({"item": item_id, "q": qid, "choice": choice, "other": other, "note": note,
+                            "at": time.time(), "sent": None})
+            order = _question_order(m)
+            answers.sort(key=lambda a: order[(a["item"], a["q"])])
+        _write_answers(name, answers)
+    return 200, {"answers": _public_answers(answers)}
+
+
+def _answer_lines(n, it, q, a, room=None):
+    """One answer as it reads in the chat. `room` shortens the question to fit one message."""
+    question = clean_response(q["question"])  # as it is measured: runs of spaces count once
+    question = question if room is None or len(question) <= room else question[:max(0, room - 1)].rstrip() + "…"
+    pick = " + ".join(a["choice"])
+    if a["other"]:
+        pick = (pick + "; " if pick else "") + f'Other: "{a["other"]}"'
+    head = f"{n}. {it['title']} — " + (f"{q['header']}: " if q["header"] else "") + question
+    return [head, f"   Answer: {pick}"] + ([f"   Note: {a['note']}"] if a["note"] else [])
+
+
+MAP_SEND_FOOT = "Act on these in order; anything needing my confirmation, ask."
+
+
+def map_messages(m, queued):
+    """The queued answers as messages to the chat, each under MAX_RESPONSE_CHARS once flattened to
+    one line: usually one message, more only when the answers are long. [(text, [answers])]."""
+    items = {it["id"]: it for g in m["groups"] for it in g["items"]}
+    total, title = len(queued), m["title"]
+    head = lambda a, b, k, kk: f'Decisions from the map "{title}" ({total}):' if kk == 1 \
+        else f'Decisions {a}–{b} of {total} from the map "{title}" (part {k} of {kk}):'
+    width = lambda lines: len(clean_response("\n".join(lines)))
+    room = MAX_RESPONSE_CHARS - width([head(total, total, total, total + 1), MAP_SEND_FOOT]) - 2
+    parts, cur, used = [], [], 0
+    for n, a in enumerate(queued, 1):
+        it = items[a["item"]]
+        q = _map_question(m, a["item"], a["q"])
+        lines = _answer_lines(n, it, q, a)
+        if width(lines) > room:  # only a very long answer: shorten its question to fit
+            lines = _answer_lines(n, it, q, a, len(clean_response(q["question"])) - (width(lines) - room))
+        if cur and used + 1 + width(lines) > room:
+            parts.append(cur)
+            cur, used = [], 0
+        cur.append((n, a, lines))
+        used += (1 if used else 0) + width(lines)
+    if cur:
+        parts.append(cur)
+    out = []
+    for k, part in enumerate(parts, 1):
+        text = "\n".join([head(part[0][0], part[-1][0], k, len(parts))] + [ln for _, _, lines in part for ln in lines]
+                         + [MAP_SEND_FOOT])
+        out.append((text, [a for _, a, _ in part]))
+    return out
+
+
+def send_map(name):
+    """Send every queued answer to the map's own chat. Answers are marked sent part by part, so a
+    failure keeps the rest queued; nothing is lost."""
+    m = read_map(name)
+    if not m:
+        return 404, {"error": "Not found."}
+    with _maps_lock:
+        answers = _map_answers(name, m)
+        queued = [a for a in answers if not a["sent"]]
+        if not m["chat"]:
+            return 409, {"error": "This map doesn't name a chat to send to, so your answers stay queued.",
+                         "answers": _public_answers(answers)}
+        if not queued:
+            return 409, {"error": "Nothing is queued.", "answers": _public_answers(answers)}
+        sent, fail = 0, None
+        for text, group in map_messages(m, queued):
+            code, out = queue_response(None, text, m["chat"])
+            if code != 200:
+                fail = (code, out.get("error") or "Couldn't send.")
+                break
+            for a in group:
+                a["sent"] = {"at": time.time(), "rid": out["id"]}
+            sent += len(group)
+            _write_answers(name, answers)
+    if fail:
+        left = len(queued) - sent
+        said = f"Sent {sent}; then: {fail[1]} " if sent else fail[1] + " "
+        return fail[0], {"error": said + ("The rest stay queued." if sent else
+                                          f"Your answer{'s stay' if left > 1 else ' stays'} queued."),
+                         "sent": sent, "answers": _public_answers(answers)}
+    return 200, {"sent": sent, "answers": _public_answers(answers)}
 
 
 def check_map(name, item_id, done):
@@ -2676,7 +2905,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stt":
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
-                      "/api/newchat", "/api/fs", "/api/style", "/api/brief/check", "/api/map/check") \
+                      "/api/newchat", "/api/fs", "/api/style", "/api/brief/check", "/api/map/check",
+                      "/api/map/answer", "/api/map/send") \
                 or path in TODO_POSTS:
             try:
                 req = json.loads(body)
@@ -2697,6 +2927,10 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = check_brief(req.get("id"), req.get("key"), req.get("done"))
             elif path == "/api/map/check":
                 code, out = check_map(req.get("name"), req.get("id"), req.get("done"))
+            elif path == "/api/map/answer":
+                code, out = answer_map(req.get("name"), req)
+            elif path == "/api/map/send":
+                code, out = send_map(req.get("name"))
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":

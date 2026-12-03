@@ -1774,5 +1774,235 @@ class MapRoutes(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.maps, "garden.checks.json")))
 
 
+
+class MapDecisions(unittest.TestCase):
+    """Decisions on map items through the real handler on a real socket: POST /api/map/answer queues
+    answers in <name>.answers.json, POST /api/map/send composes them into one message for the map's own
+    chat. Only the delivery boundary (queue_response, which types into a chat) is replaced."""
+    CHAT = "0f0f0f0f-1111-2222-3333-444455556666"
+    MAP = {"title": "Shed build", "chat": CHAT, "groups": [{"id": "g", "title": "Choices", "items": [
+        {"id": "roof", "title": "Pick the roof", "questions": [
+            {"id": "q1", "header": "Roof?", "question": "Which roof should the shed get?", "multi": False, "options": [
+                {"label": "Felt", "recommended": True, "gist": "Cheap and quick", "pros": ["Lowest cost", 3, ""], "cons": ["Lasts ten years"]},
+                {"label": "Metal", "gist": "Loud in rain"}, {"label": "Felt", "gist": "a duplicate label"},
+                {"label": "Slate"}, {"label": "Tile"}, {"label": "Fifth"}]},
+            {"id": "q1", "question": "a duplicate id"}, {"id": "", "question": "no id"}, {"id": "q9"}]},
+        {"id": "paint", "title": "Paint colour", "questions": [
+            {"id": "c", "header": "Colour", "question": "Which colour?", "options": [{"label": "Green"}, {"label": "Grey"}]},
+            {"id": "extras", "header": "Extras", "question": "Which extras?", "multi": True,
+             "options": [{"label": "Shelf"}, {"label": "Window"}, {"label": "Gutter"}]}]},
+        {"id": "plain", "title": "No decisions here"}]}]}
+    KEY = MapRoutes.KEY
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map  # the same real server and helpers
+
+    def setUp(self):
+        MapRoutes.setUp(self)
+        os.remove(os.path.join(self.maps, "garden.json"))  # each test writes the map it needs
+        self.root = os.path.join(self.home, "data", "r")
+        os.makedirs(self.root)
+        for p in (mock.patch.object(server, "ROOT", self.root),
+                  mock.patch.object(server, "SESSIONS", os.path.join(self.home, "sessions")),
+                  mock.patch.object(server, "PROJECTS", os.path.join(self.home, "projects"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.sent = []
+
+    def answer(self, body, name="shed", headers=None):
+        return self.call("/api/map/answer", dict({"name": name}, **body), headers)
+
+    def send(self, name="shed", headers=None):
+        return self.call("/api/map/send", {"name": name}, headers)
+
+    def fake_queue(self, fail_after=None):
+        """queue_response as the delivery loop would see it, recording what it was given."""
+        def queue(entry_id, text, chat=None):
+            if fail_after is not None and len(self.sent) >= fail_after:
+                return 409, {"error": "That chat has closed."}
+            self.sent.append((entry_id, text, chat))
+            return 200, {"id": f"20990101-000000-abcdef.resp-{len(self.sent):08x}", "status": "queued"}
+        return mock.patch.object(server, "queue_response", side_effect=queue)
+
+    def saved(self, name="shed"):
+        with open(os.path.join(self.maps, name + ".answers.json")) as fh:
+            return json.load(fh)["answers"]
+
+    def test_questions_come_back_cleaned_and_the_chat_id_stays_on_the_server(self):
+        self.put("shed", self.MAP)
+        code, m = self.get_map("shed")
+        self.assertEqual(code, 200)
+        self.assertNotIn(self.CHAT, json.dumps(m), "the page never learns which chat answers go to")
+        self.assertEqual(m["chat"], {"title": "", "open": False})
+        roof, paint, plain = m["groups"][0]["items"]
+        self.assertNotIn("questions", plain, "an item without decisions reads as before")
+        (q1,) = roof["questions"]  # duplicate ids, a missing id and a missing question are dropped
+        self.assertEqual([o["label"] for o in q1["options"]], ["Felt", "Metal", "Slate", "Tile"])  # unique labels, at most four
+        self.assertEqual(q1["options"][0], {"label": "Felt", "recommended": True, "gist": "Cheap and quick",
+                                            "pros": ["Lowest cost"], "cons": ["Lasts ten years"]})
+        self.assertEqual((q1["header"], q1["multi"], q1["options"][1]["recommended"]), ("Roof?", False, False))
+        self.assertEqual([q["multi"] for q in paint["questions"]], [False, True])
+        self.assertEqual(m["answers"], [])
+        for chat in (None, "not-a-session", self.CHAT[:8], 7):
+            self.put("shed", dict(self.MAP, chat=chat))
+            self.assertIsNone(self.get_map("shed")[1]["chat"], chat)
+
+    def test_answers_are_checked_against_the_map(self):
+        self.put("shed", self.MAP)
+        bad = [({"item": "nope", "q": "q1", "choice": ["Felt"]}, 400), ({"item": "roof", "q": "q2", "choice": ["Felt"]}, 400),
+               ({"item": "plain", "q": "q1", "choice": ["Felt"]}, 400), ({"item": "roof", "q": "q1", "choice": ["Thatch"]}, 400),
+               ({"item": "roof", "q": "q1", "choice": ["Fifth"]}, 400),  # past the fourth option: not offered
+               ({"item": "roof", "q": "q1", "choice": ["Felt", "Metal"]}, 400),  # one answer only
+               ({"item": "roof", "q": "q1", "choice": ["Felt"], "other": "and moss"}, 400),
+               ({"item": "roof", "q": "q1"}, 400), ({"item": "roof", "q": "q1", "other": "   "}, 400),
+               ({"item": "roof", "q": "q1", "choice": "Felt"}, 400), ({"item": "roof", "q": "q1", "choice": [1]}, 400),
+               ({"item": "roof", "q": "q1", "other": 5}, 400), ({"item": "roof", "q": "q1", "clear": "yes"}, 400),
+               ({"item": ["roof"], "q": "q1", "choice": ["Felt"]}, 400),
+               ({"item": "roof", "q": "q1", "other": "x" * 2001}, 413),
+               ({"item": "roof", "q": "q1", "choice": ["Felt"], "note": "x" * 2001}, 413),
+               ({"item": "roof", "q": "q1", "other": "x" * 1500, "note": "y" * 1500}, 413)]
+        for body, want in bad:
+            self.assertEqual(self.answer(body)[0], want, body)
+        self.assertEqual(self.answer({"item": "roof", "q": "q1", "choice": ["Felt"]}, name="../shed")[0], 404)
+        self.assertFalse(os.path.exists(os.path.join(self.maps, "shed.answers.json")), "nothing saved by a refused answer")
+        self.assertEqual(self.answer({"item": "roof", "q": "q1", "other": "x" * 2000})[0], 200)  # exactly at the cap
+
+    def test_answers_persist_in_one_atomic_write_and_follow_the_map(self):
+        self.put("shed", self.MAP)
+        code, out = self.answer({"item": "roof", "q": "q1", "choice": ["Felt"], "note": " cheapest first "})
+        self.assertEqual(code, 200)
+        self.assertEqual([(a["item"], a["q"], a["choice"], a["note"], a["sent"]) for a in out["answers"]],
+                         [("roof", "q1", ["Felt"], "cheapest first", None)])
+        self.answer({"item": "paint", "q": "extras", "choice": ["Gutter", "Shelf", "Gutter"], "other": "a hook"})
+        self.answer({"item": "roof", "q": "q1", "choice": ["Metal"]})  # a change replaces the answer
+        got = self.get_map("shed")[1]["answers"]
+        self.assertEqual([(a["item"], a["choice"], a["other"], a["note"]) for a in got],
+                         [("roof", ["Metal"], "", ""), ("paint", ["Shelf", "Gutter"], "a hook", "")])  # map order, labels in option order
+        self.assertEqual(self.saved(), [{k: v for k, v in a.items() if k != "delivery"} for a in got])
+        self.assertEqual(sorted(os.listdir(self.maps)), ["shed.answers.json", "shed.json"], "no temp files left")
+        self.assertEqual(self.answer({"item": "roof", "q": "q1", "clear": True})[1]["answers"][0]["item"], "paint")
+        # the writer rewrites the map without the extras question: its answer goes
+        self.put("shed", dict(self.MAP, groups=[{"id": "g", "items": [self.MAP["groups"][0]["items"][0]]}]))
+        self.assertEqual(self.get_map("shed")[1]["answers"], [])
+
+    def test_send_types_one_message_into_the_maps_own_chat(self):
+        self.put("shed", self.MAP)
+        self.answer({"item": "paint", "q": "c", "other": "Sage green"})
+        self.answer({"item": "roof", "q": "q1", "choice": ["Felt"], "note": "cheapest first"})
+        self.answer({"item": "paint", "q": "extras", "choice": ["Shelf", "Window"]})
+        with self.fake_queue():
+            code, out = self.send()
+        self.assertEqual(code, 200)
+        self.assertEqual(out["sent"], 3)
+        self.assertEqual(self.sent, [(None, "\n".join([
+            'Decisions from the map "Shed build" (3):',
+            "1. Pick the roof — Roof?: Which roof should the shed get?",
+            "   Answer: Felt",
+            "   Note: cheapest first",
+            "2. Paint colour — Colour: Which colour?",
+            '   Answer: Other: "Sage green"',
+            "3. Paint colour — Extras: Which extras?",
+            "   Answer: Shelf + Window",
+            "Act on these in order; anything needing my confirmation, ask."]), self.CHAT)])
+        rid = "20990101-000000-abcdef.resp-00000001"
+        self.assertTrue(all(a["sent"]["rid"] == rid and a["sent"]["at"] > 0 for a in self.saved()))
+        # the delivery status the respond machinery writes shows beside each sent answer
+        with open(os.path.join(self.root, rid + ".json"), "w") as fh:
+            json.dump({"id": rid, "status": "failed", "error": "That chat has closed.", "retryable": True, "text": "x"}, fh)
+        got = self.get_map("shed")[1]["answers"]
+        self.assertEqual(got[0]["delivery"], {"status": "failed", "hold": None, "error": "That chat has closed.",
+                                              "retryable": True, "pickup": None})
+        with self.fake_queue():
+            self.assertEqual(self.send(), (409, {"error": "Nothing is queued.", "answers": got}))
+            # picking the same answer again (a second tap on the chosen option) leaves it sent
+            self.assertEqual(self.answer({"item": "roof", "q": "q1", "choice": ["Felt"], "note": "cheapest first"}),
+                             (200, {"answers": got}))
+            self.assertEqual(self.send()[0], 409)
+            self.answer({"item": "roof", "q": "q1", "choice": ["Slate"]})  # changing a sent answer queues it again
+            code, out = self.send()
+        self.assertEqual((code, len(self.sent)), (200, 2))
+        self.assertTrue(self.sent[1][1].startswith('Decisions from the map "Shed build" (1):\n1. Pick the roof'))
+        self.assertIn("Answer: Slate", self.sent[1][1])
+
+    def test_a_map_without_a_chat_keeps_its_answers_queued(self):
+        self.put("shed", dict(self.MAP, chat=None))
+        self.answer({"item": "roof", "q": "q1", "choice": ["Felt"]})
+        with self.fake_queue():
+            code, out = self.send()
+        self.assertEqual(code, 409)
+        self.assertIn("doesn't name a chat", out["error"])
+        self.assertEqual(self.sent, [])
+        self.assertEqual([a["sent"] for a in out["answers"]], [None])
+        self.assertEqual([a["sent"] for a in self.saved()], [None])
+
+    def test_a_closed_chat_keeps_the_answers_queued(self):
+        # the real queue_response: no open session and no transcript to resume from
+        self.put("shed", self.MAP)
+        self.answer({"item": "roof", "q": "q1", "choice": ["Felt"]})
+        code, out = self.send()
+        self.assertEqual(code, 409)
+        self.assertEqual(out["error"], "That chat has closed. Your answer stays queued.")
+        self.assertEqual([a["sent"] for a in self.saved()], [None])
+        self.assertEqual([n for n in os.listdir(self.root)], [], "no response written")
+
+    def test_long_answers_go_in_parts_under_the_message_limit_and_a_failure_keeps_the_rest(self):
+        self.put("shed", self.MAP)
+        for item, q, choice in (("roof", "q1", []), ("paint", "c", []), ("paint", "extras", ["Shelf"])):
+            self.answer({"item": item, "q": q, "choice": choice, "other": "o" * 1400, "note": "n" * 1000})
+        with self.fake_queue():
+            code, out = self.send()
+        self.assertEqual((code, out["sent"]), (200, 3))
+        self.assertEqual(len(self.sent), 3)
+        for k, (_, text, chat) in enumerate(self.sent, 1):
+            self.assertEqual(chat, self.CHAT)
+            self.assertLessEqual(len(server.clean_response(text)), server.MAX_RESPONSE_CHARS)
+            self.assertTrue(text.startswith(f'Decisions {k}–{k} of 3 from the map "Shed build" (part {k} of 3):'), text[:80])
+        self.assertEqual(len({a["sent"]["rid"] for a in self.saved()}), 3)
+        # a failure part way: what went is marked sent, the rest stay queued
+        self.sent.clear()
+        for item, q, choice in (("roof", "q1", []), ("paint", "c", []), ("paint", "extras", ["Shelf"])):
+            self.answer({"item": item, "q": q, "choice": choice, "other": "p" * 1400, "note": "n" * 1000})
+        with self.fake_queue(fail_after=1):
+            code, out = self.send()
+        self.assertEqual((code, out["sent"]), (409, 1))
+        self.assertEqual(out["error"], "Sent 1; then: That chat has closed. The rest stay queued.")
+        self.assertEqual([bool(a["sent"]) for a in self.saved()], [True, False, False])
+
+    def test_a_long_question_with_runs_of_spaces_still_fits_one_message(self):
+        # the message is measured with its whitespace collapsed, so the question is shortened the same way
+        labels = [c * 120 for c in "wxyz"]
+        roof = dict(self.MAP["groups"][0]["items"][0], title="t" * 200, questions=[
+            {"id": "q1", "header": "h" * 40, "question": "a" * 500 + " " * 400 + "b" * 99, "multi": True,
+             "options": [{"label": label} for label in labels]}])
+        self.put("shed", dict(self.MAP, title="s" * 200, groups=[{"id": "g", "items": [roof]}]))
+        self.assertEqual(self.answer({"item": "roof", "q": "q1", "choice": labels, "other": "o" * 1500,
+                                      "note": "n" * 1000})[0], 200)
+        with self.fake_queue():
+            code, out = self.send()
+        self.assertEqual((code, out["sent"]), (200, 1))
+        self.assertLessEqual(len(server.clean_response(self.sent[0][1])), server.MAX_RESPONSE_CHARS)
+
+    def test_the_routes_keep_the_map_protections(self):
+        self.put("shed", self.MAP)
+        body = {"item": "roof", "q": "q1", "choice": ["Felt"]}
+        with mock.patch.object(server, "REQUIRE_KEY", True), self.fake_queue():
+            self.assertEqual(self.answer(body)[0], 401)
+            self.assertEqual(self.answer(body, headers={"X-Replies-Key": "x" * 43})[0], 401)
+            self.assertEqual(self.send()[0], 401)
+            self.assertEqual(self.answer(body, headers={"X-Replies-Key": self.KEY})[0], 200)
+            self.assertEqual(self.send(headers={"X-Replies-Key": "x" * 43})[0], 401)
+        self.assertEqual(self.sent, [])
+        self.assertEqual(self.answer(body, headers={"X-Replies": "0"})[0], 403)
+        self.assertEqual(self.send(headers={"X-Replies": "0"})[0], 403)
+        for path in ("/api/map/answer", "/api/map/send"):
+            self.assertEqual(self.call(path, raw=b"{" + b" " * server.MAX_JSON_BODY + b"}")[0], 413)
+            self.assertEqual(self.call(path, ["shed"])[0], 400)
+        for name in ("../shed", "Shed", "shed.answers", "", None):
+            self.assertEqual(self.answer(body, name=name)[0], 404, name)
+            self.assertEqual(self.send(name=name)[0], 404, name)
+        # the page can't pick the chat: a chat in the body is ignored
+        with self.fake_queue():
+            self.call("/api/map/send", {"name": "shed", "chat": "9" * 8 + "-1111-2222-3333-444455556666"})
+        self.assertEqual([c for _, _, c in self.sent], [self.CHAT])
+
+
 if __name__ == "__main__":
     unittest.main()
