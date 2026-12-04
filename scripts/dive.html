@@ -516,7 +516,7 @@ function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],
     cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,rep:[],gen:0,dirty:true,still:0,
     dash:0,hover:null,ptrs:new Map(),drag:null,pinch:null,summary:false,pad:{},safe:{l:0,t:0,r:1,b:1},player:null,textK:T.v.text,map:null,moved:false,refit:null},o)}
 // a reply's dive and a map share the drawing, camera and tools; only these differ
-function setMode(map){dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
+function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
   HK.el.hidden=true;GC.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';
   dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');MP.el.classList.remove('dv-open','dv-in');GC.el.classList.remove('dv-open','dv-in');
@@ -540,7 +540,7 @@ function exitDive(){if(!G)return;if(G.map)flushPend();const g=G;G=null;cancelAni
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
-  if(g.map){MP.el.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('');
+  if(g.map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);MP.el.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('');
     dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');
     const fy=fx.getContext('2d');fy.setTransform(1,0,0,1,0,0);fy.clearRect(0,0,fx.width,fx.height)}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
@@ -961,7 +961,7 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
   if(was&&!calm())M.fill=()=>fill(true);else{fill(true);M.fill=null}   // switching cards: the new one fills as the old one has wiped out
   reveal(P.el,true,delay,()=>{if(M.fill){const f=M.fill;M.fill=null;f()}});
   H.help.classList.add('gone');G.dirty=true}
-function hidePanel(){const M=G.map,n=M.panel;if(!n)return;flushPend();M.panel=null;M.fill=null;
+function hidePanel(){const M=G.map,n=M.panel;clearTimeout(MP.el._rt);if(!n)return;flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
 function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
@@ -977,7 +977,7 @@ function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el
     b.append(mk('span','t',n.it.title),mk('span','st'+(n.done?' ok':n.dq&&n.dq.k==='open'?' dec':''),st));li.append(b);return li}));
   ST.morphs.push({kind:'group',ref:g.ref,at:performance.now()-ST.launchAt,calm:calm()});
   el.el.scrollTop=0;reveal(el.el,true,delay);H.help.classList.add('gone');G.dirty=true}
-function hideGroup(){const M=G.map;M.gpanel=null;if(!GC.el.hidden)reveal(GC.el,false)}
+function hideGroup(){const M=G.map;M.gpanel=null;clearTimeout(GC.el._rt);if(!GC.el.hidden)reveal(GC.el,false)}
 function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id)));
   MP.nx.textContent=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`:'Back to the map';MP.nx.title='Enter'}
 // N, and Enter on a card: the next unanswered question on this card (Enter only), else the next item with an
@@ -1183,7 +1183,7 @@ QD.l.addEventListener('click',ev=>{const M=G&&G.map;if(!M)return;const e=ev.targ
   const a=M.ans.get((e||rm||{}).dataset?(e||rm).dataset.edit||(e||rm).dataset.rm:''),r=a&&ansRef(a);if(!r)return;G.inputTs.push(ev.timeStamp);
   if(rm){qSave(r.n,r.x,null);QD.m.className='dv-qdm';QD.m.textContent='Removed.';return}
   showQueue(false);openItem(r.n);const qi=r.n.it.questions.indexOf(r.x),t0=performance.now();
-  const land=()=>{if(G.map!==M||M.panel!==r.n)return;if(M.fill||MP.el.hidden){if(performance.now()-t0<2000)requestAnimationFrame(land);return}   // once its card is up
+  const land=()=>{if(!G||G.map!==M||M.panel!==r.n)return;if(M.fill||MP.el.hidden){if(performance.now()-t0<2000)requestAnimationFrame(land);return}   // once its card is up
     M.qf=qi;syncQs();const sec=qSec(qi);if(sec){sec.scrollIntoView({block:'nearest'});(sec.querySelector('.dv-mqb[aria-pressed=true]')||sec.querySelector('.dv-mqb,.dv-mqt')).focus({preventScroll:true})}};
   land()});
 QD.send.addEventListener('click',async ev=>{const M=G&&G.map,me=G;if(!M||M.sending)return;G.inputTs.push(ev.timeStamp);flushPend();M.sending=true;paintQueue();await M.chain;

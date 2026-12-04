@@ -1568,6 +1568,36 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_a_card_closed_before_it_wipes_in_never_appears(self):
+        ctx, page = self.sized_page(f"/#map={SHED_NAME}", 1440, 900)
+        self.settle(page)
+        shown = lambda: page.evaluate("[!document.querySelector('.dv-mp').hidden,!document.querySelector('.dv-gc').hidden]")
+        page.keyboard.press("ArrowRight")                 # the camera turns first; the card waits its turn ...
+        page.keyboard.press("Escape")                     # ... and is closed before it comes
+        page.wait_for_timeout(1500)
+        self.assertEqual(shown(), [False, False])
+        self.assertTrue(page.locator("#dive").is_visible())
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("BracketRight")               # a group straight after an item: only the group's card
+        page.wait_for_timeout(1500)
+        self.assertEqual(shown(), [False, True])
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-gc", state="hidden")
+        page.keyboard.press("ArrowRight")
+        page.wait_for_selector(".dv-mp.dv-open")
+        page.keyboard.press("ArrowRight")                 # switching cards, then leaving at once
+        page.keyboard.press("Escape")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        page.wait_for_timeout(1200)                       # no card timer fires into the closed map
+        self.assertEqual(self.errors, [])
+        page.evaluate(f"location.hash='#map={MAP_NAME}'")  # and none shows up in the next map
+        self.wait_map(page)
+        page.wait_for_timeout(800)
+        self.assertEqual(shown(), [False, False])
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_radial_with_no_links_draws_no_edges(self):
         ctx, page = self.sized_page(f"/#map={BAKE_NAME}", 1440, 900)
         self.settle(page)
