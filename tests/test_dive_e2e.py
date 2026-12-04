@@ -1603,7 +1603,8 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_selector(".dv-mp", state="hidden")
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
-        self.assertIn("4 / 6 closed", listed())
+        listed()   # the list refetches as it opens: wait for the fresh count, not the rows from before
+        wait_js(page, f"document.querySelector('.dv-ml [data-map=\"{MIX_NAME}\"]').textContent.includes('4 / 6 closed')", 5000)
         self.assertEqual(self.errors, [])
         ctx.close()
 
