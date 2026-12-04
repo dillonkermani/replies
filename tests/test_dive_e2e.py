@@ -9,6 +9,7 @@ against the server's own validation instead.
 
 Skips unless Playwright is installed (CI's e2e job installs it). REPLIES_E2E_CHANNEL=chromium tests
 on the GPU (full Chromium, new headless); the default headless shell renders in software.
+REPLIES_E2E_GL picks the ANGLE backend: swiftshader (CI's software renderer), or metal for real GPU timing on a Mac.
 REPLIES_E2E_CPU_SLOWDOWN=4 throttles the page's CPU to stand in for a slow CI runner.
     pip install playwright && python -m playwright install chromium
     python3 -I -m unittest discover -s tests -p "test_dive_e2e.py" -v
@@ -199,10 +200,79 @@ MADE_MAP = {  # what the stubbed model answers to Make map: made up, with a chat
                     {"label": "Invalidate on write", "gist": "Exact, a little more code"}]}]}]}]}
 
 
+SHED_NAME = "garden-shed"
+SHED = {  # a made-up map with real `after` links, so it draws as a flow: a chain of four to the goal
+    "title": "Garden shed", "updated": "2099-01-02T08:00:00Z", "chat": SID,
+    "summary": "From bare lawn to a shed with a roof on.",
+    "groups": [
+        {"id": "now", "title": "Do now", "tone": "go", "items": [
+            {"id": "slab", "title": "Pour the concrete slab", "action": "Book the mixer for Saturday"},
+            {"id": "order", "title": "Order the timber", "action": "Send the cut list to the yard"}]},
+        {"id": "build", "title": "Build", "tone": "info", "body": "In order, one after another.", "items": [
+            {"id": "frame", "title": "Frame the walls", "action": "Two days with a helper", "after": ["slab", "order"]},
+            {"id": "roof", "title": "Fit the roof", "action": "Sheets first, then battens", "after": ["frame"]},
+            {"id": "felt", "title": "Felt and gutter", "action": "Lap the felt from the bottom up", "after": ["roof", "windows"]}]},
+        {"id": "choose", "title": "Choose", "tone": "decide", "items": [
+            {"id": "door", "title": "Pick a door", "action": "Choose a door style", "questions": [
+                {"id": "style", "header": "Door", "question": "Which door should the shed have?", "options": [
+                    {"label": "Ledged and braced", "recommended": True, "gist": "Simple and sturdy",
+                     "pros": ["Cheapest", "Easy to hang"], "cons": ["Can drop over time"]},
+                    {"label": "Panelled", "gist": "Looks like a house door", "pros": ["Stays square"], "cons": ["Twice the price", "Heavier"]},
+                    {"label": "Double doors", "gist": "Room for the mower", "pros": ["Wide opening"], "cons": ["Needs a bolt"]}]}]},
+            {"id": "windows", "title": "Pick the windows", "action": "Choose the glazing", "questions": [
+                {"id": "glass", "header": "Glazing", "question": "Single or double glazing?", "options": [
+                    {"label": "Single", "gist": "Fine for storage", "pros": ["Cheap"], "cons": ["Cold"]},
+                    {"label": "Double", "recommended": True, "gist": "Warmer for a workshop", "pros": ["Quiet", "Warm"], "cons": ["Costs more"]}]}]}]},
+        {"id": "waiting", "title": "Waiting on others", "tone": "wait", "items": [
+            {"id": "neighbour", "title": "Neighbour's OK on the fence line", "action": "Wait for their reply"}]},
+        {"id": "parked", "title": "Parked", "tone": "stop", "items": [
+            {"id": "solar", "title": "Solar light", "action": "Nothing until spring"}]}]}
+
+BAKE_NAME = "bake-sale"
+BAKE = {  # a made-up map with no `after` links at all: it reads as a ranked board, not an empty flow
+    "title": "School bake sale", "updated": "2099-01-03T08:00:00Z", "chat": SID,
+    "summary": "Saturday morning in the hall.",
+    "groups": [
+        {"id": "go", "title": "Get going", "tone": "go", "items": [
+            {"id": "flyers", "title": "Print the flyers", "action": "Send the file to the printer today"},
+            {"id": "float", "title": "Get a cash float", "action": "Ask the bank"}]},
+        {"id": "decide", "title": "Decide", "tone": "decide", "items": [
+            {"id": "price", "title": "Set the prices", "action": "Pick a price list", "questions": [
+                {"id": "list", "header": "Prices", "question": "How should cakes be priced?", "options": [
+                    {"label": "One price for all", "recommended": True}, {"label": "By size"}]}]}]},
+        {"id": "wait", "title": "Waiting", "tone": "wait", "items": [
+            {"id": "hall", "title": "Hall booking", "action": "Wait for the caretaker to confirm"}]},
+        {"id": "later", "title": "Not this year", "tone": "stop", "items": [
+            {"id": "raffle", "title": "Raffle", "action": "Nothing until next year"}]}]}
+
+
+MIX_NAME = "closing-mix"
+MIX = {  # a made-up map with a known mix: a, b and c closed out (ticked, Merged badge, answered); d, e, f open
+    "title": "Closing mix", "updated": "2098-01-01T08:00:00Z", "chat": SID,
+    "groups": [
+        {"id": "ship", "title": "Ship", "tone": "go", "items": [
+            {"id": "a", "title": "Ticked off"},
+            {"id": "b", "title": "Finished elsewhere", "badge": "Merged"},
+            {"id": "c", "title": "Answered", "questions": [
+                {"id": "x", "header": "Colour", "question": "Which colour?", "options": [{"label": "Red"}, {"label": "Blue"}]}]},
+            {"id": "d", "title": "Half answered", "questions": [
+                {"id": "x", "header": "Size", "question": "Which size?", "options": [{"label": "Small"}, {"label": "Large"}]},
+                {"id": "y", "header": "Day", "question": "Which day?", "options": [{"label": "Monday"}, {"label": "Friday"}]}]},
+            {"id": "e", "title": "Still to do", "action": "After the half-answered one", "after": ["d"]}]},
+        {"id": "pick", "title": "Pick", "tone": "decide", "items": [
+            {"id": "f", "title": "Not looked at yet", "after": ["d"]}]}]}
+
+
 def map_fixture(data):
     os.makedirs(os.path.join(data, "maps"))
-    with open(os.path.join(data, "maps", MAP_NAME + ".json"), "w") as fh:
-        json.dump(MAP, fh)
+    for name, m in ((MAP_NAME, MAP), (SHED_NAME, SHED), (BAKE_NAME, BAKE), (MIX_NAME, MIX)):
+        with open(os.path.join(data, "maps", name + ".json"), "w") as fh:
+            json.dump(m, fh)
+    with open(os.path.join(data, "maps", MIX_NAME + ".checks.json"), "w") as fh:
+        json.dump({"checked": ["a"]}, fh)
+    with open(os.path.join(data, "maps", MIX_NAME + ".answers.json"), "w") as fh:
+        json.dump({"answers": [{"item": i, "q": "x", "choice": [c], "other": "", "note": "", "at": 0, "sent": None}
+                               for i, c in (("c", "Red"), ("d", "Small"))]}, fh)
 
 
 def pct(xs, p):
@@ -436,8 +506,8 @@ class DiveEndToEnd(unittest.TestCase):
             raise RuntimeError("server didn't start")
         cls.pw = sync_playwright().start()
         args = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required"]
-        if os.environ.get("REPLIES_E2E_GL") == "swiftshader":
-            args.append("--use-angle=swiftshader")
+        if os.environ.get("REPLIES_E2E_GL"):  # swiftshader (CI), or metal for real GPU timing on a Mac
+            args.append("--use-angle=" + os.environ["REPLIES_E2E_GL"])
         # REPLIES_E2E_CHANNEL=chromium runs full Chromium in new-headless mode, which uses the GPU
         # where there is one (the default headless shell renders in software)
         channel = os.environ.get("REPLIES_E2E_CHANNEL") or None
@@ -722,13 +792,16 @@ class DiveEndToEnd(unittest.TestCase):
         # it opens readable and listening: text at a readable size, the cards it frames below the toolbar
         # and on screen (the whole map once it fits readably; see test_a_map_opens_readable_at_any_window_size),
         # and the keys go to the map
-        self.check_open_state(page, ["mroot", "group:ready"])
+        self.check_open_state(page, ["group:ready", "tiles"])
         self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "keys reach the map at once")
         m = page.evaluate("__dive.map()")
         self.assertEqual(len(m["open"]), 4, "seven items: every group starts open")
-        root, ready, tiles = nodes[0], self.node(page, "group:ready"), self.node(page, "tiles")
-        self.assertLess(root["x"], ready["x"])
+        self.assertEqual(m["mode"], "flow", "two `after` links among seven items: a flow")
+        # a flow: each group's lane from the left, items in columns by what they wait on, the goal on the right
+        root, ready, tiles, sparky = nodes[0], self.node(page, "group:ready"), self.node(page, "tiles"), self.node(page, "sparky")
         self.assertLess(ready["x"], tiles["x"])
+        self.assertLess(tiles["x"], sparky["x"])
+        self.assertLess(sparky["x"], root["x"])
 
         # a click folds a group and opens it again
         self.click_ref(page, "group:waiting")
@@ -746,11 +819,11 @@ class DiveEndToEnd(unittest.TestCase):
         links = page.evaluate("[...document.querySelectorAll('.dv-mpl a')].map(a=>[a.href,a.target,a.rel,a.textContent])")
         self.assertEqual(links, [["https://example.com/quote", "_blank", "noopener noreferrer", "The quote"]])
         self.assertTrue(page.locator(".dv-mpa").is_hidden(), "nothing comes first")
-        # the details follow the arrow keys; "Needs first" jumps to the item that comes first
-        page.keyboard.press("ArrowDown")
+        # the card follows the arrow keys; "Waits on" jumps to the item that comes first
+        page.keyboard.press("ArrowRight")
         wait_js(page, "__dive.map().panel==='sparky'", 3000)
         self.assertEqual(page.inner_text(".dv-mpt"), "Book the electrician")
-        self.assertIn("Needs first:", page.inner_text(".dv-mpa"))
+        self.assertIn("Waits on:", page.inner_text(".dv-mpa"))
         page.click(".dv-mpa button[data-ref='tiles']")
         wait_js(page, "__dive.map().panel==='tiles'&&__dive.map().focus==='tiles'", 3000)
 
@@ -764,7 +837,7 @@ class DiveEndToEnd(unittest.TestCase):
             time.sleep(.05)
         self.assertEqual(self.checked(), ["tiles"])
         wait_js(page, "__dive.nodes().find(n=>n.ref==='tiles').al<.5", 3000)
-        self.assertIn("1 of 7 done", page.text_content(".dv-sr"))
+        self.assertIn("1 of 7 closed", page.text_content(".dv-sr"))
 
         # ... and still done after a reload, which opens the map again from the link
         page.reload()
@@ -777,49 +850,41 @@ class DiveEndToEnd(unittest.TestCase):
         page.click(".dv-find")
         page.keyboard.type("worktop")
         wait_js(page, "__dive.map().find==='worktop'", 3000)
-        page.wait_for_timeout(900)
-        al = {n["ref"]: n["al"] for n in page.evaluate("__dive.nodes()") if n.get("ref")}
-        self.assertGreater(al["worktop"], .95)
-        for ref in ("permit", "lights", "group:waiting"):
-            self.assertLess(al[ref], .3, ref)
+        wait_js(page, "(a=>a.worktop>.95&&a.permit<.3&&a.lights<.3&&a['group:waiting']<.3)"
+                      "(Object.fromEntries(__dive.nodes().filter(n=>n.ref).map(n=>[n.ref,n.al])))", 5000)
         page.keyboard.press("Escape")
         wait_js(page, "__dive.map().find===''", 3000)
         page.keyboard.press("Escape")                     # an empty box hands the keys back to the map
-        page.wait_for_timeout(900)
-        self.assertGreater(self.node(page, "permit")["al"], .95)
+        wait_js(page, "__dive.nodes().find(n=>n.ref==='permit').al>.95", 5000)
 
-        # the keys: Home, in and out, up and down, Enter, Space, H, O
+        # the keys: Home, Enter, in and out, Space, H, O
         focus = lambda: page.evaluate("__dive.map().focus")
         page.keyboard.press("Home")
-        self.assertEqual(focus(), "mroot")
-        page.keyboard.press("ArrowRight")
         self.assertEqual(focus(), "group:ready")
-        page.keyboard.press("Enter")                      # Enter on a group folds it
+        page.keyboard.press("Enter")                      # Enter on a group folds its lane
         wait_js(page, "!__dive.map().open.includes('group:ready')", 2000)
-        page.keyboard.press("ArrowRight")                 # in: opens it again and steps onto its first item
-        self.assertEqual(focus(), "tiles")
-        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowRight")                 # in: opens it again and steps onto its first item (tiles is done: sparky)
         self.assertEqual(focus(), "sparky")
         page.keyboard.press("ArrowLeft")
         self.assertEqual(focus(), "group:ready")
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowRight")
         self.assertEqual(focus(), "sparky")
-        page.keyboard.press("Enter")
+        page.keyboard.press("Enter")                      # Enter on an item opens its card
         page.wait_for_selector(".dv-mp:not([hidden])")
         self.assertEqual(page.inner_text(".dv-mpt"), "Book the electrician")
         page.keyboard.press("Space")                      # Space ticks it
         wait_js(page, "__dive.map().done.includes('sparky')", 2000)
+        page.keyboard.press("Escape")                     # back to the map
+        wait_js(page, "!__dive.map().card", 3000)
         page.keyboard.press("KeyH")                       # H hides what's done; the focus moves up to the group
         wait_js(page, "__dive.map().hide&&!__dive.map().visible.includes('sparky')&&!__dive.map().visible.includes('tiles')", 2000)
         self.assertEqual(focus(), "group:ready")
         self.assertEqual(page.get_attribute(".dv-hideb", "aria-pressed"), "true")
         page.keyboard.press("KeyH")
         wait_js(page, "__dive.map().visible.includes('sparky')", 2000)
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("ArrowDown")
-        self.assertEqual(focus(), "sparky")
-        page.keyboard.press("Space")                      # and Space unticks it
+        self.click_ref(page, "sparky")                    # and its card's Mark done unticks it
+        page.wait_for_selector(".dv-mp:not([hidden])")
+        page.click(".dv-mpd")
         wait_js(page, "!__dive.map().done.includes('sparky')", 2000)
         for _ in range(50):
             if self.checked() == ["tiles"]:
@@ -863,8 +928,9 @@ class DiveEndToEnd(unittest.TestCase):
         self.check_photosensitive(page.evaluate("__dive.luma()"))
         self.assertEqual(self.errors, [])
 
-        # Esc closes the details, then leaves, and the link no longer opens the map
-        self.assertTrue(page.locator(".dv-mp").is_visible())
+        # Esc closes the card, then leaves, and the link no longer opens the map
+        self.click_ref(page, "permit")
+        page.wait_for_selector(".dv-mp:not([hidden])")
         page.keyboard.press("Escape")
         page.wait_for_selector(".dv-mp", state="hidden")
         self.assertTrue(page.locator("#dive").is_visible())
@@ -900,10 +966,11 @@ class DiveEndToEnd(unittest.TestCase):
                          ["true", "false", "dv-ml"])
         page.click(".dv-mb")
         page.wait_for_selector(".dv-ml:not([hidden]) [data-map]")
-        row = page.locator(".dv-ml [data-map]")
+        self.assertEqual(page.locator(".dv-ml [data-map]").count(), 4)
+        row = page.locator(f'.dv-ml [data-map="{MAP_NAME}"]')
         self.assertEqual(row.count(), 1)
         self.assertIn("Kitchen refit", row.inner_text())
-        self.assertIn("7 items", row.inner_text())
+        self.assertRegex(row.inner_text(), r"\d / 7 closed")
         row.click()
         self.wait_map(page)
         self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
@@ -964,7 +1031,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
         self.assertEqual(page.evaluate("location.hash"), f"#map={name}")
         kinds = [n["kind"] for n in page.evaluate("__dive.nodes()")]
-        self.assertEqual((kinds.count("mgroup"), kinds.count("mitem")), (2, 3))
+        self.assertEqual((page.evaluate("__dive.map().mode"), kinds.count("mitem")), ("board", 3), "one `after` link: a ranked board")
         self.assertEqual(page.evaluate("__dive.map().dec"), {"evict": "1 decision"})
         with open(made) as fh:
             saved = json.load(fh)
@@ -1065,7 +1132,7 @@ class DiveEndToEnd(unittest.TestCase):
         # the queue: every answer, editable and removable
         page.click(".dv-sendb")
         page.wait_for_selector(".dv-qd:not([hidden])")
-        self.assertTrue(page.locator(".dv-mp").is_hidden())
+        page.wait_for_selector(".dv-mp", state="hidden")
         rows = page.locator(".dv-qdl li")
         self.assertEqual(rows.count(), 3)
         first = rows.nth(0).inner_text()
@@ -1127,7 +1194,7 @@ class DiveEndToEnd(unittest.TestCase):
         end, last = time.time() + timeout / 1000, None
         while time.time() < end:
             cam = page.evaluate("__dive.stats().cam")
-            if cam == last:
+            if cam == last and not page.evaluate("!!(__dive.map()&&__dive.map().moving)"):  # a slow renderer draws few frames a second
                 return cam
             last = cam
             page.wait_for_timeout(150)
@@ -1191,7 +1258,7 @@ class DiveEndToEnd(unittest.TestCase):
             self.wait_map(page)
             page.wait_for_timeout(300)
             refs = [n.get("ref") or n["kind"] for n in page.evaluate("__dive.nodes()")]
-            framed = {"large": refs, "laptop": ["mroot", "group:ready"]}.get(name, ["mroot"])
+            framed = refs if name == "large" else page.evaluate("__dive.map().steps")[:1]   # else its start, readable
             with self.subTest(size=name):
                 self.check_open_state(page, framed)
                 self.check_toolbar(page)
@@ -1214,13 +1281,14 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_timeout(300)
         page.set_viewport_size({"width": 390, "height": 844})   # a window dragged narrow, or a phone turned
         page.wait_for_timeout(400)
-        self.check_open_state(page, ["mroot"])
+        self.assertEqual(page.evaluate("__dive.map().view"), "list")
+        self.check_open_state(page, page.evaluate("__dive.map().steps")[:1])
         page.set_viewport_size({"width": 2560, "height": 1440})
         page.wait_for_timeout(400)
         self.check_open_state(page, [n.get("ref") or n["kind"] for n in page.evaluate("__dive.nodes()")])
         page.set_viewport_size({"width": 1280, "height": 720})
         page.wait_for_timeout(400)
-        self.check_open_state(page, ["mroot", "group:ready"])
+        self.check_open_state(page, ["group:ready", "tiles"])
         page.mouse.move(640, 420)
         page.mouse.down()
         page.mouse.move(460, 330, steps=8)
@@ -1252,6 +1320,291 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertTrue(page.locator(".dv-sendb").is_hidden())
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
+        ctx.close()
+
+    def sized_page(self, url, w, h, dpr=2, **kw):
+        ctx = self.browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=dpr, **kw)
+        page = ctx.new_page()
+        self.errors = []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(self.base + url)
+        self.wait_map(page)
+        return ctx, page
+
+    def shed_answers(self):
+        with urllib.request.urlopen(f"{self.base}/api/map?name=shed-decide") as r:
+            return [(a["item"], a["q"], a["choice"], bool(a["sent"])) for a in json.loads(r.read())["answers"]]
+
+    def test_map_v2_flow_critical_path_and_next_best(self):
+        ctx, page = self.sized_page(f"/#map={SHED_NAME}", 1440, 900)
+        m = page.evaluate("__dive.map()")
+        self.assertEqual((m["mode"], m["view"]), ("flow", "flow"), "five `after` links among nine items: a flow")
+        # the longest chain of open items to the goal, picked out in gold
+        self.assertEqual(m["crit"], ["slab", "frame", "roof", "felt"])
+        crit = {(a, b) for a, b, k, c in m["edges"] if c}
+        self.assertEqual(crit, {("slab", "frame"), ("frame", "roof"), ("roof", "felt"), ("felt", "mroot")})
+        self.assertEqual(m["counts"], {"ready": 2, "decide": 2, "waiting": 1, "hold": 1, "blocked": 3, "path": 4, "done": 0, "total": 9})
+        self.assertIn("2 ready", page.text_content(".dv-hkc"))
+        self.assertIn("4 on the path", page.text_content(".dv-hkc"))
+        # left to right by what each waits on, the goal on the right; each item says how many it unblocks
+        n = {x.get("ref") or x["kind"]: x for x in page.evaluate("__dive.nodes()")}
+        self.assertEqual([n[r]["layer"] for r in ("slab", "frame", "roof", "felt")], [0, 1, 2, 3])
+        self.assertLess(n["group:now"]["x"], n["slab"]["x"])
+        self.assertLess(n["slab"]["x"], n["frame"]["x"])
+        self.assertLess(n["frame"]["x"], n["roof"]["x"])
+        self.assertLess(n["roof"]["x"], n["felt"]["x"])
+        self.assertLess(n["felt"]["x"], n["mroot"]["x"])
+        self.assertEqual(n["slab"]["x"], n["windows"]["x"], "ready and to-decide items share the first column")
+        self.assertEqual({r: n[r]["unb"] for r in ("slab", "order", "frame", "roof", "windows", "door")},
+                         {"slab": 3, "order": 3, "frame": 2, "roof": 1, "windows": 1, "door": 0})
+        self.assertEqual([n[r]["st"] for r in ("slab", "frame", "windows", "neighbour", "solar")], ["ready", "blocked", "decide", "wait", "hold"])
+        self.assertIn("Ready now", [l["title"] for l in m["labels"]])
+        # the hook: one question from the data, its answer ringed in gold, the map usable at once
+        self.assertEqual(m["hook"], {"q": "Two things are waiting on your decision. Which one blocks the most?", "n": "windows", "why": "frees 1"})
+        self.assertEqual(page.inner_text(".dv-hkq"), m["hook"]["q"])
+        self.assertIn("Pick the windows", page.inner_text(".dv-hkgo"))
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "keys reach the map at once")
+        for sel in (".dv-hkgo", ".dv-hkt"):
+            b = page.locator(sel).bounding_box()
+            self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5, sel)
+        # N: the most valuable item that can be done now, then the next; Shift+N back
+        focus = lambda: page.evaluate("__dive.map().focus")
+        self.assertEqual(m["best"], ["slab", "order", "windows", "door"])
+        seen = []
+        for _ in range(5):
+            page.keyboard.press("KeyN")
+            seen.append(focus())
+        self.assertEqual(seen, ["slab", "order", "windows", "door", "slab"])
+        page.keyboard.press("Shift+KeyN")
+        self.assertEqual(focus(), "door")
+        page.click(".dv-hkgo")                              # the hook's answer: its card
+        wait_js(page, "__dive.map().focus==='windows'&&__dive.map().panel==='windows'", 3000)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        # Tour, on demand: a step at a time, then back to the map as it was
+        page.click(".dv-hkt")
+        wait_js(page, "!!__dive.map().tour", 3000)
+        self.assertEqual(page.get_attribute(".dv-hkt", "aria-pressed"), "true")
+        t = page.evaluate("__dive.map().tour")
+        self.assertEqual(t["i"], 0)
+        page.keyboard.press("ArrowRight")
+        t = page.evaluate("__dive.map().tour")
+        self.assertEqual((t["i"], t["refs"]), (1, ["slab", "frame", "roof", "felt"]), "the critical path")
+        self.assertIn("The critical path", page.text_content(".dv-hkc"))
+        page.keyboard.press("Escape")
+        wait_js(page, "!__dive.map().tour", 3000)
+        self.assertTrue(page.locator("#dive").is_visible(), "Esc ended the tour, not the map")
+        self.assertEqual(page.get_attribute(".dv-hkt", "aria-pressed"), "false")
+        # ticking off what it waits on frees the next item: a point of light runs along each link out
+        for ref in ("slab", "order"):
+            while focus() != ref:
+                page.keyboard.press("KeyN")
+            page.keyboard.press("Space")
+            wait_js(page, f"__dive.map().done.includes('{ref}')", 3000)
+        self.assertEqual(self.node(page, "frame")["st"], "ready")
+        wait_js(page, "(document.querySelector('.dv-toast')||{}).textContent?.includes('Freed: Frame the walls')", 3000)
+        self.assertIn({"from": "order", "to": "frame"}, page.evaluate("__dive.stats().pulses"))
+        self.assertIn("frame", page.evaluate("__dive.map().best"))
+        for ref in ("slab", "order"):                       # and back as it was
+            self.click_ref(page, ref)
+            page.wait_for_selector(".dv-mp:not([hidden])")
+            page.click(".dv-mpd")
+            wait_js(page, f"!__dive.map().done.includes('{ref}')", 3000)
+            page.keyboard.press("Escape")
+            wait_js(page, "!__dive.map().card", 3000)
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_map_v2_decision_card_queues_answers_and_send_composes_them(self):
+        with open(os.path.join(self.data, "maps", "shed-decide.json"), "w") as fh:
+            json.dump(SHED, fh)
+        self.addCleanup(lambda: [os.remove(os.path.join(self.data, "maps", f)) for f in os.listdir(os.path.join(self.data, "maps"))
+                                 if f.startswith("shed-decide.")])
+        ctx, page = self.sized_page("/#map=shed-decide", 1440, 900)
+        focus = lambda: page.evaluate("__dive.map().focus")
+        while focus() != "door":
+            page.keyboard.press("KeyN")
+        page.wait_for_timeout(300)
+        # Enter opens the card out of the item: the next step as the headline, the options as columns
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        mo = page.evaluate("__dive.stats().morphs")[-1]
+        self.assertEqual((mo["kind"], mo["ref"]), ("open", "door"))
+        self.assertEqual(page.inner_text(".dv-mpn span"), "Choose a door style")
+        self.assertIn("serif", page.evaluate("getComputedStyle(document.querySelector('.dv-mpn span')).fontFamily").lower())
+        self.assertEqual(page.inner_text(".dv-mpt"), "Pick a door")
+        q = ".dv-mq[data-qi='0']"
+        boxes = page.evaluate(f"""[...document.querySelectorAll("{q} .dv-mqb,{q} .dv-mqoth")].map(e=>{{const r=e.getBoundingClientRect();return [e.className,r.x,r.y,r.width,r.height]}})""")
+        self.assertEqual(len(boxes), 4, "three options and Other, side by side")
+        self.assertIn("dv-mqoth", boxes[-1][0])
+        self.assertIn("rec", boxes[0][0], "Recommended marked")
+        self.assertEqual(len({round(b[2]) for b in boxes}), 1, "the columns start level")
+        self.assertEqual(sorted(b[1] for b in boxes), [b[1] for b in boxes], "in order, left to right")
+        # pros and cons in shared rows: the first con of each option on one line, below every pro
+        top = lambda sel: page.evaluate(f"document.querySelector(\"{q} {sel}\").getBoundingClientRect().y")
+        self.assertAlmostEqual(top(".dv-mqb[data-oi='0'] .c0"), top(".dv-mqb[data-oi='1'] .c0"), delta=2)
+        self.assertAlmostEqual(top(".dv-mqb[data-oi='0'] .c0"), top(".dv-mqb[data-oi='2'] .c0"), delta=2)
+        last_pro = page.evaluate(f"[...document.querySelectorAll(\"{q} .dv-mqb[data-oi='0'] .p\")].pop().getBoundingClientRect().y")
+        self.assertGreater(top(".dv-mqb[data-oi='2'] .c0"), last_pro, "every pro row above the first con row")
+        wait_js(page, "document.querySelector('.dv-mp').getAnimations({subtree:true}).length===0", 3000)   # the morph has landed
+        for sel in (".dv-mpx", ".dv-mpd", ".dv-mpnx", f"{q} .dv-mqb"):
+            b = page.locator(sel).first.bounding_box()
+            self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5, sel)
+        # 1 picks; Enter queues it and moves on to the next undecided item
+        page.keyboard.press("1")
+        wait_js(page, f"document.querySelector(\"{q} .dv-mqb[data-oi='0']\").getAttribute('aria-pressed')==='true'", 3000)
+        for _ in range(100):
+            if self.shed_answers():
+                break
+            time.sleep(.05)
+        self.assertEqual(self.shed_answers(), [("door", "style", ["Ledged and braced"], False)])
+        page.keyboard.press("Enter")
+        wait_js(page, "__dive.map().panel==='windows'", 3000)
+        self.assertEqual(page.inner_text(".dv-mpn span"), "Choose the glazing")
+        page.keyboard.press("2")
+        for _ in range(100):
+            if len(self.shed_answers()) == 2:
+                break
+            time.sleep(.05)
+        self.assertEqual(self.shed_answers(), [("door", "style", ["Ledged and braced"], False), ("windows", "glass", ["Double"], False)])
+        self.assertEqual(page.inner_text(".dv-sendb"), "Send (2)")
+        # Esc folds the card back into its item on the map
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        mo = page.evaluate("__dive.stats().morphs")[-1]
+        self.assertEqual((mo["kind"], mo["ref"]), ("close", "windows"))
+        self.assertTrue(page.locator("#dive").is_visible())
+        self.assertEqual(focus(), "windows")
+        # Send: one message, composed by the server, in the map's own chat
+        page.click(".dv-sendb")
+        page.wait_for_selector(".dv-qd:not([hidden])")
+        page.click(".dv-qds")
+        wait_js(page, "document.querySelector('.dv-qdm').textContent.startsWith('Sent 2 answers')", 5000)
+        texts = []
+        for f in os.listdir(os.path.join(self.data, "r")):
+            if ".resp-" in f:
+                with open(os.path.join(self.data, "r", f)) as fh:
+                    r = json.load(fh)
+                if "Garden shed" in r["text"]:
+                    texts.append(r)
+        self.assertEqual(len(texts), 1)
+        self.assertEqual(texts[0]["session_id"], SID)
+        self.assertEqual(texts[0]["text"], 'Decisions from the map "Garden shed" (2): 1. Pick a door — Door: Which door should the '
+                                           'shed have? Answer: Ledged and braced 2. Pick the windows — Glazing: Single or double '
+                                           'glazing? Answer: Double Act on these in order; anything needing my confirmation, ask.')
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-qd", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_map_v2_phone_ranked_list_and_stacked_options(self):
+        ctx, page = self.sized_page(f"/#map={SHED_NAME}", 390, 844, 3)
+        m = page.evaluate("__dive.map()")
+        self.assertEqual((m["mode"], m["view"]), ("flow", "list"), "a phone reads the flow as a ranked list")
+        self.assertEqual(m["steps"][:4], ["slab", "order", "windows", "door"], "what can be done now, best first")
+        self.assertEqual(m["steps"][-1], "mroot", "the goal at the bottom")
+        n = {x.get("ref") or x["kind"]: x for x in page.evaluate("__dive.nodes()")}
+        self.assertFalse([r for r in n if r.startswith("group:")], "no lanes in a list")
+        ys = [n[r]["y"] for r in m["steps"]]
+        self.assertEqual(ys, sorted(ys), "top to bottom in rank order")
+        self.assertEqual(len({n[r]["x"] for r in m["steps"] if r != "mroot"}), 1)
+        self.check_open_state(page, m["steps"][:1])
+        self.check_toolbar(page)
+        vw = page.evaluate("innerWidth")
+        for sel in (".dv-hkgo", ".dv-hkt"):
+            b = page.locator(sel).bounding_box()
+            self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5, sel)
+            self.assertLessEqual(b["x"] + b["width"], vw + .5, sel)
+        # the card fills the width and its options stack
+        page.click(".dv-hkgo")
+        wait_js(page, "__dive.map().panel==='windows'", 3000)
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        page.wait_for_timeout(700)
+        boxes = page.evaluate("""[...document.querySelectorAll(".dv-mq[data-qi='0'] .dv-mqb,.dv-mq[data-qi='0'] .dv-mqoth")].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width]})""")
+        self.assertEqual(len(boxes), 3)
+        self.assertEqual(len({round(b[0]) for b in boxes}), 1, "one column")
+        self.assertEqual([b[1] for b in boxes], sorted(b[1] for b in boxes))
+        card = page.locator(".dv-mp").bounding_box()
+        self.assertLessEqual(card["x"] + card["width"], vw + .5)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_map_v2_with_no_links_degrades_to_a_ranked_board(self):
+        ctx, page = self.sized_page(f"/#map={BAKE_NAME}", 1440, 900)
+        m = page.evaluate("__dive.map()")
+        self.assertEqual((m["mode"], m["view"]), ("board", "board"), "no `after` links: a board, not an empty flow")
+        self.assertEqual(m["crit"], [])
+        self.assertEqual([e for e in m["edges"] if e[2] == "mdep"], [])
+        n = {x.get("ref") or x["kind"]: x for x in page.evaluate("__dive.nodes()")}
+        self.assertFalse([r for r in n if r.startswith("group:")])
+        self.assertLess(n["price"]["x"], n["float"]["x"], "decide first")
+        self.assertEqual(n["float"]["x"], n["flyers"]["x"], "quick wins share a column")
+        self.assertLess(n["float"]["y"], n["flyers"]["y"], "the quickest first")
+        self.assertLess(n["flyers"]["x"], n["hall"]["x"], "then waiting")
+        self.assertLess(n["hall"]["x"], n["raffle"]["x"], "then on hold")
+        self.assertLess(n["raffle"]["x"], n["mroot"]["x"], "the goal on the right")
+        self.assertEqual(m["hook"]["n"], "price")
+        self.assertEqual(m["steps"][0], "price")
+        self.check_open_state(page, m["steps"][:1])
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_map_v2_reduced_motion_cross_fades(self):
+        ctx, page = self.sized_page(f"/#map={SHED_NAME}", 1440, 900, 1, reduced_motion="reduce")
+        page.keyboard.press("KeyN")
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".dv-mp:not([hidden])")
+        mo = page.evaluate("__dive.stats().morphs")[-1]
+        self.assertEqual((mo["kind"], mo["calm"]), ("open", True), "the card fades in; it doesn't fly out of the item")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        self.assertTrue(page.evaluate("__dive.stats().morphs")[-1]["calm"])
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_closed_out_shows_in_the_maps_list_and_on_a_folded_branch(self):
+        """Closed out: ticked, every question answered (queued or sent), or a finished badge; never by a look."""
+        ctx, page = self.page()
+        listed = lambda: (page.click(".dv-mb"), page.wait_for_selector(f'.dv-ml:not([hidden]) [data-map="{MIX_NAME}"]'),
+                          page.inner_text(f'.dv-ml [data-map="{MIX_NAME}"]'))[2]
+        row = listed()
+        self.assertIn("3 / 6 closed", row, "read from the map file and its saved ticks and answers, before it's opened")
+        self.assertEqual(page.get_attribute(f'.dv-ml [data-map="{MIX_NAME}"]', "aria-label"), "Closing mix: 3 of 6 closed")
+        self.assertEqual(page.locator(f'.dv-ml [data-map="{MIX_NAME}"] svg.dv-mlr circle').count(), 2, "a ring, filled part way")
+        page.click(f'.dv-ml [data-map="{MIX_NAME}"]')
+        self.wait_map(page)
+        m = page.evaluate("__dive.map()")
+        self.assertEqual(m["mode"], "flow")
+        self.assertEqual(sorted(m["closed"]), ["a", "b", "c"])
+        self.assertIn("3 of 6 closed", page.text_content(".dv-hkc"))
+        # a folded branch reads its own closed / total without opening it
+        self.click_ref(page, "group:ship")
+        wait_js(page, "!__dive.map().open.includes('group:ship')", 3000)
+        self.assertNotIn("a", page.evaluate("__dive.map().visible"))
+        sr = lambda: page.inner_text(".dv-srl")
+        self.assertIn("Ship. 3 of 5 closed, folded", sr())
+        self.assertIn("Pick. 0 of 1 closed, open", sr())
+        self.click_ref(page, "group:ship")
+        wait_js(page, "__dive.map().open.includes('group:ship')", 3000)
+        # answering the last open question on an item closes it: the counts follow, in the map and in the list
+        self.click_ref(page, "d")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq[data-qi='1']")
+        self.assertEqual(page.inner_text(".dv-mpd"), "Mark done")
+        page.click(".dv-mq[data-qi='1'] .dv-mqb[data-oi='1']")
+        wait_js(page, "__dive.map().closed.includes('d')", 3000)
+        self.assertIn("4 of 6 closed", page.text_content(".dv-hkc"))
+        self.assertEqual(page.inner_text(".dv-mpd"), "✓ Closed: answered")
+        self.assertTrue(page.locator(".dv-mpd").is_disabled())
+        self.assertIn("Ship. 4 of 5 closed", sr())
+        self.assertEqual(self.node(page, "e")["st"], "ready", "closing it freed what waited on it")
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertIn("4 / 6 closed", listed())
+        self.assertEqual(self.errors, [])
         ctx.close()
 
     # ---- helpers ----
