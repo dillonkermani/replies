@@ -1583,6 +1583,16 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(shown(), [False, True])
         page.keyboard.press("Escape")
         page.wait_for_selector(".dv-gc", state="hidden")
+        for keys in (("Escape", "BracketRight"), ("BracketRight", "BracketRight"), ("Escape", "KeyO")):
+            page.keyboard.press("ArrowRight")             # a card that is wiping out when a second close comes still ends hidden
+            page.wait_for_selector(".dv-mp.dv-open")
+            for k in keys:
+                page.keyboard.press(k)
+            page.wait_for_timeout(1200)
+            self.assertFalse(shown()[0], keys)
+            self.assertFalse(page.evaluate("__dive.map().card"), keys)
+            page.keyboard.press("KeyO")
+            page.wait_for_selector(".dv-gc", state="hidden")
         page.keyboard.press("ArrowRight")
         page.wait_for_selector(".dv-mp.dv-open")
         page.keyboard.press("ArrowRight")                 # switching cards, then leaving at once

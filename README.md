@@ -140,7 +140,7 @@ its sector inside the ring, for the group's card: its items and its closed count
 (`/`) lights matching items and dims the rest, and **Hide done** (H) takes closed ones off the ring.
 
 Keys: ← → go round the ring, `[` and `]` step through the groups, **N** opens the next open decision
-(Shift+N back; Prev and Next do the same), 1 to 5 answer the first open question on the card, Enter
+(Shift+N back; Prev and Next do the same), 1 to 5 answer the question in focus on the card, Enter
 moves to the next decision, O shows the whole map and Esc closes the card, then the map.
 
 **Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item

@@ -961,7 +961,7 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
   if(was&&!calm())M.fill=()=>fill(true);else{fill(true);M.fill=null}   // switching cards: the new one fills as the old one has wiped out
   reveal(P.el,true,delay,()=>{if(M.fill){const f=M.fill;M.fill=null;f()}});
   H.help.classList.add('gone');G.dirty=true}
-function hidePanel(){const M=G.map,n=M.panel;clearTimeout(MP.el._rt);if(!n)return;flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
+function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt);flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
 function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
