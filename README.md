@@ -214,17 +214,22 @@ says why.
 With **Make maps automatically** on (in the ♪ settings panel; on by default), the server makes a map
 for a chat that needs one, through the same path as Make map. The rule, worked out from the reply's
 text and its question cards with no model call: a chat qualifies when its latest reply carries **3 or
-more open decisions or tracked items**, where an item is a question on its question cards, a list item
-naming a PR, ticket or task (`#12`, `ABC-12`, "PR", "ticket", "task") with a status that isn't
-finished, or a line saying something is waiting on something or blocked; **or** when one line links
-**2 or more** PRs or tickets with "after", "blocked by", "depends on", "waits for" or "then". Short
-answers, single questions and plain explanations never qualify.
+more open decisions or tracked items**, where an item is a question on its question cards; a list item
+naming a PR, ticket, task or issue (`#12`, `ABC-12`, "PR", "pull request", "ticket", "task", "issue")
+with an open status (open, pending, in progress, in review, needs review, draft, waiting, blocked, on
+hold, held, queued, failing, failed, unmerged, not started, to do, needs, awaiting, approved, ready); or
+a list item saying something is waiting on something or blocked. **Or** it qualifies when one line links
+**2 or more** PRs or tickets with "after", "blocked by", "depends on", "waits for" or "then". A list
+item marked finished (merged, closed, done, shipped, deployed, resolved, fixed and the like) never
+counts, a negated status ("no open comments", "not blocked") isn't a status, and names like UTF-8 or
+SHA-256 aren't tickets. Short answers, single questions and plain explanations never qualify.
 
 Each chat has one map, `maps/chat-<first 8 characters of its id>.json`, marked **Auto** in the Maps
 list. A later qualifying reply refreshes it under the same name: the old map goes to the model so the
 same work keeps its ids, an item that loses its status keeps the old one, and your ticks and answers
-stay. It runs at most once per chat every 10 minutes and never while that chat's map is being made,
-and only for replies that arrive while it is on. The reply that made or refreshed it shows a small
+stay. It runs at most once per chat every 10 minutes: a reply that qualifies sooner waits, and the
+chat's latest reply is mapped when the 10 minutes are up. A failed make starts the 10 minutes too. It
+never runs while that chat's map is being made, and only for replies that arrive while it is on. The reply that made or refreshed it shows a small
 **Map ready** chip that opens it. Each auto make costs one headless Claude call, so the server log
 records it (chat, reason, item count).
 

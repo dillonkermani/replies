@@ -2097,16 +2097,23 @@ def _merge_statuses(m, previous):
 # Auto maps. THE RULE, and the only place it lives: a chat gets a map when its latest reply carries
 # 3 or more open decisions or tracked items, where an item is
 #   - a question on the question cards that came with the reply (each question counts once),
-#   - a list item naming a PR, ticket or task (#12, ABC-12, "PR", "ticket", "task", "issue") with a
-#     status that isn't finished (open, pending, in review, draft, waiting, blocked, on hold, failing...),
-#   - a line saying something is "waiting on/for" or "blocked",
+#   - a list item naming a PR, ticket, task or issue (#12, ABC-12, "PR", "pull request", "ticket",
+#     "task", "issue") with an open status (open, pending, in progress, in review, needs review, draft,
+#     waiting, blocked, on hold, held, queued, failing, failed, unmerged, not started, to do, needs,
+#     awaiting, approved, ready),
+#   - a list item saying something is "waiting on/for" or "blocked",
 # OR when it has 2 or more items linked by a dependency: one line naming two or more PRs or tickets
 # with "after", "blocked by", "depends on", "waits for" or "then" between them.
-# A line counts once. Short answers, single questions and plain explanations never qualify. It reads
-# only the reply's text and its question cards: no model call. A qualifying chat has one map,
+# A list item marked finished (merged, closed, done, shipped, deployed, resolved, fixed...) never
+# counts, and a negated status ("no open comments", "not blocked") isn't a status. Names like UTF-8,
+# SHA-256, ISO-8601 or HTTP-2 aren't tickets. A line counts once. Short answers (under
+# AUTO_MAP_MIN_CHARS), single questions and plain explanations never qualify. It reads only the
+# reply's text and its question cards: no model call. A qualifying chat has one map,
 # maps/chat-<first 8 of its id>.json, made through the same path as Make map; a later qualifying reply
 # refreshes it (same name, the old map handed to the model so ids, ticks and answers carry over),
-# at most once per chat every AUTO_MAP_EVERY seconds and never while that chat's map is being made.
+# at most once per chat every AUTO_MAP_EVERY seconds (a reply that qualifies sooner waits for the window,
+# and the latest such reply is made then; a failed make starts the window too), and never while that
+# chat's map is being made.
 AUTO_MAP_ITEMS = 3
 AUTO_MAP_LINKED = 2
 AUTO_MAP_EVERY = 600
@@ -2114,10 +2121,14 @@ AUTO_MAP_MIN_CHARS = 120  # shorter than this is a short answer, whatever it say
 AUTO_MAP_SETTLE = 20  # seconds after a reply is written, so its question cards are on disk
 AUTO_MAP_FILE = os.path.join(os.path.dirname(ROOT), "automaps.json")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+(.+)$")
-_ITEM_REF = re.compile(r"(?:#\d{1,7}\b|\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b)")
+_ITEM_REF = re.compile(r"(?:#\d{1,7}\b|\b(?!(?:UTF|SHA|ISO|HTTPS?|TLS|SSL|RFC|MD|AES|RSA|ES|PEP|IEEE|IPV|UTC|GMT|COVID|X|H)-)"
+                       r"[A-Z][A-Z0-9]{1,9}-\d{1,7}\b)")  # not a version or standard's name
 _ITEM_WORD = re.compile(r"\b(?:PRs?|pull requests?|tickets?|tasks?|issues?)\b", re.I)
 _OPEN_STATUS = re.compile(r"\b(?:open|pending|in progress|in review|needs? review|draft|waiting|blocked|on hold|held|queued|"
                           r"failing|failed|unmerged|not started|to do|todo|needs?|awaiting|approved|ready)\b", re.I)
+_DONE = re.compile(r"\b(?:merged|closed|done|finished|shipped|deployed|released|resolved|fixed|completed?|landed|"
+                   r"cancell?ed|declined|abandoned|superseded)\b", re.I)
+_NEGATED = re.compile(r"\b(?:no|not|nothing|never|without|none|nor|isn't|aren't|wasn't|weren't)\b(?:\s+\w+){0,2}", re.I)
 _WAITING = re.compile(r"\b(?:waiting (?:on|for)|waits? (?:on|for)|blocked)\b", re.I)
 _DEPENDS = re.compile(r"\b(?:after|blocked by|depends on|waits? for|then)\b", re.I)
 
@@ -2132,8 +2143,12 @@ def auto_map_rule(text, questions):
     for line in text.splitlines():
         li = _LIST_ITEM.match(line)
         refs = set(_ITEM_REF.findall(line))
-        if li and (refs or _ITEM_WORD.search(li.group(1))) and _OPEN_STATUS.search(li.group(1)) or _WAITING.search(line):
-            items += 1
+        if li:
+            body = re.sub(r"\bnot (?:yet )?(started|merged)\b", lambda m: "todo" if m.group(1).lower() == "started" else "unmerged",
+                          li.group(1), flags=re.I)
+            said = _NEGATED.sub(" ", body)
+            if not _DONE.search(said) and ((refs or _ITEM_WORD.search(said)) and _OPEN_STATUS.search(said) or _WAITING.search(said)):
+                items += 1
         if len(refs) >= 2 and _DEPENDS.search(line):
             linked |= refs
     n = asked + items
@@ -2188,6 +2203,7 @@ class AutoMapper:
             with _automap_lock:
                 write_json(AUTO_MAP_FILE, st)
         self.seen = set(st["seen"])
+        self.held = {}  # chat -> the reply waiting for its window to end
 
     @staticmethod
     def _names():
@@ -2243,10 +2259,15 @@ class AutoMapper:
                 continue
             last = chats.get(sid) or {}
             if now - (last.get("at") or 0) < AUTO_MAP_EVERY:
-                print(f"auto map: chat {sid[:8]} qualifies ({reason}) but was mapped under "
-                      f"{AUTO_MAP_EVERY // 60} min ago: skipped", file=sys.stderr)
+                if self.held.get(sid) != e["id"]:
+                    print(f"auto map: chat {sid[:8]} qualifies ({reason}) but was mapped under "
+                          f"{AUTO_MAP_EVERY // 60} min ago: held until then", file=sys.stderr)
+                self.held[sid] = e["id"]
+                self.seen.discard(e["id"])  # looked at again each pass; made when the window ends
+                self._save()
                 done.append((sid, "debounced"))
                 continue
+            self.held.pop(sid, None)
             name = automap_name(sid)
             previous = read_map(name)
             print(f"auto map: chat {sid[:8]} reason={reason} items={n} -> maps/{name}.json"
@@ -2258,6 +2279,8 @@ class AutoMapper:
                 if code in (409, 429):
                     self.seen.discard(e["id"])  # look again next time
                     self._save()
+                else:
+                    self._save(sid, dict(last, at=now))  # a failed make starts the window too: no retry on every reply
                 continue
             entries = [x for x in (last.get("entries") or []) if isinstance(x, str)][-19:] + [e["id"]]
             self._save(sid, {"name": name, "at": now, "entry": e["id"], "entries": entries, "reason": reason, "items": n})

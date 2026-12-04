@@ -2457,6 +2457,18 @@ class AutoMaps(unittest.TestCase):
                    "lines up. Planing the edge fixes it for a season; resetting the post fixes it for good. ") * 3
         self.assertEqual(server.auto_map_rule(explain, [])[0], "")
 
+    def test_prose_standards_and_finished_items_never_count(self):
+        intro = ("A long note about the work, written as plain sentences rather than a list of things to do. "
+                 "It mentions problems in passing but asks nothing.\n")
+        prose = intro + "The old build was blocked by a lock file.\nThe import was blocked twice.\nNothing is blocked now.\n"
+        self.assertEqual(server.auto_map_rule(prose, []), ("", 0), "blocked in prose isn't a tracked item")
+        names = intro + "Decode as UTF-8, then hash with SHA-256.\nUse ISO-8601 after HTTP-2 is on.\n"
+        self.assertEqual(server.auto_map_rule(names, []), ("", 0), "standards aren't tickets")
+        merged = intro + "- PR #1 merged, no open comments\n- PR #2 merged, no open comments\n- PR #3 closed, not blocked\n"
+        self.assertEqual(server.auto_map_rule(merged, []), ("", 0), "finished items and negated statuses don't count")
+        opened = intro + "- PR #1 not started\n- PR #2 not yet merged\n- Ticket GARD-9 waiting on the supplier\n"
+        self.assertEqual(server.auto_map_rule(opened, [])[0], "3 open decisions or tracked items")
+
     # ---- the watcher ----
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -2534,7 +2546,22 @@ class AutoMaps(unittest.TestCase):
         other = "1b1b1b1b-1111-2222-3333-444455556666"
         self.reply(3, self.THREE, self.T + 470, sid=other)
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(m.tick(self.T + 530), [(other, "made")], "another chat isn't held up")
+            self.assertEqual(m.tick(self.T + 530), [(self.SID, "debounced"), (other, "made")], "another chat isn't held up")
+            later = self.reply(4, self.THREE, self.T + 600)
+            m.tick(self.T + 640)
+            self.assertEqual(len(self.made), 2, "still inside the window")
+            self.assertEqual(m.tick(self.T + 661), [(self.SID, "made")], "the held chat is made once its window ends")
+        self.assertEqual(self.made[-1]["entry"], later, "from its latest reply")
+
+    def test_a_failed_make_starts_the_window_too(self):
+        m = self.mapper()
+        self.reply(1, self.THREE, self.T)
+        self.answer = (502, {"error": "Claude didn't answer."})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 60), [(self.SID, "failed")])
+            self.answer = (200, {"name": "chat-0a0a0a0a", "made": True})
+            self.reply(2, self.THREE, self.T + 100)
+            self.assertEqual(m.tick(self.T + 130), [(self.SID, "debounced")], "no new call on every reply after a failure")
 
     def test_never_while_that_chats_map_is_being_made(self):
         m = self.mapper()
