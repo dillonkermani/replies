@@ -2443,6 +2443,33 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_group_titles_never_overlap_when_small_sectors_sit_side_by_side(self):
+        name = "moving-house"
+        # a made-up map whose first and last groups are small, so their sectors meet at the top of the ring
+        sizes = (("Pack this week", 1), ("Book the van, then the cleaners", 7), ("Choose for us", 2),
+                 ("Paperwork for the new place (last)", 5), ("Friends helping (they bring the tools)", 13),
+                 ("Finished since the last update", 3))
+        crowded = {"title": "Moving house", "updated": "2099-02-01T08:00:00Z", "chat": SID, "groups": [
+            {"id": f"g{gi}", "title": t, "tone": ("go", "go", "decide", "wait", "info", "info")[gi],
+             "items": [{"id": f"g{gi}i{k}", "title": f"Box number {gi}{k} for the kitchen"} for k in range(n)]}
+            for gi, (t, n) in enumerate(sizes)]}
+        path = os.path.join(self.data, "maps", name + ".json")
+        with open(path, "w") as fh:
+            json.dump(crowded, fh)
+        self.addCleanup(os.remove, path)
+        for w, h in ((1440, 900), (1024, 1031), (390, 844)):
+            ctx, page = self.sized_page(f"/#map={name}", w, h)
+            self.settle(page)
+            boxes = [(g["title"], g["box"]) for g in page.evaluate("__dive.map().groups") if g["box"]]
+            self.assertEqual(len(boxes), len(sizes))
+            for i, (ta, a) in enumerate(boxes):
+                for tb, b in boxes[i + 1:]:
+                    ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+                    iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+                    self.assertFalse(ix > 0 and iy > 0, f"{ta!r} and {tb!r} overlap at {w}x{h}: {a} {b}")
+            self.assertEqual(self.errors, [])
+            ctx.close()
+
     def test_radial_with_no_links_draws_no_edges(self):
         ctx, page = self.sized_page(f"/#map={BAKE_NAME}", 1440, 900)
         self.settle(page)
