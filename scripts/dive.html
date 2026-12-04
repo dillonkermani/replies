@@ -1680,15 +1680,18 @@ function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(
   tries=[['full','side'],['full','stack'],['short','side'],['short','stack'],['mini','side'],['mini','stack'],   // the old places first, so a map that laid out cleanly keeps its layout
     ...['full','short','mini'].flatMap(m=>['inner','left','right'].map(p=>[m,p]))];
   const area=(b,o)=>Math.max(0,Math.min(b.x1,o.x1)-Math.max(b.x0,o.x0)+4)*Math.max(0,Math.min(b.y1,o.y1)-Math.max(b.y0,o.y0)+2);
-  const run=order=>{const placed=[],picks=new Map();let cost=0;
+  const nodes=R.groupsV.map(g=>{const a=g.th+c.phi;return{g,x:c.cx+c.s*R1*Math.cos(a),y:c.cy+c.s*R1*Math.sin(a)}}),
+    onNode=(b,g)=>nodes.some(n=>n.g!==g&&Math.hypot(Math.max(b.x0-n.x,0,n.x-b.x1),Math.max(b.y0-n.y,0,n.y-b.y1))<10.5);   // another group's node and its ring
+  const run=order=>{const placed=[],picks=new Map();let cost=0,real=0;
     for(const g of order){let pick=null,least=1e9,lp=tries[0];
       for(const t of tries){const b=rGBox(g,t[0],c,t[1]),past=Math.max(0,...[[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]].map(([x,y])=>Math.hypot(x-c.cx,y-c.cy)-(c.s-9))),
           off=b.x0<4||b.x1>G.W-4||b.y0<R.bar||b.y1>G.H-4;
-        if(!past&&!off&&!over(b,title)&&!over(b,cap)&&!placed.some(o=>over(b,o))){pick=t;break}
-        const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}   // nothing is clear: the least overlap, the caption giving way first
+        if(!past&&!off&&!over(b,title,10)&&!over(b,cap)&&!onNode(b,g)&&!placed.some(o=>over(b,o))){pick=t;break}
+        const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+(onNode(b,g)?800:0)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}   // nothing is clear: the least overlap, the caption giving way first
       if(!pick){pick=lp;cost+=least}
-      picks.set(g,pick);placed.push(rGBox(g,pick[0],c,pick[1]))}
-    let real=0;for(let i=0;i<placed.length;i++)for(let j=i+1;j<placed.length;j++)if(over(placed[i],placed[j],0)&&Math.min(placed[i].y1,placed[j].y1)>Math.max(placed[i].y0,placed[j].y0))real++;
+      const b=rGBox(g,pick[0],c,pick[1]),hits=o=>Math.min(b.x1,o.x1)>Math.max(b.x0,o.x0)&&Math.min(b.y1,o.y1)>Math.max(b.y0,o.y0);
+      real+=placed.filter(hits).length+(hits(title)?1:0)+(onNode(b,g)?1:0)+(b.x0<0||b.x1>G.W||b.y0<R.bar||b.y1>G.H?1:0);   // what truly collides: other titles, the centre title, a node, the window edge
+      picks.set(g,pick);placed.push(b)}
     return{cost,real,picks,placed}};
   // greedy, so the order matters: two small sectors side by side can leave the later one nowhere to go
   const gs=R.groupsV;let best=null;

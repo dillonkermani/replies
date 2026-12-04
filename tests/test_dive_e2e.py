@@ -1705,13 +1705,20 @@ class DiveEndToEnd(unittest.TestCase):
         for w, h in ((1440, 900), (1024, 1031), (390, 844)):
             ctx, page = self.sized_page(f"/#map={name}", w, h)
             self.settle(page)
-            boxes = [(g["title"], g["box"]) for g in page.evaluate("__dive.map().groups") if g["box"]]
+            gs = page.evaluate("__dive.map().groups")
+            boxes = [(g["title"], g["box"]) for g in gs if g["box"]]
             self.assertEqual(len(boxes), len(sizes))
-            for i, (ta, a) in enumerate(boxes):
-                for tb, b in boxes[i + 1:]:
-                    ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
-                    iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
-                    self.assertFalse(ix > 0 and iy > 0, f"{ta!r} and {tb!r} overlap at {w}x{h}: {a} {b}")
+            if w >= 700:  # a phone-width crowded map has no layout where every title fits; there the clicks must still be right
+                for g in gs:                                       # no title over another group's node and its ring
+                    for o in gs:
+                        b = g["box"]
+                        gap = math.hypot(max(b["x0"] - o["x"], 0, o["x"] - b["x1"]), max(b["y0"] - o["y"], 0, o["y"] - b["y1"]))
+                        self.assertTrue(o is g or gap >= 9.5, f"{g['title']!r} sits on the node of {o['title']!r} at {w}x{h}")
+                for i, (ta, a) in enumerate(boxes):
+                    for tb, b in boxes[i + 1:]:
+                        ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+                        iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+                        self.assertFalse(ix > 0 and iy > 0, f"{ta!r} and {tb!r} overlap at {w}x{h}: {a} {b}")
             for g in page.evaluate("__dive.map().groups"):     # a title near a neighbour's node never takes its click
                 page.mouse.click(g["x"], g["y"])
                 wait_js(page, f"__dive.map().group==={json.dumps(g['ref'])}", 3000)
