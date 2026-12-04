@@ -1751,7 +1751,8 @@ class MapRoutes(unittest.TestCase):
         self.assertEqual(self.check("garden", "water", True)[0], 200)  # writes garden.checks.json, which isn't a map
         code, out = self.call("/api/maps")
         self.assertEqual(code, 200)
-        self.assertEqual(out, {"maps": [{"name": "garden", "title": "Garden plan", "updated": "2099-01-01T09:00:00Z", "items": 2}]})
+        self.assertEqual(out, {"maps": [{"name": "garden", "title": "Garden plan", "updated": "2099-01-01T09:00:00Z", "items": 2,
+                                         "closed": 1}]})
 
     def test_a_map_comes_back_cleaned_with_its_ticks(self):
         code, m = self.get_map("garden")
@@ -1902,6 +1903,32 @@ class MapDecisions(unittest.TestCase):
         for chat in (None, "not-a-session", self.CHAT[:8], 7):
             self.put("shed", dict(self.MAP, chat=chat))
             self.assertIsNone(self.get_map("shed")[1]["chat"], chat)
+
+    def test_closed_out_counts_ticks_full_answers_and_finished_badges_only(self):
+        m = {"title": "Closing", "groups": [{"id": "g", "title": "Go now", "tone": "go", "items": [
+            {"id": "ticked", "title": "Ticked off"},
+            {"id": "merged", "title": "Has a finished badge", "badge": "Merged"},
+            {"id": "said", "title": "Badge that only mentions it", "badge": "Not merged"},
+            {"id": "both", "title": "Two questions, one answered", "questions": [
+                {"id": "a", "question": "First?", "options": [{"label": "Yes"}, {"label": "No"}]},
+                {"id": "b", "question": "Second?", "options": [{"label": "Yes"}, {"label": "No"}]}]},
+            {"id": "one", "title": "One question, answered", "questions": [
+                {"id": "a", "question": "Only?", "options": [{"label": "Yes"}, {"label": "No"}]}]},
+            {"id": "plain", "title": "In a go group, nothing else"}]}]}
+        self.put("closing", m)
+        listed = lambda: next(x for x in self.call("/api/maps")[1]["maps"] if x["name"] == "closing")
+        self.assertEqual((listed()["closed"], listed()["items"]), (1, 6), "only the Merged badge: not the group's tone")
+        self.get_map("closing")
+        self.assertEqual(listed()["closed"], 1, "opening it closes nothing")
+        self.assertEqual(self.call("/api/map/check", {"name": "closing", "id": "ticked", "done": True})[0], 200)
+        self.assertEqual(self.answer({"item": "both", "q": "a", "choice": ["Yes"]}, name="closing")[0], 200)
+        self.assertEqual(self.answer({"item": "one", "q": "a", "other": "Later this week"}, name="closing")[0], 200)
+        self.assertEqual(listed()["closed"], 3, "ticked, merged, one (both still has a question open)")
+        self.assertEqual(self.answer({"item": "both", "q": "b", "choice": ["No"]}, name="closing")[0], 200)
+        self.assertEqual(listed()["closed"], 4)
+        self.assertEqual(self.answer({"item": "one", "q": "a", "clear": True}, name="closing")[0], 200)
+        self.assertEqual(listed()["closed"], 3, "clearing an answer opens the item again")
+        self.assertEqual(server.map_closed(server.read_map("closing"), ["ticked", "gone"], []), {"ticked", "merged"})
 
     def test_answers_are_checked_against_the_map(self):
         self.put("shed", self.MAP)

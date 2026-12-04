@@ -181,7 +181,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mqb{display:block;width:100%;min-height:44px;padding:10px 12px;border-radius:10px;border:1.5px solid #ffffff22;background:#1a2130;color:#eef2f8;
   font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .dv-mqb[aria-pressed=true]{background:color-mix(in srgb,var(--dv-dec) 20%,#1a2130);border-color:var(--dv-dec)}
-.dv-mqb .k{display:inline-block;min-width:22px;margin-right:8px;padding:0 6px;border-radius:6px;background:#ffffff1c;font-size:12.5px;font-weight:800;text-align:center}
+.dv-mqb .k,.dv-mqoth .k{display:inline-block;min-width:22px;margin-right:8px;padding:0 6px;border-radius:6px;background:#ffffff1c;font-size:12.5px;font-weight:800;text-align:center}
 .dv-mqb .l{font-size:15px;font-weight:700}
 .dv-mqb .r{margin-left:8px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--dv-dec)}
 .dv-mqb .g{display:block;margin-top:4px;color:#c8d1e0}
@@ -207,6 +207,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-qdh li{font-size:13.5px;color:#c8d1e0}.dv-qdh .bad{color:#ff7a7a}
 .dv-mw{position:relative;flex:none}
 .dv-mw[hidden]{display:none}
+.dv-mlr{width:1.05em;height:1.05em;margin-right:.35em;vertical-align:-.17em;transform:rotate(-90deg)}
+.dv-mlr circle{fill:none;stroke-width:3}.dv-mlr .t{stroke:currentColor;opacity:.22}.dv-mlr .f{stroke:#e0a458;stroke-linecap:round}.dv-mlr.all .f{stroke:#4cc38a}
 .dv-mb{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);
   color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 @media (hover:hover){.dv-mb:hover{color:var(--ink)}}
@@ -216,6 +218,60 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mb svg{width:15px;height:15px;flex:none}
 @media (max-width:640px){.dv-mb{font-size:0;gap:0}.dv-mb svg{width:18px;height:18px}}  /* a phone's header row is full: the icon alone */
 .dv-ml{left:0;right:auto}
+/* Map v2: a flow toward the map's goal, a hook line on top, and a focus card for one item at a time.
+   The card grows out of its item on the map and shrinks back into it (reduced motion: a cross-fade). */
+#dive.dv-map .dv-top{z-index:7}#dive.dv-map .dv-toast{z-index:8}
+#dive.dv-map .dv-help{top:auto;left:auto;right:max(2.4vmin,env(safe-area-inset-right));bottom:max(2vmin,env(safe-area-inset-bottom))}
+.dv-hook{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));top:64px;max-width:70rem;z-index:2;pointer-events:none}
+.dv-hook[hidden],.dv-hook [hidden]{display:none}
+.dv-hkc{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#9aa4b2;line-height:1.5}
+.dv-hkc b{color:#ececec;font-weight:750}.dv-hkc .cp{color:#E0A458}
+.dv-hkl{display:flex;flex-wrap:wrap;align-items:center;column-gap:14px;row-gap:6px;margin-top:2px}
+.dv-hkq{font:400 clamp(18px,2.1vw,27px)/1.25 "Iowan Old Style","Charter",Georgia,serif;color:#ECECEC;max-width:46rem}
+.dv-hka{display:flex;flex-wrap:wrap;gap:8px;pointer-events:auto}
+.dv-hka button{font:inherit;font-size:14px;font-weight:650;min-height:40px;min-width:40px;padding:0 14px;border-radius:10px;border:1px solid #ffffff26;background:#141a26e8;color:#eef2f8;cursor:pointer}
+.dv-hka .dv-hkgo{border-color:#C59D5F;color:#E0A458;max-width:min(30rem,calc(100vw - 32px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dv-hka .dv-hkgo i{font-style:normal;color:#9aa4b2;font-weight:500}
+.dv-hka button[aria-pressed=true]{background:#C59D5F;color:#0d1117;border-color:transparent}
+.dv-hka button:focus-visible,.dv-mpf button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+.dv-srl{position:absolute;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.dv-veil{position:absolute;inset:0;z-index:5;background:rgba(9,12,17,.6)}
+.dv-veil[hidden]{display:none}
+#dive .dv-mp{left:max(2vmin,calc(50% - 35rem));right:max(2vmin,calc(50% - 35rem));width:auto;top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);
+  bottom:auto;max-height:calc(100% - 64px - 2*max(2vmin,env(safe-area-inset-top)));
+  padding:20px 26px 22px;border-radius:16px;background:#12161d;box-shadow:0 0 0 1px #ffffff1f;z-index:6;transform-origin:0 0;font-size:15.5px}
+.dv-mph{display:flex;align-items:center;gap:10px}.dv-mph .dv-mpg{flex:1;min-width:0}
+#dive .dv-mpx{float:none;margin:-6px -10px 0 0;flex:none}
+.dv-mp .dv-mpn{margin:10px 0 2px;padding:0;background:none;border:0}
+.dv-mp .dv-mpn b{color:#9aa4b2;font-size:11.5px}
+.dv-mp .dv-mpn span{display:block;font:400 clamp(22px,2.5vw,32px)/1.22 "Iowan Old Style","Charter",Georgia,serif;color:#ECECEC}
+.dv-mp .dv-mpt{margin:10px 0 0;font-size:17px;font-weight:650;color:#c9d1d9}
+.dv-mpu{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.dv-mpu>span{font-weight:700;color:#E0A458}
+.dv-mpa button,.dv-mpu button{min-height:40px}
+.dv-mpu button{font:inherit;font-size:14px;font-weight:650;padding:4px 12px;border-radius:9px;border:1px solid #ffffff2a;background:#1a2130;color:#eef2f8;cursor:pointer}
+.dv-mpf{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#dive .dv-mpf .dv-mpd{flex:1 1 12rem;width:auto;margin:0}
+.dv-mpnx{flex:1 1 12rem;font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:4px 12px;border-radius:9px;border:1px solid transparent;background:var(--dv-acc);color:#0b0f17;cursor:pointer}
+.dv-mpnx[hidden]{display:none}
+.dv-mp .dv-mqq{font:400 19px/1.3 "Iowan Old Style","Charter",Georgia,serif}
+/* a question's options side by side: each pro and each con on its own row, so they compare across */
+.dv-mqo{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,1fr));column-gap:10px;row-gap:8px;align-items:stretch}
+.dv-mqb{border-top-width:2px}.dv-mqb.rec{border-top-color:#C59D5F}
+.dv-mqb .oh{display:block}
+.dv-mqb .c0{margin-top:6px}
+.dv-mqoth{margin:0;display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:10px;border:1.5px dashed #ffffff22}
+.dv-mqoth .oh{font-size:15px;font-weight:700;color:#eef2f8}
+.dv-mqoth .dv-mqt{flex:1;margin:0;min-height:64px}
+@supports (grid-template-rows:subgrid){
+  .dv-mqo{row-gap:0}
+  .dv-mqb,.dv-mqoth{grid-row:1/span var(--r,3);display:grid;grid-template-rows:subgrid;align-content:start;row-gap:4px}
+  .dv-mqoth .dv-mqt{grid-row:2/-1}}
+@media (max-width:700px){
+  #dive .dv-mp{left:0;right:0;bottom:0;top:auto;max-height:calc(100% - 112px - max(2vmin,env(safe-area-inset-top)));border-radius:16px 16px 0 0;padding:16px 16px max(18px,env(safe-area-inset-bottom))}
+  .dv-mqo{display:flex;flex-direction:column;gap:8px}
+  .dv-mqb,.dv-mqoth{display:block}.dv-mqoth .dv-mqt{display:block;width:100%;margin-top:6px}
+  .dv-hkq{font-size:19px}}
 @media (prefers-reduced-motion:reduce){.play[data-key].dv-charge{animation:none!important}.dv-help,.dv-toast{transition:none}}
 </style>
 <div id="dive" hidden tabindex="-1" role="application" aria-roledescription="map" aria-label="Dive into this reply">
@@ -239,16 +295,24 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <button type="button" class="dv-x" aria-label="Leave the dive">×</button>
   </div>
   <div class="dv-tune" id="dv-tune" hidden role="dialog" aria-label="Tune the dive"></div>
-  <aside class="dv-mp" hidden role="region" aria-label="Item details">
-   <button type="button" class="dv-mpx" aria-label="Close details">×</button>
-   <div class="dv-mpg"></div><h2 class="dv-mpt"></h2><div class="dv-mps"></div><span class="dv-mpb"></span>
+  <div class="dv-hook" hidden>
+   <div class="dv-hkc"></div>
+   <div class="dv-hkl"><div class="dv-hkq"></div>
+    <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button></div></div>
+  </div>
+  <div class="dv-veil" hidden></div>
+  <aside class="dv-mp" hidden role="dialog" aria-label="Item">
+   <div class="dv-mph"><div class="dv-mpg"></div><button type="button" class="dv-mpx" aria-label="Back to the map">×</button></div>
    <div class="dv-mpn"><b>Next step</b><span></span></div>
+   <h2 class="dv-mpt"></h2><div class="dv-mps"></div><span class="dv-mpb"></span>
    <p class="dv-mpbody"></p><ul class="dv-mpp"></ul>
-   <div class="dv-mpa"><span>Needs first:</span></div>
+   <div class="dv-mpa"><span>Waits on:</span></div>
+   <div class="dv-mpu"><span>Unblocks:</span></div>
    <ul class="dv-mpl"></ul>
    <div class="dv-mqs" hidden></div>
-   <button type="button" class="dv-mpd" aria-pressed="false">Mark done</button>
+   <div class="dv-mpf"><button type="button" class="dv-mpd" aria-pressed="false">Mark done</button><button type="button" class="dv-mpnx">Next decision ›</button></div>
   </aside>
+  <ul class="dv-srl" aria-label="Map items"></ul>
   <aside class="dv-qd" hidden role="dialog" aria-label="Queued answers">
    <button type="button" class="dv-qdx" aria-label="Close queued answers">×</button>
    <div class="dv-qdg">Decisions</div><h2 class="dv-qdt">Queued answers</h2><div class="dv-qdc"></div>
@@ -273,7 +337,7 @@ const HOLD_MS=500,MOVE_TOL=10,TICKS=[.25,.5,.75];       // Android long-press 40
 const PREROLL=.8,CAP_BIAS=.02,GUARD_MS=350;               // captions lead the voice by 20 ms (BT.1359: early is tolerated)
 const SANS='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',MONO='ui-monospace,Menlo,Consolas,monospace';
 // the map, in world units (CSS pixels at zoom 1): card widths, the gaps between cards, each card's shadow margin
-const WID={root:480,callout:420,flow:400,compare:540,code:540,chips:420,list:440,brief:440,hub:250,todo:440,q:440,opt:330,mroot:480,mgroup:380,mitem:400};
+const WID={root:480,callout:420,flow:400,compare:540,code:540,chips:420,list:440,brief:440,hub:250,todo:440,q:440,opt:330,mroot:290,mgroup:230,mitem:300,mlabel:300};
 const GAP=110,DECGAP=130,OPTGAP=90,ROWGAP=18,BLOCKGAP=48,PAD=22,RAD=14,SH=56,CM=2,SETTLE=.15;
 const FRAME_T=1000/60;
 const dv=document.getElementById('dive'),stage=dv.querySelector('.dv-stage'),cv=dv.querySelector('.dv-cv'),fx=dv.querySelector('.dv-fx');
@@ -292,23 +356,29 @@ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.
 // ---------- measurements, read by the E2E test (and handy in devtools) ----------
 const ST={};
 function stReset(){Object.assign(ST,{gpu:ST.gpu||'',intervals:[],frameAt:[],inputLat:[],capLag:[],flashes:[],haptics:ST.haptics||[],decisions:[],seeks:[],
-  launchAt:0,orient:'',fullscreen:false,phase:'idle',renderer:'canvas2d',dpr:0,q:1,draws:0,rasters:0})}
+  launchAt:0,orient:'',fullscreen:false,phase:'idle',renderer:'canvas2d',dpr:0,q:1,draws:0,rasters:0,morphs:[],pulses:[]})}
 stReset();ST.hold={};ST.haptics=[];
 // which renderer draws the page (Canvas 2D rides on it): the E2E holds a GPU to tighter frame times
 ST.gpu=(()=>{try{const c=document.createElement('canvas').getContext('webgl'),e=c&&c.getExtension('WEBGL_debug_renderer_info'),r=e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'';
   const l=c&&c.getExtension('WEBGL_lose_context');if(l)l.loseContext();return String(r||'')}catch(_){return''}})();
+// where a card is drawn: a map's cards glide to a new layout, so their drawn place (px, py) trails their place (x, y)
+const PX=n=>n.px??n.x,PY=n=>n.py??n.y;
 function screenRect(n){const v=view(),z=G.cam.z,r=stage.getBoundingClientRect();
-  return{x:r.left+(n.x-n.w/2-G.cam.x)*z+v.cx,y:r.top+(n.y-n.h/2-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z}}
+  return{x:r.left+(PX(n)-n.w/2-G.cam.x)*z+v.cx,y:r.top+(PY(n)-n.h/2-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z}}
 window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
     focus:G&&G.steps[G.fi]?G.steps[G.fi].id:null,cam:G?G.cam:null,canvas:{w:cv.width,h:cv.height,css:cv.clientWidth,cssH:cv.clientHeight},gate:G&&G.gate?G.gate.node.id:null}))),
   luma:()=>{if(!G)return null;let b='';const out=G.luma.map(f=>{let x='';for(let i=0;i<f.l.length;i+=4096)x+=String.fromCharCode.apply(null,f.l.subarray(i,i+4096));b+=x;return[f.t,f.w,f.h]});return{frames:out,b64:btoa(b)}},
-  nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h,ref:n.ref,al:n.al})):[],
+  nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h,ref:n.ref,al:n.al,st:n.st,layer:n.layer,unb:n.unb,crit:!!n.crit})):[],
   map:()=>{const M=G&&G.map;if(!M||!M.root)return null;const f=G.steps[G.fi];
     return{name:M.name,find:M.find,hide:M.hide,panel:M.panel?M.panel.ref:null,focus:f?f.ref||f.kind:null,done:[...M.done],
       open:M.groups.filter(isOpen).map(g=>g.ref),visible:G.nodes.map(n=>n.ref||n.kind),
       dec:Object.fromEntries([...M.items].filter(([,n])=>n.dq).map(([k,n])=>[k,n.dq.t])),queued:queuedAns().length,
       queue:!QD.el.hidden,zRead:zRead(),moved:!!G.moved,refit:G.refit||null,
-      toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width}}},
+      toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width},
+      mode:M.mode,view:M.view,steps:G.steps.map(n=>n.ref||n.kind),rank:M.rank.map(n=>n.ref),best:bestList().map(n=>n.ref),crit:M.critList.map(n=>n.ref),
+      labels:M.labels.map(l=>({title:l.title,x:l.x,y:l.y})),closed:[...G.map.items.values()].filter(n=>n.done).map(n=>n.ref),card:!MP.el.hidden,moving:!!M.lay||!!G.tgt&&(Math.abs(G.tgt.x-G.cam.x)+Math.abs(G.tgt.y-G.cam.y)>.01||Math.abs(G.tgt.z-G.cam.z)>1e-6),
+      hook:M.hook?{q:M.hook.q,n:M.hook.n?M.hook.n.ref:null,why:M.hook.why}:null,tour:M.tour?{i:M.tour.i,n:M.tour.steps.length,k:M.tour.steps[M.tour.i].k,refs:M.tour.steps[M.tour.i].ns.map(n=>n.ref||n.kind)}:null,
+      counts:M.counts,edges:G.edges.map(e=>[e.a.ref||e.a.kind,e.b.ref||e.b.kind,e.k,!!e.crit])}},
   rect:id=>{const n=G&&G.nodes.find(x=>x.id===id);return n?screenRect(n):null},
   active:()=>!!G};
 function hz(p){ST.haptics.push({t:performance.now(),p});
@@ -377,6 +447,8 @@ function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],
 // a reply's dive and a map share the drawing, camera and tools; only these differ
 function setMode(map){dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
+  HK.el.hidden=true;VEIL.hidden=true;SRL.el.replaceChildren();SRL.sig='';
+  H.prevb.title=map?'Previous best item (Shift+N)':'Previous (←)';H.nextb.title=map?'Next best item (N)':'Next (→)';
   H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=!map;
   if(map){H.find.value='';H.hideb.setAttribute('aria-pressed','false')}
   fitTools()}
@@ -396,7 +468,8 @@ function exitDive(){if(!G)return;if(G.map)flushPend();const g=G;G=null;cancelAni
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
-  if(g.map){MP.el.hidden=true;QD.el.hidden=true;setHashMap('')}
+  if(g.map){MP.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;VEIL.hidden=true;SRL.el.replaceChildren();SRL.sig='';setHashMap('');
+    const fy=fx.getContext('2d');fy.setTransform(1,0,0,1,0,0);fy.clearRect(0,0,fx.width,fx.height)}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
 document.addEventListener('fullscreenchange',()=>{if(G&&ST.fullscreen&&!document.fullscreenElement){if(G.map)ST.fullscreen=false;else exitDive()}});
 H.x.addEventListener('click',exitDive);
@@ -482,7 +555,7 @@ function label(n){const d=n.data||{};if(G&&G.map&&n.kind[0]==='m')return mapLabe
 const MX=document.createElement('canvas').getContext('2d');
 function relayout(){const k=T.v.text;
   for(const n of G.map?G.map.all:G.nodes){n.w=WID[n.kind]*k;MX.setTransform(k,0,0,k,0,0);n.h=drawCard(MX,n)*k}
-  if(G.map){placeMap();G.gen++;G.cache.clear(),G.shade.clear();G.dirty=true;return}
+  if(G.map){refreshMap();G.gen++;G.cache.clear(),G.shade.clear();G.dirty=true;return}
   let x=0;const spine=G.nodes.filter(n=>!n.gate);
   spine.forEach((n,i)=>{if(i)x+=spine[i-1].w/2+GAP*k+n.w/2;n.x=x;n.y=0});
   if(G.gates.length){const hub=G.hub,dw=WID.q*k,ow=WID.opt*k,dx=hub.x+hub.w/2+DECGAP*k+dw/2,ox=dx+dw/2+OPTGAP*k+ow/2;
@@ -548,7 +621,7 @@ function goStep(i){if(!G||!G.steps.length)return;i=clamp(i,0,G.steps.length-1);i
 function setFollow(on,quiet){G.follow=on;if(on&&!quiet&&!G.gate&&G.phase==='narr')G.fi=G.cur;paintTools();G.dirty=true}
 function paintTools(){if(!G)return;H.followb.setAttribute('aria-pressed',String(G.follow));
   H.playb.textContent=G.phase==='narr'&&!G.paused?'Pause':'Play';H.playb.disabled=!G.player;H.doneb.hidden=!G.summary}
-function overview(){if(!G.nodes.length)return;setFollow(false);fitTo(bounds(G.nodes),.94);if(G.map){G.moved=false;G.refit='over'}}
+function overview(){if(!G.nodes.length)return;if(G.map&&G.map.panel)closePanel(true);setFollow(false);fitTo(bounds(G.map?[...G.nodes,...G.map.labels]:G.nodes),.94);if(G.map){G.moved=false;G.refit='over'}}
 function bounds(ns){let l=1e9,t=1e9,r=-1e9,b=-1e9;for(const n of ns){l=Math.min(l,n.x-n.w/2);r=Math.max(r,n.x+n.w/2);t=Math.min(t,n.y-n.h/2);b=Math.max(b,n.y+n.h/2)}return{l,t,r,b}}
 function fitZ(b,frac,max){const s=G.safe;return clamp(Math.min((s.r-s.l)*frac/(b.r-b.l),(s.b-s.t)*frac/(b.b-b.t)),.08,max)}
 function fitTo(b,frac){G.tgt={x:(b.l+b.r)/2,y:(b.t+b.b)/2,z:fitZ(b,frac,2.4)};G.dirty=true}
@@ -591,17 +664,38 @@ function nextGate(after){const i=after?G.gates.indexOf(after):-1;
   if(g){openGate(g,false);return}
   finish()}
 
-// ---------- maps: a mind map read from <data folder>/maps/<name>.json ----------
-// The root (title, summary, progress) on the left, its groups to the right of it, and each group's
-// items to the right of the group. An item's `after` ids are dashed arcs from the items it waits on.
-// No voice: you explore, open an item's details, and tick it done (saved on the Mac). All map text
-// is drawn on the canvas or set as textContent.
-const MAPNAME=/^[a-z0-9][a-z0-9-]{0,39}$/,MAP_OPEN_MAX=25,CARD_BG=[.082,.106,.153];
+// ---------- maps: a map read from <data folder>/maps/<name>.json ----------
+// Drawn as a flow toward the map's goal on the right: each group is a lane, its items stand in columns by
+// how many open items they wait on (`after`), and the longest chain of open items, the critical path, is
+// gold. Each card shows its next step; a gold port says how many items it unblocks. A map with few
+// `after` links is a ranked board instead (decide, quick wins, waiting, on hold), and a narrow screen gets
+// one ranked list. Enter or a click opens an item's focus card, where its decisions are answered. A hook
+// line on top asks the question the map answers first. No voice. All map text is drawn on the canvas or
+// set as textContent.
+const MAPNAME=/^[a-z0-9][a-z0-9-]{0,39}$/,MAP_OPEN_MAX=25,CARD_BG=[.071,.086,.114];
 const TONE_LABEL={go:'Go',wait:'Waiting',decide:'Decide',stop:'Stop',info:'Info'};
+const TONE_W={go:4,decide:3,wait:2,info:1,stop:0};   // a group's weight in an item's value
+const SERIF='"Iowan Old Style","Charter",Georgia,serif',GOLD=[.878,.643,.345];
+const LIST_MAX=700;   // a stage narrower than this shows the map as one ranked list
+// Manim's rate functions (manim/utils/rate_functions.py): every glide, growth and morph eases with one of these
+const sig=x=>1/(1+Math.exp(-x)),SM0=sig(-5);
+const RATE={smooth:t=>clamp((sig(10*(clamp(t,0,1)-.5))-SM0)/(1-2*SM0),0,1),
+  smoother:t=>{t=clamp(t,0,1);return t*t*t*(t*(t*6-15)+10)},
+  rushFrom:t=>2*RATE.smooth(clamp(t,0,1)/2+.5)-1,
+  thereAndBack:t=>{t=clamp(t,0,1);return RATE.smooth(t<.5?2*t:2*(1-t))}};
+// the same curve for the page's own animations (Element.animate), where linear() is supported
+const EASE=(()=>{const p=[];for(let i=0;i<=24;i++)p.push(+RATE.smooth(i/24).toFixed(4));
+  try{if(CSS.supports('transition-timing-function','linear(0, 1)'))return'linear('+p.join(', ')+')'}catch(_){}return'cubic-bezier(.65,0,.35,1)'})();
 const toneC=t=>T.tone[t]||T.acc;
+const NUMW=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCase()+w.slice(1)};
+const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
-  n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),links:f('.dv-mpl'),done:f('.dv-mpd'),qs:f('.dv-mqs')}})();
+  n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),anim:null}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
+const HK=(()=>{const el=q('.dv-hook'),f=s=>el.querySelector(s);return{el,c:f('.dv-hkc'),q:f('.dv-hkq'),go:f('.dv-hkgo'),b:f('.dv-hkb'),n:f('.dv-hkn'),t:f('.dv-hkt'),h:0,qt:''}})();
+const VEIL=q('.dv-veil'),SRL={el:q('.dv-srl'),sig:''};
 const isOpen=g=>g.open||!!(G.map.find&&g.hits);
 function hashMap(){const m=location.hash.match(/(?:^#|&)map=([^&]*)/);let v='';try{v=m?decodeURIComponent(m[1]):''}catch(_){}return MAPNAME.test(v)?v:''}
 function setHashMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));if(name)p.push('map='+name);
@@ -612,11 +706,13 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   stReset();ST.launchAt=performance.now();
   dv.hidden=false;document.documentElement.classList.add('dv-open');
   G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
-    ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false}});
+    ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
+    mode:'flow',view:'',rank:[],crit:new Set(),critList:[],critTail:null,labels:[],pool:new Map(),rules:[],lay:null,layDelay:0,laidOut:false,
+    hook:null,ring:null,route:null,tour:null,pulses:[],counts:{}}});
   const me=G;setMode(true);setHashMap(name);
   H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
-  H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap a group to open or fold it · tap an item for its details · drag to explore · pinch to zoom'
-    :'<kbd>↑</kbd><kbd>↓</kbd> move · <kbd>←</kbd><kbd>→</kbd> out and in · <kbd>Enter</kbd> details · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> close';
+  H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap an item to open it · drag to explore · pinch to zoom'
+    :'<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move · <kbd>N</kbd> next best · <kbd>Enter</kbd> open · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> back';
   H.help.classList.remove('gone');
   if(btn)try{if(dv.requestFullscreen){await dv.requestFullscreen({navigationUI:'hide'});ST.fullscreen=true}   // only from a click: a link can't go full screen
     else if(dv.webkitRequestFullscreen){dv.webkitRequestFullscreen();ST.fullscreen=true}}catch(_){}
@@ -638,7 +734,7 @@ function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.
         questions:arr(it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:str(x.header),question:x.question,multi:x.multi===true,
           options:arr(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:str(o.gist),
             pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string')}))}))};
-      const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn});
+      const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size});
       n.text=[item.title,item.subtitle,item.badge,item.action,item.body,...item.points,...item.links.map(l=>str(l.label)),gn.title,
         ...item.questions.flatMap(x=>[x.header,x.question,...x.options.map(o=>o.label)])].join('\n').toLowerCase();
       M.items.set(iid,n);gn.kids.push(n)}
@@ -647,35 +743,142 @@ function buildMap(m){const M=G.map,str=v=>typeof v==='string'?v:'',arr=v=>Array.
   for(const x of arr(m.checked))if(M.items.has(x))M.done.add(x);
   M.chat=m.chat&&typeof m.chat==='object'?{title:str(m.chat.title),open:m.chat.open===true}:null;
   M.ans=new Map(arr(m.answers).filter(a=>a&&M.items.has(a.item)).map(a=>[ansKey(a.item,a.q),a]));
-  refreshMap();relayout();G.phase='map';ST.phase='map';computeSafe();G.helpAt=performance.now()+7000;
+  // Flow needs `after` links: with few of them a flow is one tall column, so the map is a ranked board.
+  // Counted over every item, closed or not, and decided when the map opens: progress never reshapes it.
+  let links=0;for(const n of M.items.values())links+=n.it.after.filter(a=>a!==n.ref&&M.items.has(a)).length;
+  M.mode=links>=2&&links>=.15*M.total?'flow':'board';
+  HK.el.hidden=false;relayout();G.phase='map';ST.phase='map';computeSafe();G.helpAt=performance.now()+7000;
   G.fi=0;setFollow(false);G.tgt=mapOpenTarget();G.moved=false;G.refit='open';Object.assign(G.cam,G.tgt);announce();paintSend();if(T.panel.hidden)dv.focus({preventScroll:true});G.dirty=true}
-// what shows: the root and every group; a group's items when it's open (or holds a filter match),
-// minus finished ones under Hide done. Tree order is also the arrow keys' order.
-function refreshMap(){const M=G.map,f=M.find.split(/\s+/).filter(Boolean),has=t=>f.every(w=>t.includes(w)),keep=G.steps[G.fi];
+
+// ---------- what each item is: its state, what it waits on and unblocks, its value ----------
+// ready: nothing open before it; decide: an open question (or a decide group's item without one);
+// waiting: in other hands (a wait group, or a next step that starts "Nothing" or "Wait"); on hold: a stop
+// group, a hold badge, or "Nothing until"; blocked: an open item it waits on; done: ticked.
+// Closed out, the one rule the maps list and the map share (reply-audio-server.py's map_closed()): ticked done,
+// every question on it answered (queued or sent), or a badge that says it's finished. Looking at an item
+// never closes it, and neither does its group's tone (go means ready to go).
+const CLOSED_BADGE=/^\W*(done|merged|closed|shipped|complete|completed|resolved)\W*$/i;
+function closedWhy(n){const M=G.map,it=n.it;if(M.done.has(n.ref))return'ticked';if(CLOSED_BADGE.test(it.badge||''))return'badge';
+  return it.questions.length&&it.questions.every(x=>{const a=M.ans.get(ansKey(n.ref,x.id));return a&&(a.choice.length||a.other)})?'answered':null}
+function derive(){const M=G.map,its=[...M.items.values()];
+  for(const n of its){n.deps=n.it.after.map(a=>M.items.get(a)).filter(p=>p&&p!==n);n.outs=[];n.rel=null}
+  for(const n of its)for(const p of n.deps)if(!p.outs.includes(n))p.outs.push(n);
+  for(const n of its){const it=n.it,a=it.action;n.need=n.deps.filter(p=>!p.done).length;
+    n.st=n.done?'done':n.need?'blocked':n.tone==='stop'||/\bhold\b/i.test(it.badge)||/^\s*(nothing until|on hold|parked)\b/i.test(a)?'hold'
+      :n.tone==='wait'||/^\s*(nothing|wait)\b/i.test(a)?'wait':n.dq&&n.dq.k==='open'||n.tone==='decide'&&!n.dq?'decide':'ready'}
+  // a column: how many open items stand before it, at most (a loop in `after` counts once)
+  const lay=new Map(),depth=n=>{if(lay.has(n))return lay.get(n);lay.set(n,0);let d=0;for(const p of n.deps)if(!p.done)d=Math.max(d,depth(p)+1);lay.set(n,d);return d};
+  for(const n of its)n.layer=n.done?0:depth(n);
+  // unblocks: the open items that wait on it, directly or further down
+  for(const n of its){const seen=new Set(),st=[n];while(st.length)for(const o of st.pop().outs)if(!o.done&&o!==n&&!seen.has(o)){seen.add(o);st.push(o)}
+    n.frees=seen;n.unb=n.done?0:seen.size}
+  // the critical path: the longest chain of open items, from an item that's free to start
+  const run=new Map(),len=n=>{if(run.has(n))return run.get(n);run.set(n,1);let b=1;for(const o of n.outs)if(!o.done)b=Math.max(b,1+len(o));run.set(n,b);return b};
+  let head=null;for(const n of its)if(!n.done&&!n.need&&(!head||len(n)>len(head)))head=n;
+  M.crit=new Set();M.critList=[];
+  if(head&&len(head)>=2)for(let c=head;c;){M.crit.add(c);M.critList.push(c);c=c.outs.filter(o=>!o.done&&!M.crit.has(o)).sort((a,b)=>len(b)-len(a))[0]||null}
+  M.critTail=M.critList.length>=2?M.critList[M.critList.length-1]:null;
+  for(const n of its){n.crit=M.crit.has(n);n.val=10*n.unb+(n.crit?6:0)+(TONE_W[n.tone]??1)+(n.dq&&n.dq.k==='open'?1:0)}
+  M.rank=its.filter(n=>!n.done).sort((a,b)=>b.val-a.val||words(a)-words(b)||a.idx-b.idx);
+  const c=k=>its.filter(n=>n.st===k).length;
+  M.counts={ready:c('ready'),decide:c('decide'),waiting:c('wait'),hold:c('hold'),blocked:c('blocked'),path:M.critList.length,done:M.doneN,total:M.total}}
+// what an item belongs with: everything it waits on and everything waiting on it, all the way along
+function relOf(f){if(f.rel)return f.rel;const r=new Set([f,...f.frees]),st=[f];
+  while(st.length)for(const p of st.pop().deps)if(!r.has(p)){r.add(p);st.push(p)}return f.rel=r}
+const mapView=()=>G.W&&G.W<LIST_MAX?'list':G.map.mode;
+// N: the best next items (ready or to decide, most valuable first), wherever they are
+function bestList(){const M=G&&G.map;if(!M)return[];const c=M.rank.filter(n=>n.st==='ready'||n.st==='decide');return c.length?c:M.rank}
+
+// what shows: the goal and, in a flow, every group's lane with its items when it's open (or holds a
+// filter match); on a board or a list, every item. Hide done takes the finished ones off.
+function refreshMap(snap){const M=G.map,f=M.find.split(/\s+/).filter(Boolean),has=t=>f.every(w=>t.includes(w)),keep=G.steps[G.fi];
   M.doneN=0;
   for(const g of M.groups){g.hits=0;g.doneN=0;
-    for(const n of g.kids){n.done=M.done.has(n.ref);n.dq=decState(n);if(n.done){M.doneN++;g.doneN++}
-      n.need=n.it.after.filter(a=>M.items.has(a)&&!M.done.has(a)).length;n.hit=f.length>0&&has(n.text);if(n.hit)g.hits++}
+    for(const n of g.kids){n.why=closedWhy(n);n.done=!!n.why;n.dq=decState(n);if(n.done){M.doneN++;g.doneN++}
+      n.hit=f.length>0&&has(n.text);if(n.hit)g.hits++}
     g.hit=f.length>0&&(g.hits>0||has(g.text))}
-  M.root.hit=true;
+  M.root.hit=true;derive();
   const N=[M.root],E=[];
-  for(const g of M.groups){N.push(g);E.push({a:M.root,b:g,k:'mtree'});if(!isOpen(g))continue;
-    for(const n of g.kids)if(!(M.hide&&n.done)){N.push(n);E.push({a:g,b:n,k:'mtree'})}}
-  const vis=new Set(N);
-  for(const n of N)if(n.kind==='mitem')for(const a of n.it.after){const p=M.items.get(a);if(p&&p!==n&&vis.has(p))E.push({a:p,b:n,k:'mdep'})}
-  for(const n of M.all){const sig=n.kind==='mroot'?String(M.doneN):n.kind==='mgroup'?n.doneN+'|'+isOpen(n):n.done+'|'+n.need+'|'+(n.dq?n.dq.t:'');   // redraw a card only when it changed
+  if(mapView()==='flow'){for(const g of M.groups){N.push(g);if(isOpen(g))for(const n of g.kids)if(!(M.hide&&n.done))N.push(n)}}
+  else for(const n of M.items.values())if(!(M.hide&&n.done))N.push(n);
+  const vis=new Set(N),cp=new Set(M.critList.slice(1).map((n,i)=>M.critList[i].ref+'>'+n.ref));
+  for(const n of N)if(n.kind==='mitem'&&!n.done)for(const p of n.deps)if(vis.has(p)&&!p.done)E.push({a:p,b:n,k:'mdep',crit:cp.has(p.ref+'>'+n.ref)});
+  if(M.critTail&&vis.has(M.critTail))E.push({a:M.critTail,b:M.root,k:'mgoal',crit:true});
+  for(const n of M.all){const sig=n.kind==='mroot'?String(M.doneN):n.kind==='mgroup'?n.doneN+'|'+isOpen(n)
+      :[n.why,n.st,n.need,n.unb,n.crit,n.dq?n.dq.t:''].join('|');   // redraw a card only when it changed
     if(n.sig!==sig){if(n.sig!==undefined)G.cache.delete(n);n.sig=sig}}
-  G.nodes=N;G.edges=E;G.steps=N;let i=N.indexOf(keep);if(i<0&&keep&&keep.group)i=N.indexOf(keep.group);G.fi=Math.max(0,i);G.dirty=true}
-function placeMap(){const k=T.v.text,M=G.map,r=M.root,gw=WID.mgroup*k,iw=WID.mitem*k,RG=16*k,BG=44*k,vis=new Set(G.nodes);
-  r.x=0;r.y=0;const gx=r.w/2+150*k+gw/2,ix=gx+gw/2+120*k+iw/2;
-  const blocks=M.groups.map(g=>{const kids=g.kids.filter(n=>vis.has(n)),ih=kids.reduce((s,n)=>s+n.h,0)+RG*Math.max(0,kids.length-1);return{g,kids,ih,bh:Math.max(g.h,ih)}});
-  let y=-(blocks.reduce((s,b)=>s+b.bh,0)+BG*Math.max(0,blocks.length-1))/2;
-  for(const b of blocks){b.g.x=gx;b.g.y=y+b.bh/2;let iy=y+b.bh/2-b.ih/2;for(const n of b.kids){n.x=ix;n.y=iy+n.h/2;iy+=n.h+RG}y+=b.bh+BG}
-  G.dirty=true}
-function mapAlpha(n){const M=G.map;if(n.kind==='mroot')return 1;if(M.find)return n.hit?n.done?.6:1:.22;return n.done?.42:1}
-function mapLabel(n){const M=G.map;if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} done`;
-  const k=n.kids?n.kids.length:0;if(n.kind==='mgroup')return `${TONE_LABEL[n.tone]}: ${n.title}. ${n.doneN} of ${k} done${k?isOpen(n)?', open':', folded':''}`;
-  const it=n.it;return `${it.title}${n.done?', done':n.need?`, needs ${n.need} first`:''}${it.action?'. Next step: '+it.action:''}${n.dq?'. '+n.dq.t:''}`}
+  G.nodes=N;G.edges=E;placeMap(keep,snap);paintHook();paintSR();G.dirty=true}
+// where everything goes, in world units; cards then glide there from where they are
+function placeMap(keep,snap){const M=G.map,k=T.v.text,v=mapView(),vis=new Set(G.nodes),items=G.nodes.filter(n=>n.kind==='mitem'),L=[],rules=[];
+  const iw=WID.mitem*k,CG=56*k,SG=20*k,RG=14*k,LG=34*k,HEAD=44*k,r=M.root;
+  const label=(t,x,y)=>{let l=M.pool.get(t);if(!l){l={kind:'mlabel',title:t,id:'l:'+t,al:1,w:WID.mlabel*k,h:26*k};M.pool.set(t,l)}
+    l.w=WID.mlabel*k;l.h=26*k;l.x=x;l.y=y;L.push(l)};
+  const stack=(ns,x,y)=>{for(const n of ns){n.x=x;n.y=y+n.h/2;y+=n.h+RG}return y-RG};   // returns the bottom
+  const rankOf=new Map(M.rank.map((n,i)=>[n,i])),byRank=(a,b)=>(rankOf.get(a)??1e9)-(rankOf.get(b)??1e9)||a.idx-b.idx;
+  const colName=c=>c===0?'Ready now':c===1?'Freed next':`After ${c} steps`;
+  if(v==='flow'){
+    const gw=WID.mgroup*k,open=items.filter(n=>!n.done),maxL=open.reduce((m,n)=>Math.max(m,n.layer),0),anyDone=items.some(n=>n.done);
+    // Ready now packs into up to three sub-columns when a lane holds many; items that unblock something
+    // stand in the rightmost, so their links run straight on
+    const most=Math.max(0,...M.groups.map(g=>g.kids.filter(n=>vis.has(n)&&!n.done&&n.layer===0).length)),sub=most>4?Math.min(3,Math.ceil(most/4)):1;
+    const left=[];let x=gw/2+CG;for(let c=0;c<=maxL;c++){left.push(x);x+=(c===0?sub*iw+(sub-1)*SG:iw)+CG}
+    const doneX=anyDone?x:null;if(anyDone)x+=iw+CG;
+    left.forEach((lx,c)=>label(colName(c),lx+iw/2,HEAD/2));if(anyDone)label('Done',doneX+iw/2,HEAD/2);
+    let y=HEAD;
+    for(const g of M.groups){const cells=new Map();for(const n of g.kids)if(vis.has(n)){const c=n.done?'d':n.layer;if(!cells.has(c))cells.set(c,[]);cells.get(c).push(n)}
+      let bottom=y+g.h;
+      for(const [c,ns] of cells){ns.sort(byRank);
+        if(c==='d'){bottom=Math.max(bottom,stack(ns,doneX+iw/2,y));continue}
+        if(c===0&&sub>1){ns.sort((a,b)=>(a.unb>0)-(b.unb>0)||byRank(a,b));const rows=Math.ceil(ns.length/sub);
+          for(let s=0;s<sub;s++)bottom=Math.max(bottom,stack(ns.slice(s*rows,(s+1)*rows),left[0]+s*(iw+SG)+iw/2,y));continue}
+        bottom=Math.max(bottom,stack(ns,left[c]+iw/2,y))}
+      g.x=0;g.y=y+g.h/2;rules.push(bottom+LG/2);y=bottom+LG}
+    rules.pop();
+    r.x=x+r.w/2;r.y=Math.max(HEAD+r.h/2,(HEAD+y-LG)/2)}
+  else if(v==='board'){
+    const cols=[['decide','Decide'],['ready','Quick wins'],['blocked','After another'],['wait','Waiting on others'],['hold','On hold'],['done','Done']]
+      .map(([s,t])=>[t,items.filter(n=>n.st===s)]).filter(c=>c[1].length);
+    const rowsMax=Math.max(4,Math.ceil(Math.sqrt(items.length*1.5)));let x=iw/2,bottom=HEAD;
+    for(const [t,ns] of cols){ns.sort(t==='Quick wins'?(a,b)=>words(a)-words(b)||byRank(a,b):byRank);const subs=Math.ceil(ns.length/rowsMax);
+      label(t,x+(subs-1)*(iw+SG)/2,HEAD/2);
+      for(let s=0;s<subs;s++){bottom=Math.max(bottom,stack(ns.slice(s*rowsMax,(s+1)*rowsMax),x,HEAD));x+=iw+SG}
+      x+=CG-SG}
+    r.x=x-iw/2+r.w/2;r.y=Math.max(HEAD+r.h/2,(HEAD+bottom)/2)}
+  else{   // one ranked list: what's ready first, most valuable on top, then the rest in the order it frees up
+    const open=items.filter(n=>!n.done),maxL=open.reduce((m,n)=>Math.max(m,n.layer),0);
+    const secs=[['Ready now',open.filter(n=>n.st==='ready'||n.st==='decide')]];
+    for(let c=1;c<=maxL;c++)secs.push([colName(c),open.filter(n=>n.st==='blocked'&&n.layer===c)]);
+    secs.push(['Waiting on others',open.filter(n=>n.st==='wait')],['On hold',open.filter(n=>n.st==='hold')],['Done',items.filter(n=>n.done)]);
+    let y=0;for(const [t,ns] of secs){if(!ns.length)continue;ns.sort(byRank);label(t,0,y+13*k);y=stack(ns,0,y+30*k)+LG}
+    r.x=0;r.y=y+r.h/2}
+  M.labels=L;M.rules=rules;M.view=v;
+  // reading order: Home, End, PageUp and PageDown, and the screen-reader list
+  const st=v==='flow'?[...M.groups.flatMap(g=>[g,...g.kids.filter(n=>vis.has(n)).sort((a,b)=>a.x-b.x||a.y-b.y)]),r]
+    :[...items.slice().sort((a,b)=>v==='list'?a.y-b.y:a.x-b.x||a.y-b.y),r];
+  G.steps=st;let i=st.indexOf(keep);
+  if(i<0&&keep&&keep.kind==='mitem'){const g=keep.group;i=st.indexOf(g);if(i<0)i=st.findIndex(n=>n.kind==='mitem'&&(rankOf.get(n)??1e9)>=(rankOf.get(keep)??1e9))}
+  G.fi=Math.max(0,i);
+  // the glide: what moved slides to its new place (reduced motion: it fades out there and back in)
+  const now=performance.now(),moving=[];
+  for(const n of [...G.nodes,...L]){const fresh=n.px===undefined||!n.vis;n.vis=true;
+    if(fresh||snap||!M.laidOut){n.px=n.x;n.py=n.y;if(fresh&&M.laidOut&&!snap)n.al=0;continue}
+    if(Math.abs(n.px-n.x)>.5||Math.abs(n.py-n.y)>.5)moving.push(n)}
+  for(const n of [...M.all,...M.pool.values()])if(!vis.has(n)&&!L.includes(n))n.vis=false;
+  if(moving.length){if(calm()){for(const n of moving){n.px=n.x;n.py=n.y;n.al=0}M.lay=null}
+    else{for(const n of moving){n.fx=n.px;n.fy=n.py}M.lay={t0:now+M.layDelay,dur:720,ns:moving}}}
+  else if(snap)M.lay=null;
+  M.layDelay=0;M.laidOut=true;G.dirty=true}
+function mapAlpha(n){const M=G.map;if(n.kind==='mroot')return 1;if(n.kind==='mlabel')return M.find?.35:.9;
+  let a=M.find?n.hit?n.done?.6:1:.22:n.done?.42:1;
+  const t=M.tour&&M.tour.steps[M.tour.i];if(t)return Math.min(a,t.set.has(n)?1:.26);
+  // depth of field: once you step to an item, what it doesn't touch steps back
+  const f=G.steps[G.fi];if(!M.find&&G.follow&&!M.panel&&f&&f.kind==='mitem'&&n!==f)a=Math.min(a,relOf(f).has(n)?1:n.group===f.group?.55:.3);
+  return a}
+const ST_LABEL={ready:'Ready',decide:'Decide',wait:'Waiting',hold:'On hold',blocked:'Blocked',done:'Done'};
+function mapLabel(n){const M=G.map;if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} closed`;
+  const k=n.kids?n.kids.length:0;if(n.kind==='mgroup')return `${TONE_LABEL[n.tone]}: ${n.title}. ${n.doneN} of ${k} closed${k?isOpen(n)?', open':', folded':''}`;
+  const it=n.it;return `${it.title}. ${n.st==='blocked'?`Waits on ${n.need} first`:ST_LABEL[n.st]||''}${n.crit?', on the critical path':''}${n.unb?`, unblocks ${n.unb}`:''}`
+    +`${it.action?'. Next step: '+it.action:''}${n.dq?'. '+n.dq.t:''}`}
 // Readable: the camera never goes so far out that card text drops under READ_PX on screen. The smallest
 // body text on a map card is MAP_BODY_PX at zoom 1 (times the Card text slider). Overview alone may go
 // further out, to show the whole map.
@@ -685,88 +888,197 @@ const zRead=()=>READ_PX/(MAP_BODY_PX*T.v.text);
 function frameOn(b,f,z){const s=G.safe,hw=(s.r-s.l)*.47/z,hh=(s.b-s.t)*.47/z;
   const ax=(lo,hi,fc,fh,half)=>hi-lo<=2*half?(lo+hi)/2:fh>=half?fc:clamp((lo+hi)/2,fc+fh-half,fc-fh+half);
   return{x:ax(b.l,b.r,f.x,f.w/2,hw),y:ax(b.t,b.b,f.y,f.h/2,hh)}}
-// Opening (and a window resize before you move): the whole map if its text stays readable; else the
-// root with its groups, or with the first group, or the root alone at the readable zoom.
-function mapOpenTarget(){const M=G.map,zr=zRead(),r=M.root,mid=b=>({x:(b.l+b.r)/2,y:(b.t+b.b)/2}),all=bounds(G.nodes),zAll=fitZ(all,.94,2.4);
+// Opening (and a window resize before you move): the whole map if its text stays readable; else, at the
+// readable zoom, its start: the first lane and Ready column, or the top of the list.
+function mapOpenTarget(){const M=G.map,zr=zRead(),all=bounds([...G.nodes,...M.labels]),mid=b=>({x:(b.l+b.r)/2,y:(b.t+b.b)/2}),zAll=fitZ(all,.94,Math.min(2.4,1.6*T.v.zoom));
   if(zAll>=zr)return Object.assign(mid(all),{z:zAll});
-  for(const set of [[r,...M.groups],[r,M.groups[0]]]){const b=bounds(set.filter(Boolean)),z=fitZ(b,.94,Math.max(zr,1.2*T.v.zoom));if(z>=zr)return Object.assign(mid(b),{z})}
-  return Object.assign(frameOn(bounds([r,...M.groups]),r,zr),{z:zr})}
+  const first=G.steps[0]||M.root;
+  if(M.view==='list'){const z=Math.max(zr,fitZ({l:all.l,r:all.r,t:all.t,b:all.t+1},.86,1.1*T.v.zoom));return Object.assign(frameOn(all,first,z),{z})}
+  return Object.assign(frameOn(all,first,zr),{z:zr})}
 // a resize or rotation: fitted views fit again; once you've panned or zoomed, the point at the centre stays put
-function mapResize(){if(!G||!G.map||G.phase!=='map')return;
-  if(G.follow){const f=followTarget();if(f){G.tgt=f;Object.assign(G.cam,f)}}
-  else if(!G.moved){if(G.refit==='open')G.tgt=mapOpenTarget();else if(G.refit==='find'&&G.map.find)findFit();else fitTo(bounds(G.nodes),.94);Object.assign(G.cam,G.tgt)}
+function mapResize(){if(!G||!G.map||G.phase!=='map')return;if(mapView()!==G.map.view)refreshMap(true);
+  if(G.map.tour){tourGo(G.map.tour.i);Object.assign(G.cam,G.tgt)}
+  else if(G.follow){const f=followTarget();if(f){G.tgt=f;Object.assign(G.cam,f)}}
+  else if(!G.moved){if(G.refit==='open')G.tgt=mapOpenTarget();else if(G.refit==='find'&&G.map.find)findFit();else fitTo(bounds([...G.nodes,...G.map.labels]),.94);Object.assign(G.cam,G.tgt)}
   else{G.cam.z=clamp(G.cam.z,zRead(),4);G.tgt=Object.assign({},G.cam)}
-  G.still=0;G.dirty=true}
-// the camera: the root with its groups; a group with its items; an item beside its group (or alone on a narrow screen)
+  G.ctw=null;G.still=0;G.dirty=true}
+// the camera: the goal; a lane with its items; an item with what it waits on and what waits on it
 function mapTarget(n){const zm=T.v.zoom,zr=zRead(),mid=b=>({x:(b.l+b.r)/2,y:(b.t+b.b)/2});
-  if(n.kind==='mroot'){const b=bounds(G.nodes.filter(c=>c.kind!=='mitem')),z=Math.max(fitZ(b,.94,1.2*zm),zr);return Object.assign(frameOn(b,n,z),{z})}
-  if(n.kind==='mgroup'){const b=bounds([n,...n.kids.filter(c=>G.steps.includes(c))]),row={l:b.l,r:b.r,t:n.y-n.h/2,b:n.y+n.h/2},zAll=fitZ(b,.94,1.2*zm),zRow=fitZ(row,.94,1.2*zm);
-    if(zAll>=.6*zRow&&zAll>=zr)return Object.assign(mid(b),{z:zAll});
-    const z=Math.max(.6*zRow,zr);return Object.assign(frameOn(row,n,z),{z})}
-  const g=n.group,span={l:g.x-g.w/2,r:n.x+n.w/2,t:n.y-n.h/2,b:n.y+n.h/2},zSpan=fitZ(span,.94,1.1*zm),zOne=fitZ({l:n.x-n.w/2,r:n.x+n.w/2,t:span.t,b:span.b},.9,1.1*zm);
-  if(zSpan>=.7*zOne)return zSpan>=zr?{x:(span.l+span.r)/2,y:n.y,z:zSpan}:Object.assign(frameOn(span,n,zr),{z:zr});
+  if(n.kind==='mroot'){const z=Math.max(fitZ(bounds([n]),.7,1.1*zm),zr);return{x:n.x,y:n.y,z}}
+  if(n.kind==='mgroup'){const b=bounds([n,...n.kids.filter(c=>G.steps.includes(c))]),zAll=fitZ(b,.94,1.1*zm);
+    if(zAll>=zr)return Object.assign(mid(b),{z:zAll});return Object.assign(frameOn(b,n,zr),{z:zr})}
+  const near=[n,...n.deps,...n.outs].filter(c=>G.steps.includes(c)),b=bounds(near),zN=fitZ(b,.94,1.1*zm),zOne=fitZ(bounds([n]),G.map.view==='list'?.86:.6,1.1*zm);
+  if(near.length>1&&zN>=.75*zOne&&zN>=zr)return Object.assign(mid(b),{z:zN});
   return{x:n.x,y:n.y,z:Math.max(zOne,zr)}}
-function mapGo(i){const n=G.steps[i];G.fi=i;setFollow(true,true);
-  if(G.map.panel){if(n.kind==='mitem')showPanel(n);else closePanel(true)}   // open details follow the focus
+function mapGo(i){const M=G.map,n=G.steps[i];G.fi=i;setFollow(true,true);
+  if(n.kind==='mitem')M.route={n,t0:performance.now()};
+  if(M.panel){if(n.kind==='mitem')showPanel(n);else closePanel(true)}   // an open card follows the focus
   announce();G.dirty=true}
+// the arrow keys move to the nearest card that way, as the eye would
+function spatial(dir){const f=G.steps[G.fi];if(!f)return;let best=null,bs=Infinity;
+  if(G.map.view==='list'&&(dir==='l'||dir==='r'))dir=dir==='l'?'u':'d';
+  for(const n of G.steps){if(n===f)continue;const dx=n.x-f.x,dy=n.y-f.y,h=dir==='l'||dir==='r';
+    const along=dir==='r'?dx:dir==='l'?-dx:dir==='d'?dy:-dy,across=Math.abs(h?dy:dx);
+    if(along<=4)continue;const s=along+2.2*across;if(s<bs){bs=s;best=n}}
+  if(best)goStep(G.steps.indexOf(best))}
+function showItem(n){const M=G.map;if(M.view==='flow'&&!isOpen(n.group))setOpen(n.group,true);if(M.hide&&n.done)setHide(false);return G.steps.indexOf(n)}
+function best(dir){const M=G.map,list=bestList();if(!list.length)return;const cur=G.steps[G.fi],i=G.follow?list.indexOf(cur):-1;   // the first press: the best one
+  const n=list[i<0?dir>0?0:list.length-1:(i+dir+list.length)%list.length],j=showItem(n);if(j<0)return;
+  goStep(j);if(M.panel)showPanel(n);H.sr.textContent=`Next best: ${mapLabel(n)}`}
 function mapAct(a){const M=G.map,n=G.steps[G.fi];if(!n||G.phase!=='map')return;
   if(a==='find'){H.find.focus();H.find.select();return}
   if(a==='hide'){setHide(!M.hide);return}
-  if(a==='u'||a==='prev'){goStep(G.fi-1);return}
-  if(a==='d'||a==='next'){goStep(G.fi+1);return}
+  if(M.tour&&!M.panel){if(a==='r'||a==='d'||a==='space'||a==='ok'||a==='next'){if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)}
+    else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
+  if(a==='best'||a==='bestback'){best(a==='best'?1:-1);return}
+  if(M.panel){   // the card: ← → the item before and after, ↑ ↓ scroll it, Enter the next decision
+    if(a==='l'||a==='r'){const its=G.steps.filter(c=>c.kind==='mitem'),i=its.indexOf(M.panel),c=its[(i+(a==='r'?1:-1)+its.length)%its.length];if(c)openItem(c);return}
+    if(a==='u'||a==='d'){MP.el.scrollBy({top:a==='d'?120:-120,behavior:calm()?'auto':'smooth'});return}
+    if(a==='ok'){nextDecision();return}}
+  if(a==='l'||a==='r'||a==='u'||a==='d'){
+    if(a==='r'&&n.kind==='mgroup'&&!isOpen(n)&&n.kids.length){setOpen(n,true);const c=G.steps.find(x=>x.group===n);if(c)goStep(G.steps.indexOf(c));return}
+    spatial(a);return}
+  if(a==='prev'){goStep(G.fi-1);return}if(a==='next'){goStep(G.fi+1);return}
   if(a==='first'){goStep(0);return}if(a==='last'){goStep(G.steps.length-1);return}
-  if(a==='l'){const p=n.kind==='mitem'?n.group:n.kind==='mgroup'?M.root:null;if(p)goStep(G.steps.indexOf(p));return}
-  if(a==='r'){if(n.kind==='mroot'&&M.groups.length)goStep(G.steps.indexOf(M.groups[0]));
-    else if(n.kind==='mgroup'&&n.kids.length){if(!isOpen(n))setOpen(n,true);const c=n.kids.find(x=>G.steps.includes(x));if(c)goStep(G.steps.indexOf(c))}
-    return}
   if(a==='ok'){if(n.kind==='mitem')showPanel(n);else if(n.kind==='mgroup')setOpen(n,!isOpen(n));else overview();return}
   if(a==='space'){if(n.kind==='mitem')toggleDone(n);else if(n.kind==='mgroup')setOpen(n,!isOpen(n));return}
-  if(/^[1-4]$/.test(a)){const p=M.panel;if(!p||!p.it.questions.length)return;   // in the panel: an option of the question you're on
-    const ae=document.activeElement,sec=ae&&ae.closest&&ae.closest('.dv-mq');qPick(p,sec?+sec.dataset.qi:clamp(M.qf,0,p.it.questions.length-1),+a-1)}}
+  if(/^[1-5]$/.test(a)){let p=M.panel;if(!p){if(n.kind!=='mitem'||!n.it.questions.length)return;showPanel(n);p=n}   // a number on a card opens it
+    const ae=document.activeElement,sec=ae&&ae.closest&&ae.closest('.dv-mq'),qi=sec?+sec.dataset.qi:clamp(M.qf,0,p.it.questions.length-1),x=p.it.questions[qi];
+    if(x&&+a-1===x.options.length){const ta=qSec(qi)&&qSec(qi).querySelector('.dv-mqt');if(ta){M.qf=qi;ta.focus()}return}   // the key after the last option: Other
+    qPick(p,qi,+a-1)}}
 function mapClick(n){const i=G.steps.indexOf(n);if(i<0||G.phase!=='map')return;goStep(i);
   if(n.kind==='mgroup')setOpen(n,!isOpen(n));else if(n.kind==='mitem')showPanel(n)}
-function setOpen(g,on){g.open=on;refreshMap();placeMap();announce()}
-function setHide(on){const M=G.map;M.hide=on;H.hideb.setAttribute('aria-pressed',String(on));refreshMap();placeMap();
+function setOpen(g,on){g.open=on;refreshMap();announce()}
+function setHide(on){const M=G.map;M.hide=on;H.hideb.setAttribute('aria-pressed',String(on));refreshMap();
   toast(on?'Finished items hidden':'Finished items shown')}
 function findFit(){const hits=G.nodes.filter(n=>n.hit&&n.kind==='mitem');
-  if(hits.length){setFollow(false);fitTo(bounds([...hits,...new Set(hits.map(n=>n.group))]),.9);G.moved=false;G.refit='find'}return hits}
-function applyFind(v){const M=G.map;M.find=String(v).trim().toLowerCase();refreshMap();placeMap();
+  if(hits.length){setFollow(false);fitTo(bounds([...hits,...new Set(hits.map(n=>n.group).filter(g=>G.nodes.includes(g)))]),.9);G.moved=false;G.refit='find'}return hits}
+function applyFind(v){const M=G.map;M.find=String(v).trim().toLowerCase();refreshMap();
   const hits=findFit();
   H.sr.textContent=M.find?`${hits.length} match${hits.length===1?'':'es'}`:'Filter cleared'}
 function findKey(ev){
   if(ev.code==='Escape'){ev.preventDefault();if(H.find.value){H.find.value='';applyFind('')}else dv.focus({preventScroll:true});return}
   if(ev.code==='Enter'||ev.code==='NumpadEnter'||ev.code==='ArrowDown'){ev.preventDefault();const n=G.nodes.find(x=>x.hit&&x.kind==='mitem');
     dv.focus({preventScroll:true});if(n)goStep(G.steps.indexOf(n))}}
-async function toggleDone(n){const M=G.map,me=G,on=!M.done.has(n.ref);setDone(n,on);hz(on?[14,30,14]:8);
+async function toggleDone(n){const M=G.map,me=G,on=!M.done.has(n.ref);
+  if(n.why&&n.why!=='ticked'){toast(n.why==='answered'?'Closed by its answers: clear one to open it again':'Closed: its badge says '+n.it.badge.trim());return}setDone(n,on);hz(on?[14,30,14]:8);
   let ok=false;try{ok=(await post('/api/map/check',JSON.stringify({name:M.name,id:n.ref,done:on}),{'Content-Type':'application/json'})).ok}catch(_){}
-  if(G!==me)return;if(!ok){setDone(n,!on);toast('Couldn’t save that on your Mac')}}
-function setDone(n,on){const M=G.map;if(on)M.done.add(n.ref);else M.done.delete(n.ref);refreshMap();placeMap();
-  if(M.panel)showPanel(M.panel);H.sr.textContent=`${n.it.title}: ${on?'done':'not done'}. ${M.doneN} of ${M.total} done`}
-function showPanel(n){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t);if(M.panel!==n)flushPend();M.panel=n;
+  if(G!==me)return;if(!ok){setDone(n,!on,true);toast('Couldn’t save that on your Mac')}}
+// ticking an item off: a point of light runs once along each of its links, then what it freed slides into Ready
+function setDone(n,on,undo){const M=G.map,was=new Map([...M.items.values()].map(x=>[x,x.st]));
+  if(on&&!undo){const out=G.edges.filter(e=>e.a===n);if(out.length){const now=performance.now();
+    for(const e of out){M.pulses.push({w:edgeW(e),t0:now,dur:900});ST.pulses.push({from:n.ref,to:e.b.ref||e.b.kind})}if(!calm())M.layDelay=650}}
+  if(on)M.done.add(n.ref);else M.done.delete(n.ref);refreshMap();
+  const freed=on?[...M.items.values()].filter(x=>was.get(x)==='blocked'&&x.st!=='blocked'&&x.st!=='done'):[];
+  if(freed.length&&!undo)toast('Freed: '+freed.map(x=>x.it.title).join(', '));
+  if(M.panel)showPanel(M.panel);H.sr.textContent=`${n.it.title}: ${on?'done':'not done'}. ${M.doneN} of ${M.total} closed`+(freed.length?`. Freed: ${freed.map(x=>x.it.title).join(', ')}`:'')}
+
+// ---------- the focus card: one item, its next step as the headline, its decisions side by side ----------
+// It grows out of the item's card on the map and shrinks back into it; reduced motion cross-fades.
+function morph(open,n){const el=MP.el;if(MP.anim){MP.anim.cancel();MP.anim=null}
+  const r=n&&G.nodes.includes(n)?screenRect(n):null,c=el.getBoundingClientRect(),still=calm()||!r||!el.animate||!c.width;
+  ST.morphs.push({kind:open?'open':'close',ref:n&&n.ref,at:performance.now()-ST.launchAt,to:r,calm:still});
+  if(!el.animate){if(!open)el.hidden=true;return}
+  const k0=still?{opacity:0}:{transform:`translate(${r.x-c.left}px,${r.y-c.top}px) scale(${Math.max(.02,r.w/c.width)},${Math.max(.02,r.h/c.height)})`,opacity:.25};
+  const k1=still?{opacity:1}:{transform:'none',opacity:1},dur=still?200:open?560:440;
+  const a=el.animate(open?[k0,k1]:[k1,k0],{duration:dur,easing:still?'linear':EASE,fill:'both'});MP.anim=a;
+  VEIL.animate(open?[{opacity:0},{opacity:1}]:[{opacity:1},{opacity:0}],{duration:dur,easing:'linear',fill:'both'});
+  if(open&&!still)[...el.children].forEach((ch,i)=>ch.animate([{opacity:0},{opacity:0,offset:.4},{opacity:1}],{duration:dur+i*35,easing:'linear'}));   // LaggedStart
+  a.onfinish=()=>{if(MP.anim!==a)return;MP.anim=null;a.cancel();if(!open){el.hidden=true;VEIL.hidden=true}}}
+function showPanel(n){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t),prev=M.panel;if(prev!==n)flushPend();M.panel=n;
+  if(M.tour)tour(false);
   if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false')}
+  if(!T.panel.hidden)showTune(false);
   P.el.style.setProperty('--dv-tone',rgb(toneC(n.tone)));
-  P.g.textContent=TONE_LABEL[n.tone]+(n.group.title?' · '+n.group.title:'');
+  const ri=M.rank.indexOf(n);
+  P.g.textContent=[TONE_LABEL[n.tone]+(n.group.title?' · '+n.group.title:''),ri>=0?`${ri+1} of ${M.rank.length} open`:'done',n.crit?'critical path':''].filter(Boolean).join(' · ');
   P.t.textContent=it.title;P.s.textContent=it.subtitle;P.s.hidden=!it.subtitle;P.b.textContent=it.badge;P.b.hidden=!it.badge;
-  P.nv.textContent=it.action;P.n.hidden=!it.action;P.body.textContent=it.body;P.body.hidden=!it.body;
+  P.nv.textContent=it.action||it.title;P.body.textContent=it.body;P.body.hidden=!it.body;
   P.pts.replaceChildren(...it.points.map(p=>{const li=el('li');li.textContent=p;return li}));P.pts.hidden=!it.points.length;
   const ls=[];for(const l of it.links){let u=null;try{u=new URL(l.url)}catch(_){}if(!u||(u.protocol!=='http:'&&u.protocol!=='https:'))continue;   // http and https only
     const li=el('li'),a=el('a');a.href=u.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=String(l.label||u.host);li.append(a);ls.push(li)}
   P.links.replaceChildren(...ls);P.links.hidden=!ls.length;
-  const pre=it.after.map(x=>M.items.get(x)).filter(Boolean);
-  P.af.replaceChildren(P.afl,...pre.map(p=>{const b=el('button');b.type='button';b.dataset.ref=p.ref;b.textContent=(p.done?'✓ ':'')+p.it.title;if(p.done)b.className='done';return b}));
-  P.af.hidden=!pre.length;
+  const chip=p=>{const b=el('button');b.type='button';b.dataset.ref=p.ref;b.textContent=(p.done?'✓ ':'')+p.it.title;if(p.done)b.className='done';return b};
+  P.af.replaceChildren(P.afl,...n.deps.map(chip));P.af.hidden=!n.deps.length;
+  P.au.replaceChildren(P.aul,...n.outs.map(chip));P.au.hidden=!n.outs.length;
   if(M.qpanel!==n){M.qf=0;buildQs(n)}else syncQs();
-  P.done.setAttribute('aria-pressed',String(!!n.done));P.done.textContent=n.done?'✓ Done':'Mark done';
-  const was=P.el.hidden;P.el.hidden=false;if(was){P.el.scrollTop=0;computeSafe()}H.help.classList.add('gone')}
-function closePanel(keepFocus){const M=G&&G.map;if(!M)return;flushPend();M.panel=null;MP.el.hidden=true;computeSafe();if(!keepFocus)dv.focus({preventScroll:true})}
+  paintDone(n);
+  paintNext();
+  const was=P.el.hidden||!!MP.anim&&P.el.dataset.closing==='1';P.el.dataset.closing='';
+  if(was){P.el.hidden=false;VEIL.hidden=false;P.el.scrollTop=0;morph(true,n)}
+  else if(prev!==n){P.el.scrollTop=0;if(P.el.animate)P.el.animate([{opacity:.15},{opacity:1}],{duration:calm()?160:240,easing:'linear'})}
+  H.help.classList.add('gone');G.dirty=true}
+function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel)return;flushPend();const n=M.panel;M.panel=null;
+  if(!MP.el.hidden){MP.el.dataset.closing='1';morph(false,n)}else VEIL.hidden=true;
+  if(!keepFocus)dv.focus({preventScroll:true});G.dirty=true}
+function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id)));
+  MP.nx.textContent=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`:'Back to the map';MP.nx.title='Enter'}
+// Enter on the card: the next unanswered question here, else the next item with an open decision (best first)
+function nextDecision(){flushPend();const M=G.map,n=M.panel;if(!n)return;const qs=n.it.questions,open=x=>!M.ans.has(ansKey(n.ref,x.id));
+  for(let i=M.qf+1;i<qs.length;i++)if(open(qs[i])){M.qf=i;syncQs();const s=qSec(i);if(s){s.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'})}return}
+  const list=M.rank,i0=list.indexOf(n);
+  for(let k=1;k<=list.length;k++){const c=list[(i0+k+list.length)%list.length];if(c!==n&&c.dq&&c.dq.k==='open'){openItem(c);return}}
+  closePanel();toast('Every decision on this map is answered')}
 MP.x.addEventListener('click',()=>closePanel());
+VEIL.addEventListener('click',()=>closePanel());
 MP.done.addEventListener('click',ev=>{const n=G&&G.map&&G.map.panel;if(!n)return;G.inputTs.push(ev.timeStamp);toggleDone(n)});
-MP.af.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ref]'),M=G&&G.map;if(!b||!M)return;const n=M.items.get(b.dataset.ref);if(!n)return;
+MP.nx.addEventListener('click',ev=>{if(!G||!G.map||!G.map.panel)return;G.inputTs.push(ev.timeStamp);nextDecision()});
+for(const box of [MP.af,MP.au])box.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ref]'),M=G&&G.map;if(!b||!M)return;const n=M.items.get(b.dataset.ref);if(!n)return;
   G.inputTs.push(ev.timeStamp);openItem(n)});
-function openItem(n){const M=G.map;if(!isOpen(n.group))setOpen(n.group,true);if(M.hide&&n.done)setHide(false);
-  const i=G.steps.indexOf(n);if(i>=0){goStep(i);showPanel(n)}}
+function openItem(n){const i=showItem(n);if(i>=0){goStep(i);showPanel(n)}}
 H.find.addEventListener('input',()=>{if(G&&G.map&&G.phase==='map')applyFind(H.find.value)});
 H.hideb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);setHide(!G.map.hide)}});
+
+// ---------- the hook: one question the map answers, worked out from it, and a tour on demand ----------
+function hookFor(){const M=G.map,open=M.rank,dec=open.filter(n=>n.st==='decide'),ready=open.filter(n=>n.st==='ready');
+  if(!M.total)return{q:'Nothing on this map yet.',n:null,why:''};
+  if(!open.length)return{q:`All ${numW(M.total)} done. Nothing is left on this map.`,n:null,why:''};
+  if(dec.length){const top=dec.slice().sort((a,b)=>b.unb-a.unb||b.val-a.val)[0];
+    if(dec.length===1)return{q:'One decision is waiting on you. What does it hold up?',n:top,why:top.unb?`frees ${top.unb}`:'nothing else waits on it'};
+    return{q:`${capW(dec.length)} things are waiting on your decision. Which one blocks the most?`,n:top,why:top.unb?`frees ${top.unb}`:'none blocks another: any order'}}
+  const lead=open.slice().sort((a,b)=>b.unb-a.unb||b.val-a.val)[0];
+  if(lead.unb)return{q:`${capW(open.length)} ${open.length===1?'item is':'items are'} open. Which one unlocks the most?`,n:lead,why:`frees ${lead.unb}`};
+  if(ready.length){const quick=ready.slice().sort((a,b)=>words(a)-words(b)||b.val-a.val)[0];
+    return{q:`${capW(ready.length)} ${ready.length===1?'is':'are'} ready to go. What’s the quickest win?`,n:quick,why:'the shortest next step'}}
+  return{q:`${capW(open.length)} still open, none of them yours to move yet. What comes back first?`,n:open[0],why:ST_LABEL[open[0].st].toLowerCase()}}
+function paintHook(){const M=G.map;if(!M||HK.el.hidden&&!M.root)return;const c=M.counts,t=M.tour&&M.tour.steps[M.tour.i];
+  const parts=[[c.ready,'ready'],[c.decide,'to decide'],[c.waiting,'waiting'],[c.hold,'on hold'],[c.blocked,'blocked'],[c.path,'on the path','cp']].filter(p=>p[0]);
+  HK.c.replaceChildren();parts.forEach(([v,l,cl],i)=>{const b=document.createElement('b');b.textContent=String(v);if(cl)b.className=cl;HK.c.append(...(i?[' · ']:[]),b,' '+l)});
+  HK.c.append((parts.length?' · ':''),`${M.doneN} of ${M.total} closed`);
+  const h=M.hook=hookFor(),txt=t?t.t:h.q;
+  if(t){HK.go.hidden=true;HK.b.hidden=false;HK.n.hidden=false;HK.b.disabled=M.tour.i===0;HK.n.textContent=M.tour.i+1<M.tour.steps.length?'Next ›':'Finish';
+    HK.c.replaceChildren(`Tour · ${M.tour.i+1} of ${M.tour.steps.length} · ${t.k}`)}
+  else{HK.b.hidden=HK.n.hidden=true;HK.go.hidden=!h.n;
+    if(h.n){HK.go.replaceChildren('→ '+h.n.it.title,Object.assign(document.createElement('i'),{textContent:' · '+h.why}));HK.go.dataset.ref=h.n.ref;HK.go.title='Open it'}
+    if(!M.ring||M.ring.n!==h.n)M.ring=h.n?{n:h.n,t0:performance.now()}:null}
+  HK.t.setAttribute('aria-pressed',String(!!t));HK.t.textContent=t?'End tour':'Tour';
+  if(txt!==HK.qt){HK.qt=txt;HK.q.textContent=txt;   // the line writes itself left to right (reduced motion: a fade)
+    if(HK.q.animate)HK.q.animate(calm()?[{opacity:0},{opacity:1}]:[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:calm()?200:850,easing:calm()?'linear':EASE})}
+  if(HK.el.offsetHeight!==HK.h){HK.h=HK.el.offsetHeight;computeSafe()}}
+HK.go.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.items.get(HK.go.dataset.ref);if(!n)return;G.inputTs.push(ev.timeStamp);openItem(n)});
+HK.t.addEventListener('click',ev=>{if(!G||!G.map||G.phase!=='map')return;G.inputTs.push(ev.timeStamp);tour(!G.map.tour);if(ev.detail>0)dv.focus({preventScroll:true})});
+HK.b.addEventListener('click',ev=>{if(G&&G.map&&G.map.tour){G.inputTs.push(ev.timeStamp);tourGo(G.map.tour.i-1)}});
+HK.n.addEventListener('click',ev=>{const M=G&&G.map;if(!M||!M.tour)return;G.inputTs.push(ev.timeStamp);if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)});
+// the tour: the hook's answer, the critical path, then each kind of item, then the goal; never forced
+function tourSteps(){const M=G.map,vis=new Set(G.nodes),its=G.nodes.filter(n=>n.kind==='mitem'&&!n.done),st=[],h=hookFor();
+  if(h.n&&vis.has(h.n))st.push({k:'Start here',t:`${h.n.it.title}: ${h.why}.`,ns:[h.n]});
+  const cp=M.critList.filter(n=>vis.has(n));
+  if(cp.length>=2)st.push({k:'The critical path',t:`The longest chain: ${numW(cp.length)} items, each waiting on the one before. Clearing ${cp[0].it.title} starts it moving.`,ns:cp});
+  for(const [s,k,f] of [['decide','Decisions',n=>`${capW(n)} ${n===1?'waits':'wait'} on your call. Open one and press 1–4.`],['ready','Ready now',n=>`${capW(n)} ${n===1?'is':'are'} ready to do now.`],
+    ['blocked','Blocked',n=>`${capW(n)} ${n===1?'waits':'wait'} on something else first.`],['wait','Waiting on others',n=>`${capW(n)} ${n===1?'is':'are'} in other hands: nothing to do yet.`],
+    ['hold','On hold',n=>`${capW(n)} ${n===1?'is':'are'} parked.`]]){const ns=its.filter(n=>n.st===s);if(ns.length)st.push({k,t:f(ns.length),ns})}
+  st.push({k:'The goal',t:`${M.doneN} of ${M.total} closed. Press N any time for the best next item.`,ns:[M.root]});
+  for(const s of st)s.set=new Set(s.ns);return st}
+function tourGo(i){const M=G.map,R=M.tour;if(!R)return;R.i=clamp(i,0,R.steps.length-1);const s=R.steps[R.i],b=bounds(s.ns),z=Math.max(zRead(),fitZ(b,.9,1.1*T.v.zoom));
+  setFollow(false);G.tgt=Object.assign(frameOn(b,s.ns[0],z),{z});G.moved=false;G.refit='tour';G.fi=Math.max(0,G.steps.indexOf(s.ns[0]));
+  H.sr.textContent=`Tour, ${R.i+1} of ${R.steps.length}. ${s.k}. ${s.t}`;paintHook();G.dirty=true}
+function tour(on){const M=G.map;if(on){if(M.panel)closePanel(true);M.tour={steps:tourSteps(),i:0};tourGo(0)}
+  else{M.tour=null;G.refit=G.moved?G.refit:'over';paintHook();H.sr.textContent='Tour ended'}G.dirty=true}
+// the hidden list a screen reader walks: one button per card, in reading order
+function paintSR(){const sig=G.steps.map(n=>n.id+':'+(n.sig||'')).join();if(SRL.sig===sig)return;SRL.sig=sig;
+  SRL.el.replaceChildren(...G.steps.map(n=>{const li=document.createElement('li'),b=document.createElement('button');b.type='button';b.dataset.id=n.id;b.textContent=mapLabel(n);li.append(b);return li}))}
+SRL.el.addEventListener('click',ev=>{const b=ev.target.closest('button[data-id]');if(!b||!G||!G.map)return;const n=G.steps.find(x=>x.id===b.dataset.id);if(n){G.inputTs.push(ev.timeStamp);mapClick(n)}});
+SRL.el.addEventListener('focusin',ev=>{const b=ev.target.closest('button[data-id]');if(!b||!G||!G.map)return;const i=G.steps.findIndex(x=>x.id===b.dataset.id);if(i>=0&&i!==G.fi)goStep(i)});
 
 // ---------- decisions: an item's questions, answered in its panel and queued on the Mac ----------
 // Picking an option or typing an answer queues it (POST /api/map/answer); Send (N) opens the queue, and
@@ -784,25 +1096,34 @@ function ansRef(a){const n=G.map.items.get(a.item),x=n&&n.it.questions.find(y=>y
 function ansInOrder(){const M=G.map,out=[];for(const g of M.groups)for(const n of g.kids)for(const x of n.it.questions){const a=M.ans.get(ansKey(n.ref,x.id));if(a)out.push(a)}return out}
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
+function paintDone(n){const P=MP,other=n.done&&n.why!=='ticked';P.done.setAttribute('aria-pressed',String(!!n.done));P.done.disabled=other;
+  P.done.textContent=other?(n.why==='answered'?'✓ Closed: answered':'✓ Closed: '+n.it.badge.trim()):n.done?'✓ Done':'Mark done'}
 function setAnswers(list,chat){const M=G.map;
   M.ans=new Map((Array.isArray(list)?list:[]).filter(a=>a&&M.items.has(a.item)&&Array.isArray(a.choice)).map(a=>[ansKey(a.item,a.q),a]));
   if(chat!==undefined)M.chat=chat&&typeof chat==='object'?{title:String(chat.title||''),open:chat.open===true}:null;
-  refreshMap();syncQs();paintSend();if(!QD.el.hidden)paintQueue()}
+  refreshMap();syncQs();if(M.panel)paintDone(M.panel);paintSend();if(!QD.el.hidden)paintQueue()}
 async function reloadAnswers(){const M=G&&G.map,me=G;if(!M)return;const seq=M.seq;
   try{const j=await getJSON('/api/map?name='+encodeURIComponent(M.name));await M.chain;
     if(G===me&&seq===M.seq&&j&&Array.isArray(j.answers))setAnswers(j.answers,j.chat)}catch(_){}}
 function buildQs(n){const M=G.map,qs=n.it.questions;M.qpanel=n;MP.qs.hidden=!qs.length;
   MP.qs.replaceChildren(...qs.map((x,qi)=>{const sec=mk('section','dv-mq');sec.dataset.qi=qi;sec.setAttribute('aria-label',(x.header||'Decision')+': '+x.question);
     const h=mk('div','dv-mqh');h.append(mk('span','dv-mqc',x.header||'Decision'),mk('span','dv-mqst',''));
-    const og=mk('div','dv-mqo');og.setAttribute('role','group');og.setAttribute('aria-label',x.multi?'Options, pick any':'Options, pick one');
-    x.options.forEach((o,oi)=>{const b=mk('button','dv-mqb');b.type='button';b.dataset.oi=oi;b.setAttribute('aria-pressed','false');
-      b.append(mk('span','k',String(oi+1)),mk('span','l',o.label));if(o.rec)b.append(mk('span','r','Recommended'));if(o.gist)b.append(mk('span','g',o.gist));
-      for(const [c,sign,list] of [['p','+',o.pros],['c','−',o.cons]])for(const t of list){const l=mk('span',c);l.append(mk('b','',sign+' '),t);b.append(l)}
+    // the options side by side, Other last: one grid row each for the label, the gist, every pro and every con,
+    // so pro 1 of each option lines up across, then pro 2, and so on (a phone stacks them)
+    const og=mk('div','dv-mqo'),mp=Math.max(0,...x.options.map(o=>o.pros.length)),mc=Math.max(0,...x.options.map(o=>o.cons.length)),row=(e,r)=>{e.style.gridRow=String(r);return e};
+    og.setAttribute('role','group');og.setAttribute('aria-label',x.multi?'Options, pick any':'Options, pick one');
+    og.style.setProperty('--n',String(x.options.length+1));og.style.setProperty('--r',String(2+mp+mc));
+    x.options.forEach((o,oi)=>{const b=mk('button','dv-mqb'+(o.rec?' rec':''));b.type='button';b.dataset.oi=oi;b.setAttribute('aria-pressed','false');
+      const hd=mk('span','oh');hd.append(mk('span','k',String(oi+1)),mk('span','l',o.label));if(o.rec)hd.append(mk('span','r','Recommended'));b.append(row(hd,1),row(mk('span','g',o.gist),2));
+      o.pros.forEach((t,i)=>{const l=mk('span','p');l.append(mk('b','','+ '),t);b.append(row(l,3+i))});
+      o.cons.forEach((t,i)=>{const l=mk('span',i?'c':'c c0');l.append(mk('b','','− '),t);b.append(row(l,3+mp+i))});
       og.append(b)});
-    const lo=mk('label','dv-mqf',x.options.length?'Other: write your own':'Your answer'),ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(ta);
+    const lo=mk('label','dv-mqf dv-mqoth'),oh=mk('span','oh');
+    if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l','Other: write your own'));else oh.append(mk('span','l','Your answer'));
+    const ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(oh,ta);og.append(lo);
     const ln=mk('label','dv-mqf','Note (optional)'),ni=mk('input','dv-mqn');ni.type='text';ni.maxLength=2000;ni.autocomplete='off';ln.append(ni);
     const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx','Clear answer');cl.type='button';acts.append(cl,mk('span','dv-mqhint',''));
-    sec.append(h,mk('p','dv-mqq',x.question),og,lo,ln,acts);return sec}));
+    sec.append(h,mk('p','dv-mqq',x.question),og,ln,acts);return sec}));
   syncQs(true)}
 // the panel follows the answers, leaving alone a field that is being typed in
 function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;const ae=document.activeElement;
@@ -813,7 +1134,7 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     if(fresh||ae!==ta&&!M.pend.has(ta))ta.value=a?a.other:'';
     if(fresh||ae!==ni&&!M.pend.has(ni))ni.value=a?a.note:'';
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
-    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1)})}
+    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1)});paintNext()}
 function qSec(qi){return MP.qs.querySelector(`.dv-mq[data-qi="${qi}"]`)}
 function qPick(n,qi,oi){const M=G.map,x=n.it.questions[qi],o=x&&x.options[oi];if(!o)return;M.qf=qi;
   const a=M.ans.get(ansKey(n.ref,x.id)),sec=qSec(qi),ta=sec&&sec.querySelector('.dv-mqt'),ni=sec&&sec.querySelector('.dv-mqn');
@@ -900,14 +1221,6 @@ QD.send.addEventListener('click',async ev=>{const M=G&&G.map,me=G;if(!M||M.sendi
 QD.h.addEventListener('click',async ev=>{const b=ev.target.closest('button[data-retry]');if(!b||!G||!G.map)return;b.disabled=true;let r=null;
   try{r=await post('/api/respond/retry',JSON.stringify({id:b.dataset.retry}),{'Content-Type':'application/json'})}catch(_){}
   if(!r||!r.ok)toast(r&&typeof reason==='function'?await reason(r,'Couldn’t retry'):'Couldn’t reach your Mac');await reloadAnswers();watchDelivery()});
-// a dependency: a dashed arc out to the right of the item column, from the item that comes first to
-// the one that waits on it, with an arrowhead on the one that waits
-function depEdge(x,a,b,e){const z=G.cam.z,x1=a.x+a.w/2,y1=a.y,x2=b.x+b.w/2,y2=b.y,off=clamp(Math.abs(y2-y1)*.3,40*z,260*z);
-  if(Math.min(x1,x2)>G.W+50||Math.max(x1,x2)+off<-50||Math.max(y1,y2)<-50||Math.min(y1,y2)>G.H+50)return;
-  const f=G.map.find,dim=e.a.done||f&&!(e.a.hit||e.b.hit);
-  const s=clamp(z,.5,1);x.strokeStyle=x.fillStyle=dim?'rgba(255,255,255,.3)':rgb(T.dec,.85);x.lineWidth=2*s;x.setLineDash([7*s,6*s]);
-  x.beginPath();x.moveTo(x1,y1);x.bezierCurveTo(x1+off,y1,x2+off,y2,x2+9*s,y2);x.stroke();x.setLineDash([]);
-  x.beginPath();x.moveTo(x2+s,y2);x.lineTo(x2+11*s,y2-5.5*s);x.lineTo(x2+11*s,y2+5.5*s);x.closePath();x.fill()}
 // the header's Maps list: shown only when there is a map to open
 const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const mk=(t,c)=>{const e=document.createElement(t);e.className=c;return e};
   const w=mk('div','dv-mw'),b=mk('button','dv-mb'),p=mk('div','panel dv-ml'),l=mk('div','plist');w.hidden=true;
@@ -920,8 +1233,13 @@ async function refreshMaps(){if(!MAPS)return;let list=[];
   try{const r=await fetch('/api/maps',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j.maps))list=j.maps}}catch(_){}
   MAPS.w.hidden=!list.length;if(!list.length)setMapsList(false);
   MAPS.l.replaceChildren(...list.map(m=>{const b=document.createElement('button'),sp=(c,t)=>{const s=document.createElement('span');s.className=c;s.textContent=t;return s};
-    b.type='button';b.className='pi';b.dataset.map=String(m.name);const k=+m.items||0;
-    b.append(sp('n',String(m.title||m.name)),sp('c',`${k} item${k===1?'':'s'}`),sp('ago',fmtWhen(String(m.updated||''))));return b}))}
+    b.type='button';b.className='pi';b.dataset.map=String(m.name);const k=+m.items||0,c=Math.min(k,Math.max(0,+m.closed||0));
+    const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),ring=(cl,len)=>{const e=document.createElementNS(NS,'circle');
+      e.setAttribute('cx','9');e.setAttribute('cy','9');e.setAttribute('r','7');e.setAttribute('class',cl);if(len!==undefined)e.setAttribute('stroke-dasharray',`${len} 99`);return e};
+    svg.setAttribute('viewBox','0 0 18 18');svg.setAttribute('class','dv-mlr'+(k&&c>=k?' all':''));svg.setAttribute('aria-hidden','true');
+    svg.append(ring('t'),...(c?[ring('f',(44*c/k).toFixed(2))]:[]));
+    const cs=sp('c',`${c} / ${k} closed`);cs.prepend(svg);b.setAttribute('aria-label',`${m.title||m.name}: ${c} of ${k} closed`);
+    b.append(sp('n',String(m.title||m.name)),cs,sp('ago',fmtWhen(String(m.updated||''))));return b}))}
 function setMapsList(open){if(!MAPS)return;MAPS.p.hidden=!open;MAPS.b.setAttribute('aria-expanded',String(open))}
 if(MAPS){MAPS.b.addEventListener('click',async ev=>{const open=MAPS.p.hidden;setMapsList(open);if(!open)return;await refreshMaps();
     if(ev.detail===0){const f=MAPS.l.querySelector('[data-map]');if(f)f.focus()}});
@@ -937,18 +1255,19 @@ addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)}
 const KEYS={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',PageUp:'prev',PageDown:'next',Home:'first',End:'last',
   Space:'space',Enter:'ok',NumpadEnter:'ok',KeyS:'skip',KeyP:'pause',KeyK:'pause',KeyF:'follow',KeyO:'over',Escape:'esc',
   Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',Equal:'zin',NumpadAdd:'zin',Minus:'zout',NumpadSubtract:'zout',
-  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find'};
+  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
   const a=KEYS[ev.code];ev.stopImmediatePropagation();
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
   if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}return}  // and so do the answer fields
-  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&G.map.panel)closePanel();else exitDive();return}
+  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&G.map.panel)closePanel();
+    else if(G.map&&G.map.tour)tour(false);else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
-  if(!a||(!G.map&&(a==='hide'||a==='find')))return;  // map-only keys pass through in a reply dive, as before
-  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-qd button')&&(a==='ok'||a==='space')))return;  // let a focused button press itself
-  ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a,ev.timeStamp)},true);
+  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5')))return;  // map-only keys pass through in a reply dive, as before
+  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-qd button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;  // let a focused button press itself
+  ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a==='best'&&ev.shiftKey?'bestback':a,ev.timeStamp)},true);
 addEventListener('keyup',ev=>{if(G)ev.stopImmediatePropagation()},true);
 let shiftDown=false;addEventListener('keydown',ev=>{shiftDown=ev.shiftKey},true);
 function act(a,ts){if(!G)return;G.inputTs.push(ts);
@@ -977,8 +1296,8 @@ function act(a,ts){if(!G)return;G.inputTs.push(ts);
   if(a==='first'){goStep(0);return}if(a==='last'){goStep(G.steps.length-1);return}
   if(a==='space'){playPause();return}
   if(a==='ok'||/^[1-4]$/.test(a)){const n=G.steps[G.fi];if(n&&n.gate){openGate(n.gate,true);if(/^[1-4]$/.test(a))choose(n.gate,+a-1)}}}
-H.prevb.addEventListener('click',ev=>{if(G&&H.end.hidden){G.inputTs.push(ev.timeStamp);goStep(G.fi-1)}});
-H.nextb.addEventListener('click',ev=>{if(G&&H.end.hidden){G.inputTs.push(ev.timeStamp);goStep(G.fi+1)}});
+H.prevb.addEventListener('click',ev=>{if(G&&H.end.hidden){G.inputTs.push(ev.timeStamp);if(G.map)mapAct('bestback');else goStep(G.fi-1)}});
+H.nextb.addEventListener('click',ev=>{if(G&&H.end.hidden){G.inputTs.push(ev.timeStamp);if(G.map)mapAct('best');else goStep(G.fi+1)}});
 H.playb.addEventListener('click',()=>{if(G&&H.end.hidden)playPause()});
 H.followb.addEventListener('click',()=>{if(G&&H.end.hidden)setFollow(!G.follow)});
 H.overb.addEventListener('click',()=>{if(G&&H.end.hidden)overview()});
@@ -993,7 +1312,7 @@ H.tl.addEventListener('click',ev=>{if(!G||!G.dur)return;G.inputTs.push(ev.timeSt
 // pointer on the map: drag pans, a wheel or pinch zooms, a click jumps to a card or answers an option
 function local(ev){const r=stage.getBoundingClientRect();return G.rot?{x:ev.clientY-r.top,y:r.right-ev.clientX}:{x:ev.clientX-r.left,y:ev.clientY-r.top}}
 function hit(p){const v=view(),z=G.cam.z,wx=(p.x-v.cx)/z+G.cam.x,wy=(p.y-v.cy)/z+G.cam.y;
-  for(let i=G.nodes.length-1;i>=0;i--){const n=G.nodes[i];if(Math.abs(wx-n.x)<=n.w/2&&Math.abs(wy-n.y)<=n.h/2)return n}return null}
+  for(let i=G.nodes.length-1;i>=0;i--){const n=G.nodes[i];if(Math.abs(wx-PX(n))<=n.w/2&&Math.abs(wy-PY(n))<=n.h/2)return n}return null}
 cv.addEventListener('pointerdown',ev=>{if(!G||G.phase==='load')return;try{cv.setPointerCapture(ev.pointerId)}catch(_){}
   const p=local(ev);G.ptrs.set(ev.pointerId,p);
   if(G.ptrs.size===1)G.drag={p0:p,cam:Object.assign({},G.cam),moved:false};
@@ -1098,14 +1417,25 @@ function update(dt){
     const k2=wordAt(t+CAP_BIAS);if(k2!==G.wordK){if(k2>=0&&k2===G.wordK+1)ST.capLag.push((G.player.time()-G.sync-G.words[k2].t0)*1000);G.wordK=k2;caption()}}
   // the camera glides to its target (an exponential approach), zoom in log space
   if(G.follow){const f=followTarget();if(f)G.tgt=f}
-  const tg=G.tgt;if(tg){const a=1-Math.exp(-dt*(calm()?16:4.2*T.v.speed)),c=G.cam;
+  if(G.map)mapUpdate(dt);
+  else{const tg=G.tgt;if(tg){const a=1-Math.exp(-dt*(calm()?16:4.2*T.v.speed)),c=G.cam;
     const nx=lerp(c.x,tg.x,a),ny=lerp(c.y,tg.y,a),nz=Math.exp(lerp(Math.log(c.z),Math.log(tg.z),a));
     if(Math.abs(nx-c.x)*c.z>.05||Math.abs(ny-c.y)*c.z>.05||Math.abs(nz/c.z-1)>2e-4){c.x=nx;c.y=ny;c.z=nz;G.dirty=true;G.still=0}
-    else{if(c.x!==tg.x||c.y!==tg.y||c.z!==tg.z){c.x=tg.x;c.y=tg.y;c.z=tg.z;G.dirty=true}const was=G.still;G.still+=dt;if(was<=SETTLE&&G.still>SETTLE)G.dirty=true}}
+    else{if(c.x!==tg.x||c.y!==tg.y||c.z!==tg.z){c.x=tg.x;c.y=tg.y;c.z=tg.z;G.dirty=true}const was=G.still;G.still+=dt;if(was<=SETTLE&&G.still>SETTLE)G.dirty=true}}}
   // cards ahead of the voice wait at half strength, and come up as it reaches them
   for(const n of G.nodes){const want=G.map?mapAlpha(n):n.t!==null&&G.phase==='narr'&&n.t>G.t+.05&&n.kind!=='root'?.45:1;
     if(Math.abs(n.al-want)>.005){n.al=lerp(n.al,want,1-Math.exp(-dt*7));G.dirty=true}else n.al=want}
   if(G.phase==='narr'&&!G.paused&&!G.cast&&!calm())G.dash+=dt*36}
+function mapUpdate(dt){const M=G.map,c=G.cam,tg=G.tgt,now=performance.now();
+  if(tg){let C=G.ctw;const near=(a,b)=>Math.abs(a.x-b.x)*c.z<.4&&Math.abs(a.y-b.y)*c.z<.4&&Math.abs(Math.log(a.z/b.z))<1e-3;
+    if(!C||!near(C.to,tg)){const dist=Math.hypot(tg.x-c.x,tg.y-c.y)*Math.max(c.z,tg.z),zr=Math.abs(Math.log2(tg.z/c.z));
+      C=G.ctw={from:{x:c.x,y:c.y,z:c.z},to:{x:tg.x,y:tg.y,z:tg.z},t0:now,dur:calm()||dist+zr*400<1?0:clamp(380+dist*.35+zr*260,420,950)/T.v.speed}}
+    const k=C.dur?clamp((now-C.t0)/C.dur,0,1):1,e=RATE.smooth(k);
+    if(k<1){c.x=lerp(C.from.x,C.to.x,e);c.y=lerp(C.from.y,C.to.y,e);c.z=Math.exp(lerp(Math.log(C.from.z),Math.log(C.to.z),e));G.dirty=true;G.still=0}
+    else{if(c.x!==C.to.x||c.y!==C.to.y||c.z!==C.to.z){Object.assign(c,C.to);G.dirty=true}const was=G.still;G.still+=dt;if(was<=SETTLE&&G.still>SETTLE)G.dirty=true}}
+  const L=M.lay;if(L){const k=RATE.smoother((now-L.t0)/L.dur);if(k>0){for(const n of L.ns){n.px=lerp(n.fx,n.x,k);n.py=lerp(n.fy,n.y,k)}G.dirty=true;G.still=0}if(k>=1)M.lay=null}
+  if(!calm()&&(M.route&&now-M.route.t0<1700||M.ring&&now-M.ring.t0<1000))G.dirty=true;
+  for(const l of M.labels){const want=mapAlpha(l);if(Math.abs(l.al-want)>.005){l.al=lerp(l.al,want,1-Math.exp(-dt*7));G.dirty=true}else l.al=want}}
 function wordAt(t){const W=G.words;if(!W.length||t<W[0].t0)return -1;let lo=0,hi=W.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(W[m].t0<=t)lo=m;else hi=m-1}return lo}
 function caption(){const k=G.wordK;if(k<0){H.cap.textContent='';G.chunkK=-1;return}const ci=G.chunkOf[k];const ch=G.chunks[ci];if(!ch)return;
   if(ci!==G.chunkK){G.chunkK=ci;H.cap.innerHTML=ch.map(i=>`<span data-w="${i}">${escH(G.words[i].w)}</span>`).join(' ')}
@@ -1131,12 +1461,13 @@ addEventListener('resize',()=>{if(G){fitTools();layout();mapResize()}});
 function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice().sort((a,b)=>a-b)[r.length>>1];r.length=0;
   if(m>24&&G.dpr>1.01){G.q*=Math.max(.5,Math.min(.85,Math.sqrt(16/m)));ST.q=G.q;layout()}}
 // the free part of the screen: under the top bar, above the caption or the decision panel
-function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025,top=H.top.offsetTop+H.top.offsetHeight+m;
+function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let top=H.top.offsetTop+H.top.offsetHeight+m;
+  if(G.map&&!HK.el.hidden){HK.el.style.top=(H.top.offsetTop+H.top.offsetHeight+6)+'px';top=HK.el.offsetTop+HK.el.offsetHeight+m}
   let bot=H.tl.hidden?G.H-m:H.tl.offsetTop-m;
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;
   else if(G.phase==='narr'||G.phase==='load')bot-=Math.min(G.W,G.H)*(.06*T.v.cap*1.18+.04)+m;
   let right=G.W-m*1.5;
-  const side=!G.map?null:!MP.el.hidden?MP.el:!QD.el.hidden?QD.el:null;
+  const side=!G.map?null:!QD.el.hidden?QD.el:null;   // a map's focus card sits over the map: it doesn't move the camera
   if(side){if(side.offsetTop>G.H*.3)bot=Math.min(bot,side.offsetTop-m);else right=Math.max(G.W*.3,side.offsetLeft-m)}  // a bottom sheet, or a side panel
   G.safe={l:m*1.5,t:top,r:right,b:Math.max(top+80,bot)};G.dirty=true}
 const view=()=>({cx:(G.safe.l+G.safe.r)/2,cy:(G.safe.t+G.safe.b)/2});
@@ -1148,10 +1479,10 @@ function clip(x,s,w){s=String(s||'');if(x.measureText(s).width<=w)return s;while
 // a card's content at its base width, from (0,0); returns its height. The same code measures and draws.
 function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),D=rgb(T.dec),TX='#eef2f8',MU='#a3aec1';let y=PAD;
   x.textBaseline='top';x.textAlign='left';
-  const font=(w,s,m)=>{x.font=`${w} ${s}px ${m?MONO:SANS}`};
-  const tag=(t,c,right)=>{font(750,12.5);x.fillStyle=c;if('letterSpacing' in x)x.letterSpacing='1.5px';x.fillText(String(t).toUpperCase(),PAD,y);if('letterSpacing' in x)x.letterSpacing='0px';
+  const font=(w,s,m)=>{x.font=`${w} ${s}px ${m===2?SERIF:m?MONO:SANS}`};
+  const tag=(t,c,right,mw)=>{font(750,12.5);x.fillStyle=c;if('letterSpacing' in x)x.letterSpacing='1.5px';x.fillText(mw?clip(x,String(t).toUpperCase(),mw):String(t).toUpperCase(),PAD,y);if('letterSpacing' in x)x.letterSpacing='0px';
     if(right){font(600,12.5);x.fillStyle=MU;x.textAlign='right';x.fillText(right,W-PAD,y);x.textAlign='left'}y+=26};
-  const lines=(t,s,w,c,max,lh=1.28,X=PAD,mw=MW)=>{font(w,s);x.fillStyle=c;for(const l of wrap(x,t,mw,max)){x.fillText(l,X,y);y+=s*lh}};
+  const lines=(t,s,w,c,max,lh=1.28,X=PAD,mw=MW,fam)=>{font(w,s,fam);x.fillStyle=c;for(const l of wrap(x,t,mw,max)){x.fillText(l,X,y);y+=s*lh}};
   const bullets=(arr,s,max,each,X=PAD,mw=MW)=>{for(const it of (arr||[]).slice(0,max)){font(450,s);const ls=wrap(x,it,mw-20,each);
     x.fillStyle=A;x.beginPath();x.arc(X+5,y+s*.58,3.2,0,6.283);x.fill();x.fillStyle=TX;for(const l of ls){x.fillText(l,X+20,y);y+=s*1.3}y+=5}};
   switch(n.kind){
@@ -1168,19 +1499,28 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
   case 'chips':{tag('Key terms',A,n.stamp);font(600,16);let X=PAD;for(const it of (d.items||[]).slice(0,8)){const s=clip(x,it,MW-24),tw=x.measureText(s).width+24;if(X+tw>W-PAD&&X>PAD){X=PAD;y+=38}
       rr(x,X,y,tw,30,15);x.fillStyle=rgb(T.acc,.14);x.fill();x.lineWidth=1;x.strokeStyle=rgb(T.acc,.5);x.stroke();x.fillStyle=TX;x.fillText(s,X+12,y+7);X+=tw+8}y+=38;break}
   case 'hub':tag('Decisions',D);lines(n.body,17,560,TX,2);break;
-  case 'mroot':{const M=G.map;tag('Map',A,n.stamp);lines(n.title,28,750,TX,3,1.18);if(n.body){y+=8;lines(n.body,18,420,MU,6,1.38)}
-      y+=14;font(650,16);x.fillStyle=TX;x.fillText(`${M.doneN} of ${M.total} done`,PAD,y);y+=28;
-      rr(x,PAD,y,MW,8,4);x.fillStyle='#ffffff1a';x.fill();if(M.total&&M.doneN){rr(x,PAD,y,Math.max(8,MW*M.doneN/M.total),8,4);x.fillStyle=A;x.fill()}y+=12;break}
-  case 'mgroup':{const k=n.kids.length;tag(TONE_LABEL[n.tone],rgb(toneC(n.tone)),k?`${n.doneN} of ${k} done`:'');
-      lines(n.title,24,750,TX,3,1.2);if(n.body){y+=4;lines(n.body,16,420,MU,4,1.36)}
-      y+=8;font(600,14.5);x.fillStyle=MU;x.fillText(k?(isOpen(n)?`▾ ${k} item${k===1?'':'s'}`:`▸ Show ${k} item${k===1?'':'s'}`):'No items',PAD+2,y);y+=20;break}
-  case 'mitem':{const it=n.it;tag(n.done?'✓ Done':n.need?`Needs ${n.need} first`:'Open',n.done?MU:n.need?D:rgb(toneC(n.tone)));
-      if(it.badge){y-=26;font(700,12.5);const s=clip(x,it.badge,MW*.5),tw=x.measureText(s).width+16;rr(x,W-PAD-tw,y-3,tw,20,10);x.fillStyle='#ffffff1a';x.fill();
+  case 'mroot':{const M=G.map,f=M.total?M.doneN/M.total:0;tag('Goal',rgb(GOLD),n.stamp);lines(n.title,24,500,TX,3,1.2,PAD,MW,2);if(n.body){y+=6;lines(n.body,15,420,MU,5,1.38)}
+      y+=12;const cx=PAD+24,cy=y+24;x.lineWidth=5;x.strokeStyle='#ffffff1a';x.beginPath();x.arc(cx,cy,21,0,6.2832);x.stroke();   // the goal fills as items clear
+      if(f>0){x.strokeStyle=rgb(f>=1?T.tone.go:GOLD);x.lineCap='round';x.beginPath();x.arc(cx,cy,21,-Math.PI/2,-Math.PI/2+6.2832*f);x.stroke();x.lineCap='butt'}
+      font(650,17);x.fillStyle=TX;x.fillText(`${M.doneN} of ${M.total}`,PAD+60,y+8);font(450,15);x.fillStyle=MU;x.fillText(M.total&&M.doneN>=M.total?'all closed':'closed',PAD+60,y+29);y+=52;break}
+  case 'mgroup':{const k=n.kids.length;tag(TONE_LABEL[n.tone],rgb(toneC(n.tone)),'');
+      lines(n.title,20,500,TX,3,1.2,PAD,MW,2);if(n.body){y+=4;lines(n.body,15,420,MU,3,1.34)}
+      y+=8;if(k){const f=n.doneN/k,cx=PAD+11,cy=y+5;x.lineWidth=3.5;x.strokeStyle='#ffffff22';x.beginPath();x.arc(cx,cy,9,0,6.2832);x.stroke();   // closed / total, open or folded
+        if(f>0){x.strokeStyle=rgb(f>=1?T.tone.go:GOLD);x.lineCap='round';x.beginPath();x.arc(cx,cy,9,-Math.PI/2,-Math.PI/2+6.2832*f);x.stroke();x.lineCap='butt'}
+        font(650,15);x.fillStyle=TX;const t=`${n.doneN} / ${k} closed`;x.fillText(t,PAD+28,y+10);const tw=x.measureText(t).width;
+        font(600,15);x.fillStyle=MU;x.fillText(isOpen(n)?' · ▾':' · ▸ show',PAD+28+tw,y+10);y+=26}
+      else{font(600,15);x.fillStyle=MU;x.fillText('No items',PAD+2,y);y+=20}break}
+  case 'mitem':{const it=n.it,st=n.st||'ready',sc={ready:T.tone.go,decide:T.dec,wait:T.tone.wait,hold:T.tone.stop,blocked:T.dec,done:[.62,.66,.72]}[st];
+      const first=n.deps&&n.deps.find(p=>!p.done),lab=st==='done'?(n.why==='answered'?'✓ Answered':n.why==='badge'?'✓ '+n.it.badge.replace(/^\W+|\W+$/g,''):'✓ Done'):st==='blocked'?(n.need>1?`After ${n.need} items`:`After ${first?first.it.title:'another'}`):ST_LABEL[st];
+      tag(lab,rgb(sc),'',it.badge?MW*.56:MW);
+      if(it.badge){y-=26;font(700,12.5);const s=clip(x,it.badge,MW*.4),tw=x.measureText(s).width+16;rr(x,W-PAD-tw,y-3,tw,20,10);x.fillStyle='#ffffff1a';x.fill();
         x.fillStyle=TX;x.textAlign='right';x.fillText(s,W-PAD-8,y+1);x.textAlign='left';y+=26}
-      lines(it.title,20,680,TX,3,1.26);if(it.subtitle)lines(it.subtitle,15,450,MU,2,1.32);
-      if(it.action){y+=6;font(700,16);x.fillStyle=A;x.fillText('→',PAD,y);lines(it.action,16,560,TX,3,1.3,PAD+24,MW-24)}
-      if(n.dq){y+=8;font(700,12.5);const k=n.dq.k,c=k==='sent'?[.31,.82,.545]:k==='queued'?T.acc:T.dec,s=clip(x,(k==='sent'?'✓ ':'◆ ')+n.dq.t,MW),tw=x.measureText(s).width+16;
-        rr(x,PAD,y,tw,22,11);x.fillStyle=rgb(c,.16);x.fill();x.fillStyle=rgb(c);x.fillText(s,PAD+8,y+4);y+=24}break}
+      lines(it.title,19,600,TX,2,1.24,PAD,MW,2);if(it.subtitle)lines(it.subtitle,15,450,MU,1,1.3);
+      if(it.action){y+=4;font(700,15);x.fillStyle=A;x.fillText('→',PAD,y);font(540,15);x.fillStyle=TX;x.fillText(clip(x,it.action,MW-24),PAD+24,y);y+=20}   // its next step, one line
+      if(it.questions.length){y+=6;if(n.dq){font(700,12.5);const k=n.dq.k,c=k==='sent'?[.31,.82,.545]:k==='queued'?T.acc:T.dec,s=clip(x,(k==='sent'?'✓ ':'◆ ')+n.dq.t,MW),tw=x.measureText(s).width+16;
+        rr(x,PAD,y,tw,22,11);x.fillStyle=rgb(c,.16);x.fill();x.fillStyle=rgb(c);x.fillText(s,PAD+8,y+4)}y+=24}break}
+  case 'mlabel':font(750,13);x.fillStyle='#9aa4b2';if('letterSpacing' in x)x.letterSpacing='2px';x.textAlign='center';x.fillText(clip(x,String(n.title).toUpperCase(),W-8),W/2,7);
+      x.textAlign='left';if('letterSpacing' in x)x.letterSpacing='0px';return 26;
   case 'todo':case 'q':tag(n.tag,D);lines(n.title,20,650,TX,4,1.3);break;
   case 'opt':{rr(x,PAD,y,26,26,7);x.fillStyle='#ffffff17';x.fill();font(800,15);x.fillStyle=TX;x.textAlign='center';x.fillText(String(n.oi+1),PAD+13,y+5);x.textAlign='left';
       if(n.rec){font(800,11.5);x.fillStyle=D;x.textAlign='right';x.fillText('RECOMMENDED',W-PAD,y+7);x.textAlign='left'}y+=36;
@@ -1189,8 +1529,9 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
   return y+PAD-4}
 function raster(n,s){const k=T.v.text,w=n.w,h=n.h,c=document.createElement('canvas');
   c.width=Math.ceil((w+2*CM)*s);c.height=Math.ceil((h+2*CM)*s);const x=c.getContext('2d');x.scale(s,s);x.translate(CM,CM);
+  if(n.kind==='mlabel'){x.scale(k,k);drawCard(x,n);ST.rasters++;return{c,s}}
   const dec=n.gate&&n.kind!=='opt',tc=n.tone&&toneC(n.tone),grp=n.kind==='mgroup';
-  const bgc=dec?'#1b1912':n.kind==='hub'?'#11161f':grp?rgb(CARD_BG.map((c,i)=>c*.88+tc[i]*.12)):'#151b27';
+  const bgc=dec?'#1b1912':n.kind==='hub'?'#11161f':grp?rgb(CARD_BG.map((c,i)=>c*.86+tc[i]*.14)):n.kind==='mitem'?rgb(CARD_BG):n.kind==='mroot'?'#141820':'#151b27';
   rr(x,0,0,w,h,RAD*k);x.fillStyle=bgc;x.fill();
   if(tc){x.save();rr(x,0,0,w,h,RAD*k);x.clip();x.fillStyle=rgb(tc,grp?1:.8);x.fillRect(0,0,5*k,h);x.restore()}   // the group's colour down the left edge
   x.lineWidth=1;x.strokeStyle=dec?rgb(T.dec,.35):grp?rgb(tc,.4):'#ffffff1c';rr(x,.5,.5,w-1,h-1,RAD*k);x.stroke();
@@ -1230,17 +1571,18 @@ function draw(){const x=cv.getContext('2d');if(!x)return;const d=G.dpr,v=view(),
   x.setTransform(d,0,0,d,0,0);
   // two dot grids: the map's own plane, and a farther one that moves slower (depth)
   grid(x,160,G.cast?1:1-.6*clamp(T.v.depth,0,1.5)/1.5,.06*T.v.grid);grid(x,48,1,.13*T.v.grid);
+  let more=false;
+  if(G.map)more=drawMap(x,v,z,d);else{
   const S=n=>({x:(n.x-G.cam.x)*z+v.cx,y:(n.y-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z});
   const A=T.acc,D=T.dec,narr=G.phase==='narr',GREY='#3a4559';
   // links: a curve from a card's right edge to the next card's left edge
   let live=null;
-  for(const e of G.edges){if(e.k==='mdep'){depEdge(x,S(e.a),S(e.b),e);continue}
+  for(const e of G.edges){
     const a=S(e.a),b=S(e.b),x1=a.x+a.w/2,y1=a.y,x2=b.x-b.w/2,y2=b.y,mx=(x1+x2)/2;
     if(Math.max(x1,x2)<-50||Math.min(x1,x2)>G.W+50||Math.max(y1,y2)<-50||Math.min(y1,y2)>G.H+50)continue;
     let c=GREY,w=2;
     if(e.k==='spine'){if(!narr||e.b.t!==null&&e.b.t<=G.t+.05){c=rgb(A,.85);w=2.5}}
     else if(e.k==='dec')c=rgb(D,e.g.res||e.g.ro?.85:.45);
-    else if(e.k==='mtree'){const f=G.map.find,dim=e.b.done||f&&!e.b.hit;c=dim?GREY:rgb(toneC(e.b.tone),.7);w=dim?1.6:2.2}
     else{const on=e.g.sel.includes(e.i);c=on?rgb(D):GREY;w=on?3:1.6}
     x.strokeStyle=c;x.lineWidth=w;x.beginPath();x.moveTo(x1,y1);x.bezierCurveTo(mx,y1,mx,y2,x2,y2);x.stroke();
     if(e.k==='spine'&&e.b===G.steps[G.cur+1])live=[x1,y1,mx,x2,y2]}
@@ -1256,25 +1598,101 @@ function draw(){const x=cv.getContext('2d');if(!x)return;const d=G.dpr,v=view(),
       if(halo){x.strokeStyle=rgb(col,.18);x.lineWidth=lw+6;x.stroke()}x.strokeStyle=rgb(col);x.lineWidth=lw;x.stroke()};
     if(n.kind==='opt'){const g=n.gate;if(g.sel.includes(n.oi))ring(D,2.5,false);if(G.gate===g&&G.oc===n.oi&&!g.ro)ring(A,2.5,true)}
     else if(n===focus)ring(n.gate?D:A,2.5,true);
-    else if(G.map&&G.map.find&&n.hit&&n.kind==='mitem')ring(D,2,false);   // a filter match
     if(n===G.hover&&n!==focus){x.globalAlpha=.5;ring(A,1.5,false);x.globalAlpha=1}}
+  more=budget.more}
   // the map fades out under the bars, so nothing pokes out around the panels
   const sb=G.safe.b,st=G.safe.t,key=sb+'|'+st+'|'+T.v.bg;
   if(!G.scrim||G.scrim.key!==key){const bg=rgb(BASE.bg.map(c=>c*T.v.bg)),bg0=rgb(BASE.bg.map(c=>c*T.v.bg),0);
     const lo=x.createLinearGradient(0,sb,0,Math.min(G.H,sb+Math.min(G.W,G.H)*.06));lo.addColorStop(0,bg0);lo.addColorStop(1,bg);
     const hi=x.createLinearGradient(0,st*.55,0,st);hi.addColorStop(0,bg);hi.addColorStop(1,bg0);G.scrim={key,lo,hi}}
   x.fillStyle=G.scrim.lo;x.fillRect(0,sb,G.W,G.H-sb);x.fillStyle=G.scrim.hi;x.fillRect(0,0,G.W,st);
-  if(budget.more)G.dirty=true}
+  if(more)G.dirty=true}
 
 // the link to the next point carries a slow flowing dash while the voice plays: drawn on its own
 // layer, so the map underneath is not repainted for it
-function dash(){const on=G.live&&G.phase==='narr'&&!G.paused&&!G.cast&&!calm(),y=fx.getContext('2d'),d=G.dpr;
+function dash(){if(G.map){mapFx();return}const on=G.live&&G.phase==='narr'&&!G.paused&&!G.cast&&!calm(),y=fx.getContext('2d'),d=G.dpr;
   if(G.fxBox){const b=G.fxBox;y.setTransform(1,0,0,1,0,0);y.clearRect(b[0],b[1],b[2],b[3]);G.fxBox=null}
   if(!on)return;const [x1,y1,mx,x2,y2]=G.live,p=6;
   if(Math.max(x1,x2)<0||Math.min(x1,x2)>G.W)return;
   y.setTransform(d,0,0,d,0,0);y.setLineDash([5,11]);y.lineDashOffset=-G.dash;y.strokeStyle=rgb(T.acc,.75);y.lineWidth=2.5;y.lineCap='round';
   y.beginPath();y.moveTo(x1,y1);y.bezierCurveTo(mx,y1,mx,y2,x2,y2);y.stroke();y.setLineDash([]);
   const l=Math.min(x1,x2)-p,t=Math.min(y1,y2)-p;G.fxBox=[Math.floor(l*d),Math.floor(t*d),Math.ceil((Math.abs(x2-x1)+2*p)*d)+2,Math.ceil((Math.abs(y2-y1)+2*p)*d)+2]}
+
+// ---------- drawing a map ----------
+// a link as points along its curve, in world units: from the right edge of the item that comes first to
+// the left edge of the one that waits on it (in a list, both left edges, bowed into the left margin)
+function bez(p0,p1,p2,p3,n){const o=[];for(let i=0;i<=n;i++){const t=i/n,u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;
+  o.push([a*p0[0]+b*p1[0]+c*p2[0]+d*p3[0],a*p0[1]+b*p1[1]+c*p2[1]+d*p3[1]])}return o}
+function edgeW(e){const a=e.a,b=e.b,ax=PX(a),ay=PY(a),bx=PX(b),by=PY(b);
+  if(G.map.view==='list'){const off=Math.min(26,12+Math.abs(by-ay)*.04),p0=[ax-a.w/2,ay],p3=[bx-b.w/2,by];
+    return bez(p0,[p0[0]-off,ay],[p3[0]-off,by],p3,18)}
+  const p0=[ax+a.w/2,ay];
+  if(bx-b.w/2>p0[0]+8){const p3=[bx-b.w/2,by],dx=(p3[0]-p0[0])*.5;return bez(p0,[p0[0]+dx,ay],[p3[0]-dx,by],p3,18)}
+  const off=clamp(Math.abs(by-ay)*.3,40,220),p3=[bx+b.w/2,by];return bez(p0,[p0[0]+off,ay],[p3[0]+off,by],p3,18)}   // same column: out and back
+function toScreen(w,v,z){return w.map(p=>[(p[0]-G.cam.x)*z+v.cx,(p[1]-G.cam.y)*z+v.cy])}
+function strokePart(x,p,f){if(f<=0)return;const n=p.length-1,end=f*n,k=Math.floor(end);x.beginPath();x.moveTo(p[0][0],p[0][1]);
+  for(let i=1;i<=k;i++)x.lineTo(p[i][0],p[i][1]);if(k<n&&end>k){const t=end-k;x.lineTo(lerp(p[k][0],p[k+1][0],t),lerp(p[k][1],p[k+1][1],t))}x.stroke()}
+function arrowAt(x,p,s){const n=p.length-1,[x2,y2]=p[n],[x1,y1]=p[n-1],a=Math.atan2(y2-y1,x2-x1);
+  x.beginPath();x.moveTo(x2,y2);x.lineTo(x2-9*s*Math.cos(a-.42),y2-9*s*Math.sin(a-.42));x.lineTo(x2-9*s*Math.cos(a+.42),y2-9*s*Math.sin(a+.42));x.closePath();x.fill()}
+function pointAt(p,f){const n=p.length-1,e=clamp(f,0,1)*n,k=Math.min(n-1,Math.floor(e)),t=e-k;return[lerp(p[k][0],p[k+1][0],t),lerp(p[k][1],p[k+1][1],t)]}
+function drawMap(x,v,z,d){const M=G.map,now=performance.now(),still=calm(),S=n=>({x:(PX(n)-G.cam.x)*z+v.cx,y:(PY(n)-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z});
+  const A=T.acc,focus=G.steps[G.fi],route=!M.find&&!M.tour&&G.follow&&focus&&focus.kind==='mitem'?relOf(focus):null,s=clamp(z,.55,1.2);
+  // the lanes: a hairline between groups
+  if(M.view==='flow'&&M.rules.length){x.strokeStyle='rgba(255,255,255,.06)';x.lineWidth=1;x.beginPath();const x0=(M.groups[0]?PX(M.groups[0])-M.groups[0].w/2:0),x1=PX(M.root)-M.root.w/2;
+    for(const yy of M.rules){const Y=Math.round((yy-G.cam.y)*z+v.cy)+.5;x.moveTo((x0-G.cam.x)*z+v.cx,Y);x.lineTo((x1-G.cam.x)*z+v.cx,Y)}x.stroke()}
+  // the links; on the focus's chain they draw themselves again, from what comes first to what waits
+  const rt=M.route&&M.route.n===focus?M.route.t0:0;
+  for(const e of G.edges){const p=toScreen(edgeW(e),v,z);let l=1e9,t=1e9,r=-1e9,b=-1e9;for(const q of p){l=Math.min(l,q[0]);r=Math.max(r,q[0]);t=Math.min(t,q[1]);b=Math.max(b,q[1])}
+    if(r<-40||l>G.W+40||b<-40||t>G.H+40)continue;e.scr=p;
+    const dim=M.find&&!(e.a.hit||e.b.hit)||route&&!(route.has(e.a)&&(route.has(e.b)||e.b===M.root));
+    const c=dim?[1,1,1]:e.crit?GOLD:A,al=dim?.13:e.crit?.9:.5;x.strokeStyle=x.fillStyle=rgb(c,al);x.lineWidth=(e.crit?2.4:1.6)*s;strokePart(x,p,1);arrowAt(x,p,s);
+    if(route&&!dim&&rt){const depth=e.b===M.root?6:e.a.layer||0,f=still?1:RATE.smooth((now-rt-depth*140)/620);
+      if(f>0){x.strokeStyle=x.fillStyle=rgb(e.crit?GOLD:toneC(focus.tone),.95);x.lineWidth=3*s;strokePart(x,p,f)}}}
+  // the lane rail from the focus's group to it (a flow): root to group to item, drawn again on each focus
+  if(route&&rt&&M.view==='flow'&&G.nodes.includes(focus.group)){const g=S(focus.group),f=S(focus),k=still?1:RATE.smooth((now-rt)/520);
+    const p=bez([g.x+g.w/2,g.y],[g.x+g.w/2+40*z,g.y],[f.x-f.w/2-40*z,f.y],[f.x-f.w/2,f.y],14);x.strokeStyle=rgb(toneC(focus.tone),.8);x.lineWidth=2*s;strokePart(x,p,k)}
+  // column headings
+  const budget={n:G.still>SETTLE?3:2},want=z*d;
+  for(const l of M.labels){const r=S(l);if(r.x+r.w/2<0||r.x-r.w/2>G.W||r.y+r.h/2<0||r.y-r.h/2>G.H)continue;const e=card(l,want,budget),sc=want/e.s;
+    x.globalAlpha=l.al;x.drawImage(e.c,Math.round((r.x-r.w/2-CM*z)*d)/d,Math.round((r.y-r.h/2-CM*z)*d)/d,e.c.width/d*sc,e.c.height/d*sc);x.globalAlpha=1}
+  // cards, the focused one on top
+  const order=G.nodes.slice().sort((a,b)=>(a===focus)-(b===focus)),tour=M.tour&&M.tour.steps[M.tour.i];
+  const ring=(r,col,lw,a,dash,f)=>{const p=3;x.save();rr(x,r.x-r.w/2-p,r.y-r.h/2-p,r.w+2*p,r.h+2*p,RAD*T.v.text*z+p);x.strokeStyle=rgb(col,a);x.lineWidth=lw;
+    if(f!==undefined&&f<1){const per=2*(r.w+r.h)+8*p;x.setLineDash([per*f,per])}else if(dash)x.setLineDash(dash);x.stroke();x.restore()};
+  for(const n of order){const r=S(n),m=SH*z;if(r.x+r.w/2+m<0||r.x-r.w/2-m>G.W||r.y+r.h/2+m<0||r.y-r.h/2-m>G.H)continue;
+    const e=card(n,want,budget),sc=want/e.s,X=Math.round((r.x-r.w/2-CM*z)*d)/d,Y=Math.round((r.y-r.h/2-CM*z)*d)/d;
+    x.globalAlpha=n.al;if(T.v.glow>0)x.drawImage(shadowOf(n),r.x-r.w/2-SH*z,r.y-r.h/2-SH*z,r.w+2*SH*z,r.h+2*SH*z);
+    x.drawImage(e.c,X,Y,e.c.width/d*sc,e.c.height/d*sc);
+    if(n.kind==='mitem'){
+      if(n.crit)ring(r,GOLD,1.6,.9);
+      else if(n.st==='blocked'||n.st==='wait')ring(r,[1,1,1],1.2,.3,[5,4]);
+      if(n.unb&&!n.done){const R=Math.max(9,11*z),cx=r.x+r.w/2,cy=r.y;   // the port its links leave by: how many it unblocks
+        x.beginPath();x.arc(cx,cy,R,0,6.2832);x.fillStyle=rgb(GOLD);x.fill();x.lineWidth=2;x.strokeStyle='#12161d';x.stroke();
+        x.fillStyle='#12161d';x.font=`800 ${Math.round(R*1.1)}px ${SANS}`;x.textAlign='center';x.textBaseline='middle';x.fillText(String(n.unb),cx,cy+.5);x.textAlign='left';x.textBaseline='alphabetic'}}
+    x.globalAlpha=1;
+    if(n===focus)ring(r,n.st==='decide'?T.dec:A,2.5,1);
+    else if(M.find&&n.hit&&n.kind==='mitem')ring(r,T.dec,2,1);   // a filter match
+    if(tour&&tour.set.has(n))ring(r,GOLD,2.2,.95);
+    else if(!tour&&M.ring&&M.ring.n===n&&!M.find)ring(r,GOLD,2.2,.95,null,still?1:RATE.smooth((now-M.ring.t0)/900));   // the hook's answer, ringed in gold
+    if(n===G.hover&&n!==focus){x.globalAlpha=.5;ring(r,A,1.5,1);x.globalAlpha=1}}
+  return budget.more}
+// the effects layer, so the map isn't repainted for them: a point of light along each link out of an item
+// just ticked off (once), and one slow dot travelling each link of the focus's chain every 2.8 s, fading in
+// and out at its ends. Nothing flashes: each dot is small, and it never brightens a place twice in a second.
+function mapFx(){const y=fx.getContext('2d'),d=G.dpr,M=G.map,now=performance.now(),v=view(),z=G.cam.z;
+  for(const b of G.fxBoxes||[]){y.setTransform(1,0,0,1,0,0);y.clearRect(b[0],b[1],b[2],b[3])}G.fxBoxes=[];
+  if(G.phase!=='map')return;
+  const dot=(p,r,a,c)=>{if(a<=.01)return;y.setTransform(d,0,0,d,0,0);y.globalAlpha=a;y.fillStyle=rgb(c,.22);y.beginPath();y.arc(p[0],p[1],r*2.2,0,6.2832);y.fill();
+    y.fillStyle=rgb(c);y.beginPath();y.arc(p[0],p[1],r,0,6.2832);y.fill();y.globalAlpha=1;const R=r*2.2+2;
+    G.fxBoxes.push([Math.floor((p[0]-R)*d),Math.floor((p[1]-R)*d),Math.ceil(2*R*d)+2,Math.ceil(2*R*d)+2])};
+  M.pulses=M.pulses.filter(p=>now-p.t0<p.dur);
+  if(!calm())for(const p of M.pulses){const k=(now-p.t0)/p.dur;dot(pointAt(toScreen(p.w,v,z),RATE.smooth(k)),4.5,RATE.thereAndBack(k)*.95+.05,GOLD)}
+  const f=G.steps[G.fi];
+  // ambient, so it is the first thing to go: none once the pacer has had to lower the resolution
+  if(calm()||G.cast||G.q<1||!G.follow||M.panel||M.tour||M.find||!f||f.kind!=='mitem'||G.drag)return;
+  const rel=relOf(f);
+  for(const e of G.edges){if(!rel.has(e.a)||!(rel.has(e.b)||e.b===M.root)||!e.scr)continue;
+    const u=((now/2800)+(e.a.idx*.37))%1;dot(pointAt(e.scr,RATE.smooth(u)),3,Math.sin(Math.PI*u)*.9,e.crit?GOLD:T.acc)}}
 
 // ---------- photosensitivity probe (test only: window.__diveProbe) ----------
 // Each probe pixel's linear luminance reverses on a `delta` move against its last extreme (the
