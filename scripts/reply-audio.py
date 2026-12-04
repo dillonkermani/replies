@@ -706,6 +706,7 @@ def spawn(mode, rid):
 def on_stop(payload):
     if not voice_on():
         log("skip: voice is off")
+        prune()  # no render child runs while off, and the week's pruning happens after one
         return
     raw = last_reply_text(payload)
     words = len(speakable(raw).split())
@@ -790,6 +791,7 @@ def on_questions(payload):
         spawn("--render-questions", rid)
     else:  # the card still shows so it can be answered from the page, without the rewrite or audio
         text_only_questions(rid)
+        prune()
 
 
 def reuse_unanswered(payload, questions):

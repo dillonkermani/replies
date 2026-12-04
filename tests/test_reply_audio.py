@@ -744,6 +744,17 @@ class VoiceSwitch(unittest.TestCase):
         spawn.assert_not_called()
         self.assertEqual(os.listdir(self.out), [])
 
+    def test_off_entries_older_than_a_week_are_still_pruned(self):
+        server.set_voice_on(False)
+        old = os.path.join(self.out, "20990101-000000-abcdef.json")
+        with open(old, "w") as fh:
+            fh.write("{}")
+        week_ago = os.path.getmtime(old) - (hook.KEEP_DAYS + 1) * 86400
+        os.utime(old, (week_ago, week_ago))
+        with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40):
+            hook.on_stop({"session_id": "s1"})
+        self.assertFalse(os.path.exists(old))
+
     def test_on_the_same_reply_is_voiced(self):
         with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40), \
                 mock.patch.object(hook, "spawn") as spawn:
