@@ -1670,21 +1670,29 @@ function rTitle(s){const R=G.map.R,maxW=Math.max(80,2*(R1*s-22)*.82),words=(G.ma
 const rCaption=()=>{const M=G.map,k=M.R.groupsV.length;return M.R.narrow?`${M.doneN} of ${M.total} closed`:`${M.doneN} of ${M.total} closed · ${k} group${k===1?'':'s'}`};
 function rGBox(g,mode,c,place){const R=G.map.R,a=g.th+c.phi,x=c.cx+c.s*R1*Math.cos(a),y=c.cy+c.s*R1*Math.sin(a),w=g.w[mode]||0,h=(R.narrow?13:15)*UIK*T.v.text*1.2,ca=Math.cos(a),sa=Math.sin(a);
   if(place==='stack'){const x0=x-w/2,y0=sa<0?y-10-h:y+9;return{x0,y0,x1:x0+w,y1:y0+h}}
+  if(place==='inner'){const x0=x-w/2,y0=sa<0?y+9:y-10-h;return{x0,y0,x1:x0+w,y1:y0+h}}   // the centre side of its node: two small sectors side by side take one each
+  if(place==='left'||place==='right'){const x0=place==='right'?x+12:x-12-w,y0=y-h/2;return{x0,y0,x1:x0+w,y1:y0+h}}
   const ox=x+12*ca,oy=y+12*sa,x0=ca>.35?ox:ca<-.35?ox-w:ox-w/2,y0=Math.abs(ca)>.35?oy-h/2:sa<0?oy-h:oy;return{x0,y0,x1:x0+w,y1:y0+h}}
 // each group title takes the richest text and place that collides with nothing
 function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(R.capW||0)/2+4,th=(tt.lines.length*tt.lh+tt.fs)/2+2+tt.fs*.6,
   y0=c.cy-tt.lines.length*tt.lh/2+tt.lh/2-tt.fs*.3,cy=y0+tt.lines.length*tt.lh+tt.fs*.15,ch=11.5*UIK*T.v.text*.75,
-  title={x0:c.cx-tw,x1:c.cx+tw,y0:c.cy-th,y1:cy-ch-2},cap={x0:c.cx-cw,x1:c.cx+cw,y0:cy-ch,y1:cy+ch},over=(b,o,p=4)=>b.x0<o.x1+p&&o.x0<b.x1+p&&b.y0<o.y1+2&&o.y0<b.y1+2,placed=[],
-  tries=[['full','side'],['full','stack'],['short','side'],['short','stack'],['mini','side'],['mini','stack']];
+  title={x0:c.cx-tw,x1:c.cx+tw,y0:c.cy-th,y1:cy-ch-2},cap={x0:c.cx-cw,x1:c.cx+cw,y0:cy-ch,y1:cy+ch},over=(b,o,p=4)=>b.x0<o.x1+p&&o.x0<b.x1+p&&b.y0<o.y1+2&&o.y0<b.y1+2,
+  tries=['full','short','mini'].flatMap(m=>['side','stack','inner','left','right'].map(p=>[m,p]));
   const area=(b,o)=>Math.max(0,Math.min(b.x1,o.x1)-Math.max(b.x0,o.x0)+4)*Math.max(0,Math.min(b.y1,o.y1)-Math.max(b.y0,o.y0)+2);
-  for(const g of R.groupsV){let pick=null,least=1e9,lp=tries[0];
-    for(const t of tries){const b=rGBox(g,t[0],c,t[1]),past=Math.max(0,...[[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]].map(([x,y])=>Math.hypot(x-c.cx,y-c.cy)-(c.s-9))),
-        off=b.x0<4||b.x1>G.W-4||b.y0<R.bar||b.y1>G.H-4;
-      if(!past&&!off&&!over(b,title)&&!over(b,cap)&&!placed.some(o=>over(b,o))){pick=t;break}
-      const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}   // nothing is clear: the least overlap, the caption giving way first
-    pick=pick||lp;
-    g.gm=pick[0];g.gp=pick[1];placed.push(rGBox(g,g.gm,c,g.gp))}
-  R.capOff=placed.some(b=>over(b,cap,0))}   // a group title sits on the caption: leave the caption out (the hook line carries the count)
+  const run=order=>{const placed=[],picks=new Map();let cost=0;
+    for(const g of order){let pick=null,least=1e9,lp=tries[0];
+      for(const t of tries){const b=rGBox(g,t[0],c,t[1]),past=Math.max(0,...[[b.x0,b.y0],[b.x1,b.y0],[b.x0,b.y1],[b.x1,b.y1]].map(([x,y])=>Math.hypot(x-c.cx,y-c.cy)-(c.s-9))),
+          off=b.x0<4||b.x1>G.W-4||b.y0<R.bar||b.y1>G.H-4;
+        if(!past&&!off&&!over(b,title)&&!over(b,cap)&&!placed.some(o=>over(b,o))){pick=t;break}
+        const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}   // nothing is clear: the least overlap, the caption giving way first
+      if(!pick){pick=lp;cost+=least}
+      picks.set(g,pick);placed.push(rGBox(g,pick[0],c,pick[1]))}
+    return{cost,picks,placed}};
+  // greedy, so the order matters: two small sectors side by side can leave the later one nowhere to go
+  const gs=R.groupsV;let best=null;
+  for(const order of [gs,[...gs].reverse(),[...gs].sort((a,b)=>a.rv.length-b.rv.length)]){const r=run(order);if(!best||r.cost<best.cost)best=r;if(!best.cost)break}
+  for(const [g,p] of best.picks){g.gm=p[0];g.gp=p[1]}
+  R.capOff=best.placed.some(b=>over(b,cap,0))}   // a group title sits on the caption: leave the caption out (the hook line carries the count)
 // a value eased from where it is to `to` (reduced motion: at once)
 function tween(o,k,to,dur,delay){const R=G.map.R,had=R.tw.some(t=>t.o===o&&t.k===k);
   if(had)R.tw=R.tw.filter(t=>!(t.o===o&&t.k===k));else if(Math.abs((o[k]||0)-to)<1e-4&&!delay)return;
