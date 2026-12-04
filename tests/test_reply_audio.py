@@ -696,6 +696,89 @@ class CaptionScripts(unittest.TestCase):
             self.assertEqual(server.clip_script(bad)[0], 400, bad)
 
 
+class VoiceSwitch(unittest.TestCase):
+    """The page's Voice switch: off, a chat's replies make no spoken clip (no rewrite, no voice engine)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.out = os.path.join(self.tmp.name, "r")
+        os.makedirs(self.out)
+        voice = os.path.join(self.tmp.name, "voice.json")
+        self.patches = [mock.patch.object(server, "ROOT", self.out),
+                        mock.patch.object(server, "VOICE_FILE", voice),
+                        mock.patch.object(hook, "VOICE_FILE", voice),
+                        mock.patch.object(hook, "OUT_DIR", self.out)]
+        for pt in self.patches:
+            pt.start()
+
+    def tearDown(self):
+        for pt in self.patches:
+            pt.stop()
+        self.tmp.cleanup()
+
+    def test_voice_is_on_until_turned_off_and_the_hook_reads_the_switch(self):
+        self.assertTrue(hook.voice_on())
+        self.assertTrue(server.voice_on())
+        self.assertEqual(server.set_voice_on(False), (200, {"on": False}))
+        self.assertEqual((server.voice_on(), hook.voice_on()), (False, False))
+        self.assertEqual(server.set_voice_on(True), (200, {"on": True}))
+        self.assertTrue(hook.voice_on())
+
+    def test_only_true_or_false_is_saved(self):
+        server.set_voice_on(False)
+        for bad in ("off", 0, None, []):
+            self.assertEqual(server.set_voice_on(bad)[0], 400, bad)
+        self.assertFalse(hook.voice_on())
+
+    def test_a_hand_edited_or_broken_file_leaves_voice_on(self):
+        for raw in ('{"on": 0}', '{"on": "no"}', '[false]', "false", "not json", ""):
+            with open(hook.VOICE_FILE, "w") as fh:
+                fh.write(raw)
+            self.assertTrue(hook.voice_on(), raw)
+
+    def test_off_a_long_reply_makes_no_entry_and_spawns_nothing(self):
+        server.set_voice_on(False)
+        with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40), \
+                mock.patch.object(hook, "spawn") as spawn:
+            hook.on_stop({"session_id": "s1"})
+        spawn.assert_not_called()
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_on_the_same_reply_is_voiced(self):
+        with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40), \
+                mock.patch.object(hook, "spawn") as spawn:
+            hook.on_stop({"session_id": "s1"})
+        self.assertEqual(spawn.call_args[0][0], "--render-reply")
+
+    def test_off_a_question_card_still_shows_ready_with_no_audio_or_rewrite(self):
+        server.set_voice_on(False)
+        payload = {"session_id": "s1", "tool_use_id": "t1", "tool_input": {"questions": [{
+            "header": "Pick", "question": "Which way? More detail here.",
+            "options": [{"label": "A", "description": "Go left. Slower."},
+                        {"label": "B", "description": "Go right."}]}]}}
+        with mock.patch.object(hook, "spawn") as spawn, mock.patch.object(hook, "ask_claude") as rewrite, \
+                mock.patch.object(hook, "render") as tts:
+            hook.on_questions(payload)
+        spawn.assert_not_called()
+        rewrite.assert_not_called()
+        tts.assert_not_called()
+        (name,) = os.listdir(self.out)
+        e = json.load(open(os.path.join(self.out, name)))
+        self.assertEqual(e["status"], "ready")
+        q = e["questions"][0]
+        self.assertEqual(q["summary"], "Which way?")
+        self.assertEqual([o["gist"] for o in q["options"]], ["Go left.", "Go right."])
+        self.assertNotIn("audio", q)
+
+    def test_the_page_reads_and_posts_the_switch_on_an_allowed_route(self):
+        handler = open(os.path.join(SCRIPTS, "reply-audio-server.py"), encoding="utf-8").read()
+        posts = handler[handler.index('elif path in ("/api/respond"'):handler.index("or path in TODO_POSTS")]
+        self.assertIn('"/api/voice"', posts)
+        self.assertIn("post('/api/voice'", server.PAGE)
+        self.assertIn("fetch('/api/voice'", server.PAGE)
+        self.assertIn('id="von"', server.PAGE)
+
+
 class VoiceStyle(unittest.TestCase):
     """The page saves Relaxed, Standard or Brief; the reply hook writes and voices new replies in it."""
 

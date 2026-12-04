@@ -115,6 +115,7 @@ KEY = ""
 HEARD_FILE = os.path.join(os.path.dirname(ROOT), "heard.json")  # beside ROOT: the hook prunes ROOT by age
 STYLE_FILE = os.path.join(os.path.dirname(ROOT), "style.json")  # read by the reply hook for each new reply
 VOICE_STYLES = ("relaxed", "standard", "brief")
+VOICE_FILE = os.path.join(os.path.dirname(ROOT), "voice.json")  # {"on": false} stops the hook voicing new replies
 SESSIONS = os.path.expanduser("~/.claude/sessions")
 PROJECTS = os.path.expanduser("~/.claude/projects")
 PI_LIVE = os.path.expanduser("~/.pi/agent/replies-sessions")
@@ -2851,6 +2852,20 @@ def set_voice_style(style):
     return 200, {"style": style}
 
 
+def voice_on():
+    saved = load(VOICE_FILE)
+    return not (isinstance(saved, dict) and saved.get("on") is False)
+
+
+def set_voice_on(on):
+    """The page's Voice switch. Off: new replies get no spoken clip and question cards no audio, so
+    the headless rewrite and the voice engine stay idle (saves battery). Existing clips still play."""
+    if not isinstance(on, bool):
+        return 400, {"error": "Bad request."}
+    write_json(VOICE_FILE, {"on": on})
+    return 200, {"on": on}
+
+
 def entries_and_chats():
     names = os.listdir(ROOT)
     responses, by_chat = {}, {}
@@ -3082,6 +3097,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/style":
             self._send(200, "application/json", json.dumps({"style": voice_style()}).encode())
             return
+        if path == "/api/voice":
+            self._send(200, "application/json", json.dumps({"on": voice_on()}).encode())
+            return
         if path == "/api/maps":
             self._send(200, "application/json", json.dumps(list_maps()).encode())
             return
@@ -3145,7 +3163,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stt":
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
-                      "/api/newchat", "/api/fs", "/api/style", "/api/brief/check", "/api/map/check",
+                      "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/brief/check", "/api/map/check",
                       "/api/map/answer", "/api/map/send", "/api/map/make") \
                 or path in TODO_POSTS:
             try:
@@ -3179,6 +3197,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = list_folders(req.get("path"), req.get("hidden") is True)
             elif path == "/api/style":
                 code, out = set_voice_style(req.get("style"))
+            elif path == "/api/voice":
+                code, out = set_voice_on(req.get("on"))
             elif path in TODO_POSTS:
                 code, out = todo_post(path, req)
             elif path == "/api/respond":
@@ -4254,7 +4274,7 @@ html[data-theme="violet"][data-scheme="dark"] .card{box-shadow:var(--shadow),ins
 <header>
   <div class="bar">
     <div class="player"><button class="play" id="pp" aria-label="Play or pause"></button>
-      <div class="pbody"><div class="ptop"><span class="pname">Replies</span><div class="t idle" id="pt">Nothing playing</div><button class="auto" id="aut" title="Auto-play new replies as they arrive" aria-label="Auto-play new replies" aria-pressed="false">Auto</button></div>
+      <div class="pbody"><div class="ptop"><span class="pname">Replies</span><div class="t idle" id="pt">Nothing playing</div><button class="auto" id="aut" title="Auto-play new replies as they arrive" aria-label="Auto-play new replies" aria-pressed="false">Auto</button><button class="auto" id="von" title="Voice is on: new replies are spoken" aria-label="Make spoken replies" aria-pressed="true">Voice</button></div>
       <div class="seekrow"><input type="range" id="seek" min="0" max="1000" step="1" value="0" aria-label="Seek" disabled>
       <span class="time" id="tm">0:00 / 0:00</span>
       <button class="spd" id="spd" title="Playback speed (Shift-click to go back)">1×</button>
@@ -5056,6 +5076,15 @@ document.addEventListener('pointerdown',()=>{if(!autoBlocked)return;autoBlocked=
 audio.addEventListener('play',()=>{autoLetGo='';if(cur)autoWait.delete(cur.key);if(autoBlocked){autoBlocked=false;paintAuto()}});
 audio.addEventListener('ended',()=>setTimeout(autoPump,400));
 paintAuto();
+// Voice: the server-side switch for making new spoken replies (off saves battery); shared by every open page.
+let voiceOn=true;
+function paintVoice(){const b=$('#von');b.setAttribute('aria-pressed',String(voiceOn));
+  b.title=voiceOn?'Voice is on: new replies are spoken':'Voice is off: new replies are not spoken (saves battery)'}
+async function loadVoice(){try{const r=await fetch('/api/voice',{cache:'no-store'});if(r.ok){voiceOn=(await r.json()).on!==false;paintVoice()}}catch(_){}}
+$('#von').addEventListener('click',()=>{const was=voiceOn;voiceOn=!voiceOn;paintVoice();
+  post('/api/voice',JSON.stringify({on:voiceOn}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok){voiceOn=was;paintVoice()}}).catch(()=>{voiceOn=was;paintVoice()})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadVoice()});
+loadVoice();
 window.addEventListener('pagehide',()=>saveHeard(true,true));
 // A phone switching apps often never fires pagehide, and a tab coming back shouldn't wait for the timer.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveHeard(true,true);else syncHeard()});
