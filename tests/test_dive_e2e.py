@@ -2467,6 +2467,11 @@ class DiveEndToEnd(unittest.TestCase):
                     ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
                     iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
                     self.assertFalse(ix > 0 and iy > 0, f"{ta!r} and {tb!r} overlap at {w}x{h}: {a} {b}")
+            for g in page.evaluate("__dive.map().groups"):     # a title near a neighbour's node never takes its click
+                page.mouse.click(g["x"], g["y"])
+                wait_js(page, f"__dive.map().group==={json.dumps(g['ref'])}", 3000)
+                page.keyboard.press("KeyO")
+                self.settle(page)
             self.assertEqual(self.errors, [])
             ctx.close()
 
