@@ -117,50 +117,51 @@ as in `…/#k=<key>&map=<name>`.
 first. Unknown fields are ignored. Only `http` and `https` links are kept. A map is read fresh each
 time it opens, up to 500 KB and 200 items.
 
-**How it's laid out.** With `after` links (at least two, on at least 15% of the items) a map reads
-left to right: each group is a lane, items stand in columns by how many steps wait before them
-(Ready now, Freed next, After 2 steps…), and the goal sits on the right. The longest chain of open
-items to the goal, the critical path, is drawn in gold, and each item shows how many others it
-unblocks. With fewer links a map is a ranked board instead of a mostly empty flow: Decide, Quick
-wins, After another, Waiting on others, On hold, Done. On a phone either one becomes a single list,
-best first, with the goal at the bottom. Which one a map gets is decided by its own links, so ticking
-items off never reshapes it.
+**How it's laid out.** Every map is a radial constellation. The goal sits in the centre, each group
+is a sector around it with its own node, and the items stand on one ring, in group order, with their
+titles running outward. The ring is sized to the window: labels show in full when there is room,
+shorter or as numbers when there isn't, and every label ends inside the window. `after` links are
+drawn as curved edges inside the ring. The longest chain of open items, the critical path, is solid
+gold with arrowheads; other links are dashed. Each item's card says how many others it unblocks.
 
-Above the map a count line (ready, to decide, waiting, on hold, blocked, on the path, closed) and one
-question worked out from the map, such as "Two things are waiting on your decision. Which one blocks
-the most?", with its answer as a button and ringed in gold. **Tour** steps through the map (the start,
-the critical path, decisions, what's ready, blocked, waiting, on hold, the goal) and is never started
-for you. **N** jumps to the most valuable item you can act on now, and again to the next (Shift+N
-back); Prev and Next do the same.
+Above the map, top left, a count line (ready, to decide, waiting, on hold, blocked, on the path,
+closed) and one question worked out from the map, such as "Two things are waiting on your decision.
+Which one blocks the most?", with its answer as a button and ringed in gold. **Tour** steps through
+the map (the start, the critical path, decisions, what's ready, blocked, waiting, on hold, the goal)
+and is never started for you. Hovering an item names it and what it does.
 
-Click an item, or press Enter on it, and its card opens out of it: the next step as the headline,
-then the details, what it waits on and what it unblocks, and its decisions. Esc folds it back into
-the map. Tick it **Done** there or with Space. Ticks are saved beside the map, in
-`maps/<name>.checks.json`, so rewriting the map keeps them. Ticking an item off sends a point of
-light along its links and slides what it freed into Ready. Click a group's lane header to fold or open
-it (all open when there are 25 items or fewer). The filter box (`/`) highlights matching items, and
-**Hide done** (H) hides closed ones. On a keyboard the arrows move to the nearest item that way,
-Enter opens it, O shows the whole map and Esc closes the card, then the map. With a card open,
-← → go to the previous and next item and ↑ ↓ scroll it.
+Click an item and the ring turns it to 3 o'clock, its card wipes in beside it, its chain lights up
+(what it waits on in gold, what it holds up in cyan, a dot travelling each link) and the rest of the
+map steps back. The card has the next step as the headline, then the details, what it waits for and
+what it blocks, and its decisions. Tick it **Done** there or with Space; ticks are saved beside the
+map, in `maps/<name>.checks.json`, so rewriting the map keeps them. A closed item fills and draws a
+check; ticking one off sends a point of light along its links. Click a group's node, or anywhere in
+its sector inside the ring, for the group's card: its items and its closed count. The filter box
+(`/`) lights matching items and dims the rest, and **Hide done** (H) takes closed ones off the ring.
+
+Keys: ← → go round the ring, `[` and `]` step through the groups, **N** opens the next open decision
+(Shift+N back; Prev and Next do the same), 1 to 5 answer the question in focus on the card, Enter
+moves to the next decision, O shows the whole map and Esc closes the card, then the map.
 
 **Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item
 is closed when it is ticked done, when every question on it has an answer (queued or sent), or when
 its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved).
 Opening or reading an item never closes it, and neither does a group's tone (`go` means ready to go).
-The **Maps** list shows each map's closed / total with a small ring before you open it, and each
-group shows its own, so a folded group reads without opening it.
+The **Maps** list shows each map's closed / total with a small ring before you open it. On the map,
+each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
+item with some of its questions answered shows that share as a ring round its node.
 
-A map opens as close as it can while its card text stays readable (about 11 px on screen): the whole
-map when it fits, otherwise where it starts. **Overview** (O) always shows the whole map. Resizing the
-window or turning a phone fits it again the same way until you pan or zoom; after that the point at
-the centre stays where it is. On a narrow window the toolbar makes room for the title: the filter
-folds to an icon that opens when you click it or press `/`, Prev and Next move to the bottom corner of
-the map, and then the tools take a second row.
+The map opens fitted to the window and fits again when the window is resized, until you pan or zoom
+(drag, the wheel, or pinch); **Overview** (O, or a double-click) fits it again. On a phone the map
+stays radial: tap a sector to zoom into that group, and the cards come up as a sheet from the bottom
+with the item above it. Every control on a phone is at least 44 px, and large text wraps. On a narrow
+window the toolbar makes room for the title: the filter folds to an icon that opens when you click it
+or press `/`, and then the tools take a second row.
 
-Motion follows a few easing curves (Manim's smooth and smoother steps) over set times: the camera
-glides, cards slide to a new layout, and the links of the item you're on draw themselves again from
-what comes first, with one slow dot travelling each. Items it doesn't touch step back. Reduced motion
-turns all of it into cross-fades. The flash and frame-time checks below cover the map.
+Motion follows a few easing curves over set times: the map draws itself in on opening (the ring, the
+groups, the items fanning out, then the links; any input finishes it), the camera turns and glides
+to what you pick, and cards wipe in with their contents a beat behind. Reduced motion turns all of it
+into cross-fades. The flash and frame-time checks below cover the map.
 
 #### Decisions
 
