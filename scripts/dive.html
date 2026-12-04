@@ -1688,7 +1688,8 @@ function mapFx(){const y=fx.getContext('2d'),d=G.dpr,M=G.map,now=performance.now
   M.pulses=M.pulses.filter(p=>now-p.t0<p.dur);
   if(!calm())for(const p of M.pulses){const k=(now-p.t0)/p.dur;dot(pointAt(toScreen(p.w,v,z),RATE.smooth(k)),4.5,RATE.thereAndBack(k)*.95+.05,GOLD)}
   const f=G.steps[G.fi];
-  if(calm()||G.cast||!G.follow||M.panel||M.tour||M.find||!f||f.kind!=='mitem'||G.drag)return;
+  // ambient, so it is the first thing to go: none once the pacer has had to lower the resolution
+  if(calm()||G.cast||G.q<1||!G.follow||M.panel||M.tour||M.find||!f||f.kind!=='mitem'||G.drag)return;
   const rel=relOf(f);
   for(const e of G.edges){if(!rel.has(e.a)||!(rel.has(e.b)||e.b===M.root)||!e.scr)continue;
     const u=((now/2800)+(e.a.idx*.37))%1;dot(pointAt(e.scr,RATE.smooth(u)),3,Math.sin(Math.PI*u)*.9,e.crit?GOLD:T.acc)}}

@@ -1433,6 +1433,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.inner_text(".dv-mpn span"), "Choose a door style")
         self.assertIn("serif", page.evaluate("getComputedStyle(document.querySelector('.dv-mpn span')).fontFamily").lower())
         self.assertEqual(page.inner_text(".dv-mpt"), "Pick a door")
+        wait_js(page, "document.querySelector('.dv-mp').getAnimations({subtree:true}).length===0", 3000)   # the morph has landed
         q = ".dv-mq[data-qi='0']"
         boxes = page.evaluate(f"""[...document.querySelectorAll("{q} .dv-mqb,{q} .dv-mqoth")].map(e=>{{const r=e.getBoundingClientRect();return [e.className,r.x,r.y,r.width,r.height]}})""")
         self.assertEqual(len(boxes), 4, "three options and Other, side by side")
@@ -1446,7 +1447,6 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertAlmostEqual(top(".dv-mqb[data-oi='0'] .c0"), top(".dv-mqb[data-oi='2'] .c0"), delta=2)
         last_pro = page.evaluate(f"[...document.querySelectorAll(\"{q} .dv-mqb[data-oi='0'] .p\")].pop().getBoundingClientRect().y")
         self.assertGreater(top(".dv-mqb[data-oi='2'] .c0"), last_pro, "every pro row above the first con row")
-        wait_js(page, "document.querySelector('.dv-mp').getAnimations({subtree:true}).length===0", 3000)   # the morph has landed
         for sel in (".dv-mpx", ".dv-mpd", ".dv-mpnx", f"{q} .dv-mqb"):
             b = page.locator(sel).first.bounding_box()
             self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5, sel)
