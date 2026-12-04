@@ -21,6 +21,7 @@ clock-driven checks (captions, hold, seeking) stay strict on any renderer.
 import json
 import math
 import os
+import random
 import re
 import shutil
 import socket
@@ -1724,6 +1725,39 @@ class DiveEndToEnd(unittest.TestCase):
                 wait_js(page, f"__dive.map().group==={json.dumps(g['ref'])}", 3000)
                 page.keyboard.press("KeyO")
                 self.settle(page)
+            self.assertEqual(self.errors, [])
+            ctx.close()
+
+    def test_on_a_phone_a_moved_title_never_lands_on_another(self):
+        # a made-up map from a seeded word list: on a phone main lays its titles out with no overlap, and the
+        # new places must not make one land on another (a title moved to a clear place, then a later one falling back onto it)
+        words = ("pack label shelf garden paint kitchen boxes van keys plants tools rug lamp sofa books cleaners "
+                 "landlord meter broadband post school doctor bins garage shed curtains desk fridge oven bikes").split()
+        r = random.Random(1213)
+        phrase = lambda lo, hi: " ".join(r.choice(words) for _ in range(r.randint(lo, hi))).capitalize()
+        for i in range(55):
+            groups = []
+            for gi in range(r.randint(2, 7)):
+                n = r.randint(1, 14)
+                groups.append({"id": f"g{gi}", "title": phrase(1, 6), "tone": r.choice(("go", "decide", "wait", "info")),
+                               "items": [{"id": f"g{gi}i{k}", "title": phrase(2, 6)} for k in range(n)]})
+            title = phrase(1, 7)
+        self.assertEqual(title, "Tools bins fridge")
+        name = "seeded-phone"
+        path = os.path.join(self.data, "maps", name + ".json")
+        with open(path, "w") as fh:
+            json.dump({"title": title, "updated": "2099-02-01T08:00:00Z", "chat": SID, "groups": groups}, fh)
+        self.addCleanup(os.remove, path)
+        for w, h in ((390, 844), (375, 667)):
+            ctx, page = self.sized_page(f"/#map={name}", w, h)
+            self.settle(page)
+            gs = page.evaluate("__dive.map().groups")
+            for i, g in enumerate(gs):
+                for o in gs[i + 1:]:
+                    a, b = g["box"], o["box"]
+                    ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+                    iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+                    self.assertFalse(ix > 0 and iy > 0, f"{g['title']!r} and {o['title']!r} overlap at {w}x{h}")
             self.assertEqual(self.errors, [])
             ctx.close()
 
