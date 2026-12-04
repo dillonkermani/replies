@@ -2562,7 +2562,23 @@ class AutoMaps(unittest.TestCase):
             m.tick(self.T + 640)
             self.assertEqual(len(self.made), 2, "still inside the window")
             self.assertEqual(m.tick(self.T + 661), [(self.SID, "made")], "the held chat is made once its window ends")
+            for t in range(700, 2600, 30):                # a quiet chat: never made again from the same reply
+                self.assertEqual(m.tick(self.T + t), [], t)
         self.assertEqual(self.made[-1]["entry"], later, "from its latest reply")
+        self.assertEqual(len(self.made), 3)
+
+    def test_a_newer_qualifying_reply_replaces_the_held_one(self):
+        m = self.mapper()
+        self.reply(1, self.THREE, self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            m.tick(self.T + 60)
+            self.reply(2, self.THREE, self.T + 100)
+            m.tick(self.T + 130)                          # held
+            newer = self.reply(3, self.THREE, self.T + 640)
+            self.assertEqual(m.tick(self.T + 661), [(self.SID, "made")])
+            for t in range(700, 2600, 30):
+                self.assertEqual(m.tick(self.T + t), [], t)
+        self.assertEqual([x["entry"] for x in self.made][1:], [newer], "the older held reply is never made")
 
     def test_a_held_reply_is_dropped_once_a_newer_reply_does_not_qualify(self):
         m = self.mapper()

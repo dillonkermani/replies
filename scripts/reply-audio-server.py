@@ -2264,11 +2264,15 @@ class AutoMapper:
         self._save()
         chats = automap_state()["chats"]
         for sid, e in latest.items():
+            held = self.held.get(sid)
+            if held and held != e["id"]:  # a newer reply in the chat replaces the held one, whatever it says
+                self.held.pop(sid)
+                self.seen.add(held)
+                self._save()
             reason, n = auto_map_rule(reply_text(e, sid) or e["script"], reply_questions(e, sid))
             if not reason:
-                held = self.held.pop(sid, None)
-                if held and held != e["id"]:  # a newer reply that doesn't qualify ends the wait: the held one isn't latest any more
-                    self.seen.add(held)
+                if self.held.pop(sid, None):
+                    self.seen.add(e["id"])
                     self._save()
                 continue
             last = chats.get(sid) or {}
@@ -2276,12 +2280,13 @@ class AutoMapper:
                 if self.held.get(sid) != e["id"]:
                     print(f"auto map: chat {sid[:8]} qualifies ({reason}) but was mapped under "
                           f"{AUTO_MAP_EVERY // 60} min ago: held until then", file=sys.stderr)
-                self.held[sid] = e["id"]
-                self.seen.discard(e["id"])  # looked at again each pass; made when the window ends
-                self._save()
+                    self.held[sid] = e["id"]
+                    self.seen.discard(e["id"])  # looked at again each pass; made when the window ends
+                    self._save()
                 done.append((sid, "debounced"))
                 continue
             self.held.pop(sid, None)
+            self.seen.add(e["id"])  # made once: only a busy answer below puts it back
             name = automap_name(sid)
             previous = read_map(name)
             print(f"auto map: chat {sid[:8]} reason={reason} items={n} -> maps/{name}.json"
