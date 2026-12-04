@@ -376,6 +376,8 @@ class RetryStuckResponses(unittest.TestCase):
     RID = "20990101-000000-abcdef.resp-0123abcd"
     SID = "11111111-2222-3333-4444-555555555555"
     SURFACE = "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE"
+    BLOCK = "block:01a23d90-d933-762a-91ea-3eb4b9b375dd"
+    REX_SERVER = "unix:///Users/me/Library/Application%20Support/rex/server.sock"
     RULE = "─" * 40
     MESSAGE = "From the replies panel: please run the tests"
 
@@ -386,7 +388,7 @@ class RetryStuckResponses(unittest.TestCase):
         self.suggestion, self.typed, self.cursor_at_start = "", "", False
         self.screen = None  # a whole screen to show instead of the input box
         self.question_opens_while_typing = False
-        self.submitted, self.started = [], []
+        self.submitted, self.started, self.rex_calls = [], [], []
         self.new_session_ok, self.tmux_session_alive = True, True
         for name in ("ROOT", "SESSIONS", "PROJECTS"):
             os.makedirs(os.path.join(self.root, name))
@@ -423,11 +425,12 @@ class RetryStuckResponses(unittest.TestCase):
         self.status = status
         self.chat_open(True)
 
-    def box(self):
+    def box(self, styled=True):
         if self.screen is not None:
             return self.screen
-        # cmux sends plain text, so Claude's dim suggestion reads like typed text; tmux keeps the dim code
-        shown = self.typed or (self.suggestion and ("\x1b[2m" + self.suggestion + "\x1b[0m" if self.kind == "tmux"
+        # cmux sends plain text, so Claude's dim suggestion reads like typed text; tmux and Rex (vt) keep the dim code
+        dim = styled and self.kind in ("tmux", "rex")
+        shown = self.typed or (self.suggestion and ("\x1b[2m" + self.suggestion + "\x1b[0m" if dim
                                                     else self.suggestion))
         return f"{self.RULE}\n❯ {shown}\n{self.RULE}\n" if shown else f"{self.RULE}\n❯\n{self.RULE}\n"
 
@@ -444,10 +447,20 @@ class RetryStuckResponses(unittest.TestCase):
         if "has-session" in cmd:
             return mock.Mock(returncode=0 if self.tmux_session_alive else 1, stdout="", stderr="")
         if cmd[0] == "ps":
-            env = {"tmux": "TMUX=/tmp/sock,1,0 TMUX_PANE=%1", "cmux": f"CMUX_SURFACE_ID={self.SURFACE}"}.get(self.kind, "")
+            env = {"tmux": "TMUX=/tmp/sock,1,0 TMUX_PANE=%1", "cmux": f"CMUX_SURFACE_ID={self.SURFACE}",
+                   # a Rex server started from a cmux shell hands its panes cmux's variable too
+                   "rex": f"CMUX_SURFACE_ID={self.SURFACE} REX_BLOCK={self.BLOCK} REX_SERVER={self.REX_SERVER}",
+                   }.get(self.kind, "")
             return ok(f"claude {env}\n")
         if "read-screen" in cmd or "capture-pane" in cmd:
             return ok(self.box())
+        if cmd[0] == server.REX:
+            self.rex_calls.append(cmd)
+            if "capture" in cmd:  # Rex prints the scrollback above the screen
+                return ok("old scrollback\n" * 100 + self.box(styled="--format=vt" in cmd))
+            if "send" in cmd:
+                self.type_text(kw["input"])
+                return ok()
         if "surface.send_text" in cmd:
             self.type_text(json.loads(cmd[-1])["text"])
         elif "send-keys" in cmd and "-l" in cmd:
@@ -538,6 +551,24 @@ class RetryStuckResponses(unittest.TestCase):
         self.put(hold="draft", retryable=True, reopen=True)
         self.assertEqual(self.deliver()["hold"], "resuming")
         self.assertEqual(server.retry_response(self.RID)[0], 409)
+
+    def test_a_rex_chat_is_typed_into_over_its_dim_suggestion(self):
+        self.kind, self.suggestion = "rex", "try: summarise the diff"
+        self.put()
+        self.assertEqual(self.deliver()["status"], "sent")
+        self.assertEqual(self.submitted, [self.MESSAGE])
+        self.assertEqual(server.terminal_of(os.getpid(), self.SID),
+                         {"kind": "rex", "block": self.BLOCK, "server": self.REX_SERVER})
+        for cmd in self.rex_calls:  # every call goes to the chat's own Rex server and pane
+            self.assertEqual(cmd[1:3], ["-S", self.REX_SERVER])
+            self.assertIn(self.BLOCK, cmd)
+        self.assertIn(["send-key", "-b", self.BLOCK, "enter"], [c[3:] for c in self.rex_calls])
+
+    def test_a_rex_draft_is_held_and_never_offered_a_retry(self):
+        self.kind, self.typed = "rex", "my own half-written thought"
+        self.put()
+        r = self.deliver()
+        self.assertEqual((r["hold"], r["retryable"], self.submitted), ("draft", False, []))
 
     def test_retry_is_not_offered_where_the_draft_is_real(self):
         self.kind, self.typed = "tmux", "my own half-written thought"  # tmux shows dim text, so this is typed

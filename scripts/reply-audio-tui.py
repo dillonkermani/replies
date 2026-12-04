@@ -443,7 +443,7 @@ class Panel:
         if chat is not None and not chat.get("open"):
             self.say("That chat has closed.")
         elif chat is not None and not chat.get("reply"):
-            self.say("Not in tmux or cmux. Type in its own terminal.")
+            self.say("Not in tmux, cmux or Rex. Type in its own terminal.")
         else:
             self.back_to, self.view, self.compose_for, self.draft = self.view, "compose", chat, ""
 

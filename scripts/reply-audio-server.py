@@ -66,7 +66,7 @@ secret in an X-Replies-Key header. Links carry it as #k=<key>, which no server r
 keeps it in localStorage. Never a cookie: cookies aren't scoped by port, so another 127.0.0.1
 listener would get it. The page shell and icons hold no data and load without the key.
 
-Responses go into the chat's own terminal (tmux or cmux), and only when that chat is at an
+Responses go into the chat's own terminal (tmux, cmux or Rex), and only when that chat is at an
 empty prompt, or after a Retry on a cmux chat whose box looked full; Enter is then pressed only if
 the box holds exactly the message. A session in "waiting" has a dialog open, where Enter would
 pick the highlighted option (an approval, a merge), so a response stays queued until the chat is
@@ -141,7 +141,7 @@ DELIVERY_POLL = 1.5
 CONFIRM_SECONDS = 10
 RESUME_SECONDS = 90
 RETRY_SECONDS = 30  # a Retry is spent on the next delivery attempt, or lapses after this
-NO_TERMINAL = "That chat isn't in tmux or cmux, so nothing can type into it."
+NO_TERMINAL = "That chat isn't in tmux, cmux or Rex, so nothing can type into it."
 CANT_REOPEN = "Couldn't reopen that chat."
 # Set inside a chat. A server started by a chat's hook has them, and a resumed chat must not.
 SESSION_ENV = {"CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_CHILD_SESSION",
@@ -150,6 +150,11 @@ SESSION_ENV = {"CLAUDECODE", "CLAUDE_PID", "CLAUDE_EFFORT", "CLAUDE_CODE_CHILD_S
                "CLAUDE_CODE_SESSION_ID", "TMUX", "TMUX_PANE"}
 CMUX = shutil.which("cmux") or "/Applications/cmux.app/Contents/Resources/bin/cmux"
 TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+REX = shutil.which("rex") or next((p for p in (
+    os.path.expanduser("~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/"
+                       "Rex Server.app/Contents/MacOS/rex"),
+    "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex") if os.path.isfile(p)), "rex")
+SCREEN_LINES = 40
 CLAUDE = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
 TAILSCALE = shutil.which("tailscale") or "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
@@ -420,9 +425,11 @@ def tailnet_identity():
 
 
 def terminal_of(pid, session_id):
-    """Where a live chat runs: {"kind": "tmux", "socket", "pane"}, {"kind": "cmux", "surface"},
-    or None. Keyed with the session so a reused pid can't send a response to the wrong terminal.
-    tmux wins, because a tmux pane inside cmux is what the chat actually reads from."""
+    """Where a live chat runs: {"kind": "tmux", "socket", "pane"}, {"kind": "rex", "block", "server"},
+    {"kind": "cmux", "surface"}, or None. Keyed with the session so a reused pid can't send a
+    response to the wrong terminal. tmux wins, because a tmux pane inside cmux or Rex is what the
+    chat actually reads from. Rex beats cmux: a Rex server started from a cmux shell passes
+    CMUX_SURFACE_ID on to every Rex pane, but REX_BLOCK is set for the pane itself."""
     key = (pid, session_id)
     if key not in _terminals:
         try:
@@ -433,8 +440,13 @@ def terminal_of(pid, session_id):
         sock = re.search(r"(?:^|\s)TMUX=([^\s,]+),", out)
         pane = re.search(r"(?:^|\s)TMUX_PANE=(%\d+)(?:\s|$)", out)
         surface = re.search(r"(?:^|\s)CMUX_SURFACE_ID=([0-9A-Fa-f-]{36})(?:\s|$)", out)
+        block = re.search(r"(?:^|\s)REX_BLOCK=(block:[0-9A-Fa-f-]{36})(?:\s|$)", out)
+        rex_server = re.search(r"(?:^|\s)REX_SERVER=(unix://[^\s]+)(?:\s|$)", out)
         if sock and pane:
             _terminals[key] = {"kind": "tmux", "socket": sock.group(1), "pane": pane.group(1)}
+        elif block:
+            _terminals[key] = {"kind": "rex", "block": block.group(1),
+                               "server": rex_server.group(1) if rex_server else ""}
         elif surface:
             _terminals[key] = {"kind": "cmux", "surface": surface.group(1)}
         else:
@@ -504,6 +516,12 @@ def cmux(*args):
     return subprocess.run([CMUX, *args], capture_output=True, text=True, timeout=10)
 
 
+def rex(term, *args, stdin=None):
+    """The rex CLI aimed at the chat's own Rex server, so a second Rex install can't take it."""
+    return subprocess.run([REX, *(["-S", term["server"]] if term.get("server") else []), *args],
+                          input=stdin, capture_output=True, text=True, timeout=10)
+
+
 def tmux(term, *args):
     return subprocess.run([TMUX, "-S", term["socket"], *args], capture_output=True, text=True,
                           timeout=10)
@@ -539,18 +557,24 @@ def drop_dim(screen):
 
 def read_terminal(term, typed_only=False):
     """The chat's visible screen as text, or None if it can't be reached. typed_only drops dim
-    text where the terminal can tell (tmux); cmux only gives plain text."""
+    text where the terminal can tell (tmux, Rex); cmux only gives plain text."""
     try:
         if term["kind"] == "tmux":
             res = tmux(term, "capture-pane", "-p", *(["-e"] if typed_only else []),
                        "-t", term["pane"])
+        elif term["kind"] == "rex":
+            res = rex(term, "capture", "-b", term["block"], "--trim",
+                      "--format=" + ("vt" if typed_only else "text"))
         else:
-            res = cmux("read-screen", "--surface", term["surface"], "--lines", "40")
+            res = cmux("read-screen", "--surface", term["surface"], "--lines", str(SCREEN_LINES))
     except (OSError, subprocess.SubprocessError):
         return None
     if res.returncode != 0:
         return None
-    return drop_dim(res.stdout) if typed_only and term["kind"] == "tmux" else res.stdout
+    out = res.stdout
+    if term["kind"] == "rex":  # capture also prints the scrollback: keep the screen's last lines
+        out = "\n".join(out.splitlines()[-SCREEN_LINES:]) + "\n"
+    return drop_dim(out) if typed_only and term["kind"] in ("tmux", "rex") else out
 
 
 def type_into(term, message, ok_to_enter=lambda: True):
@@ -559,6 +583,9 @@ def type_into(term, message, ok_to_enter=lambda: True):
     try:
         if term["kind"] == "tmux":
             typed = tmux(term, "send-keys", "-t", term["pane"], "-l", "--", message)
+        elif term["kind"] == "rex":
+            # On stdin, so a message starting with "-" can't be read as an option.
+            typed = rex(term, "send", "-b", term["block"], stdin=message)
         else:
             # The raw RPC, not `cmux send`: that expands \n and \t even in a doubled backslash,
             # so a Windows path would arrive with real newlines in it.
@@ -569,11 +596,19 @@ def type_into(term, message, ok_to_enter=lambda: True):
         time.sleep(0.2)
         if not ok_to_enter():
             return "held"
-        entered = tmux(term, "send-keys", "-t", term["pane"], "Enter") if term["kind"] == "tmux" \
-            else cmux("send-key", "--surface", term["surface"], "enter")
+        entered = press(term, "Enter")
     except (OSError, subprocess.SubprocessError):
         return "failed"
     return "sent" if entered.returncode == 0 else "failed"
+
+
+def press(term, key):
+    """Press Enter or Escape in the chat's terminal."""
+    if term["kind"] == "tmux":
+        return tmux(term, "send-keys", "-t", term["pane"], key)
+    if term["kind"] == "rex":
+        return rex(term, "send-key", "-b", term["block"], key.lower())
+    return cmux("send-key", "--surface", term["surface"], key.lower())
 
 
 def box_holds(screen, message):
@@ -815,8 +850,7 @@ def close_question(term, entry_id, asking):
             or not question_on_screen(entry, read_terminal(term)):
         return False
     try:
-        res = tmux(term, "send-keys", "-t", term["pane"], "Escape") if term["kind"] == "tmux" \
-            else cmux("send-key", "--surface", term["surface"], "escape")
+        res = press(term, "Escape")
         if res.returncode != 0:
             return False
     except (OSError, subprocess.SubprocessError):
@@ -4717,7 +4751,7 @@ function renderChatView(){syncConv();const c=data.chats.find(x=>x.id===view);was
   if(conv.start>0)html=`<button class="earlier" data-earlier="1">Show earlier messages</button>`+html;
   if(c&&c.open&&c.status==='busy')html+='<div class="cstate busy">Working…</div>';
   else if(c&&c.open&&c.status==='waiting')html+='<div class="cstate">Waiting on a question: tap your answers on its card, then Send</div>';
-  const note=!c||canSend(c)?'':c.agent==='pi'?'pi chats can’t be messaged from this page.':c.open?'Not in tmux or cmux, so nothing can type into it.':'Closed, and it can’t be reopened from here.';
+  const note=!c||canSend(c)?'':c.agent==='pi'?'pi chats can’t be messaged from this page.':c.open?'Not in tmux, cmux or Rex, so nothing can type into it.':'Closed, and it can’t be reopened from here.';
   if(note)html+=`<div class="cnote">${note}</div>`;
   setTree(`<div class="conv">${html}</div>`)}
 function render(){renderChats();const chat=!!view;document.body.classList.toggle('chatv',chat);
