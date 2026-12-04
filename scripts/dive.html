@@ -257,6 +257,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   scrollbar-width:thin;scrollbar-color:#2a313b transparent;
   clip-path:inset(0 100% 0 0 round 10px);opacity:0;transition:clip-path 560ms cubic-bezier(.65,0,.35,1),opacity 260ms;will-change:clip-path,opacity}
 #dive .dv-mp.dv-open,#dive .dv-gc.dv-open{clip-path:inset(0 0 0 0 round 10px);opacity:1}
+#dive .dv-mp:not(.dv-open),#dive .dv-gc:not(.dv-open){pointer-events:none}
 #dive .dv-mp>*,#dive .dv-gc>*{opacity:0;transform:translateY(4px);transition:opacity 420ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.65,0,.35,1)}
 #dive .dv-mp.dv-in>*,#dive .dv-gc.dv-in>*{opacity:1;transform:none}
 #dive.dv-narrow .dv-mp,#dive.dv-narrow .dv-gc{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;height:var(--dv-sheet,58%);max-height:none;border-radius:14px 14px 0 0;
@@ -780,7 +781,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   const me=G;setMode(true);setHashMap(name);
   H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
   H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap an item or a group · drag to explore · pinch to zoom'
-    :'<kbd>←</kbd><kbd>→</kbd> step · <kbd>[</kbd><kbd>]</kbd> group · <kbd>N</kbd> next decision · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> back';
+    :'<kbd>←</kbd><kbd>→</kbd> step · <kbd>[</kbd><kbd>]</kbd> group · <kbd>N</kbd> next decision · <kbd>1</kbd>–<kbd>5</kbd> answer · <kbd>Space</kbd> done · <kbd>/</kbd> filter · <kbd>H</kbd> hide done · <kbd>O</kbd> overview · <kbd>Esc</kbd> back';
   H.help.classList.remove('gone');
   if(btn)try{if(dv.requestFullscreen){await dv.requestFullscreen({navigationUI:'hide'});ST.fullscreen=true}   // only from a click: a link can't go full screen
     else if(dv.webkitRequestFullscreen){dv.webkitRequestFullscreen();ST.fullscreen=true}}catch(_){}
@@ -991,7 +992,7 @@ function nextDecision(dir,inCard){flushPend();const M=G.map,n=M.panel;dir=dir||1
 MP.x.addEventListener('click',()=>closePanel());
 MP.v.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);rStep(-1)}});
 MP.w.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);rStep(1)}});
-MP.done.addEventListener('click',ev=>{const n=G&&G.map&&G.map.panel;if(!n)return;G.inputTs.push(ev.timeStamp);toggleDone(n)});
+MP.done.addEventListener('click',ev=>{const n=G&&G.map&&G.map.panel;if(!n||G.map.fill)return;G.inputTs.push(ev.timeStamp);toggleDone(n)});
 MP.nx.addEventListener('click',ev=>{if(!G||!G.map||!G.map.panel)return;G.inputTs.push(ev.timeStamp);nextDecision(1,true)});
 for(const box of [MP.af,MP.au,GC.l])box.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ref]'),M=G&&G.map;if(!b||!M)return;const n=M.items.get(b.dataset.ref);if(!n)return;
   G.inputTs.push(ev.timeStamp);openItem(n)});
@@ -1133,13 +1134,13 @@ function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
     if(G!==me)return;
     if(r&&r.ok&&j){if(seq===M.seq)setAnswers(j.answers);return}
     toast(j&&j.error||'Couldn’t save that on your Mac');M.seq++;await reloadAnswers()})}
-MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.closest('.dv-mq');if(!n||!sec)return;const qi=+sec.dataset.qi;M.qf=qi;
+MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.closest('.dv-mq');if(!n||!sec||M.fill||M.qpanel!==n)return;const qi=+sec.dataset.qi;M.qf=qi;
   const b=ev.target.closest('.dv-mqb');if(b){G.inputTs.push(ev.timeStamp);qPick(n,qi,+b.dataset.oi);return}
   if(ev.target.closest('.dv-mqx')){G.inputTs.push(ev.timeStamp);const x=n.it.questions[qi];
     for(const f of sec.querySelectorAll('.dv-mqt,.dv-mqn')){clearTimeout(M.pend.get(f));M.pend.delete(f);f.value=''}
     qSave(n,x,null);const nb=sec.querySelector('.dv-mqb,.dv-mqt');if(nb)nb.focus({preventScroll:true});return}
   syncQs()});
-MP.qs.addEventListener('input',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(!f||!M||!M.panel)return;M.qf=+f.closest('.dv-mq').dataset.qi;
+MP.qs.addEventListener('input',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(!f||!M||!M.panel||M.fill)return;M.qf=+f.closest('.dv-mq').dataset.qi;
   clearTimeout(M.pend.get(f));M.pend.set(f,setTimeout(()=>{if(G&&G.map===M)qField(f)},450))});
 MP.qs.addEventListener('change',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(f&&M&&M.pend.has(f))qField(f)});
 MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi){M.qf=+sec.dataset.qi;syncQs()}});

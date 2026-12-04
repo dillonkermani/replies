@@ -1608,6 +1608,29 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_a_card_wiping_out_never_acts_on_the_next_item(self):
+        ctx, page = self.sized_page(f"/#map={MAP_NAME}", 1440, 900)
+        self.settle(page)
+        page.keyboard.press("KeyN")                       # a card with a question on it ...
+        page.wait_for_selector(".dv-mp.dv-open .dv-mqb")
+        page.wait_for_timeout(300)
+        before = page.evaluate("[__dive.map().panel, __dive.map().done, __dive.map().queued]")
+        page.keyboard.press("ArrowRight")                 # ... is wiping out on its way to the next item
+        page.wait_for_selector(".dv-mp:not(.dv-open)")
+        self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.dv-mp')).pointerEvents"), "none")
+        moved = page.evaluate("__dive.map().panel")
+        self.assertNotEqual(moved, before[0])
+        # a key press on a focused button still clicks it: the handlers must ignore the old card too
+        page.evaluate("document.querySelector('.dv-mp .dv-mqb').click(); document.querySelector('.dv-mp .dv-mpd').click()")
+        page.wait_for_selector(".dv-mp.dv-open")
+        page.wait_for_timeout(600)
+        m = page.evaluate("__dive.map()")
+        self.assertEqual((m["panel"], m["done"], m["queued"]), (moved, before[1], before[2]), "the old card's clicks went nowhere")
+        page.locator(".dv-mp .dv-mpd").click()            # the new card, once up, acts as usual
+        wait_js(page, f"__dive.map().done.includes({json.dumps(moved)})", 3000)
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_radial_with_no_links_draws_no_edges(self):
         ctx, page = self.sized_page(f"/#map={BAKE_NAME}", 1440, 900)
         self.settle(page)
