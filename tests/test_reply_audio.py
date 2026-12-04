@@ -2564,6 +2564,18 @@ class AutoMaps(unittest.TestCase):
             self.assertEqual(m.tick(self.T + 661), [(self.SID, "made")], "the held chat is made once its window ends")
         self.assertEqual(self.made[-1]["entry"], later, "from its latest reply")
 
+    def test_a_held_reply_is_dropped_once_a_newer_reply_does_not_qualify(self):
+        m = self.mapper()
+        self.reply(1, self.THREE, self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            m.tick(self.T + 60)
+            self.reply(2, self.THREE, self.T + 100)
+            self.assertEqual(m.tick(self.T + 130), [(self.SID, "debounced")])
+            self.reply(3, "Thanks, that's all for today. The shed can wait until the weekend, nothing else to do now.", self.T + 200)
+            self.assertEqual(m.tick(self.T + 230), [])
+            self.assertEqual(m.tick(self.T + 700), [], "the window is over, but the held reply isn't the latest any more")
+        self.assertEqual(len(self.made), 1)
+
     def test_a_failed_make_starts_the_window_too(self):
         m = self.mapper()
         self.reply(1, self.THREE, self.T)

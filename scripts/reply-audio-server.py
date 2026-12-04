@@ -2266,6 +2266,10 @@ class AutoMapper:
         for sid, e in latest.items():
             reason, n = auto_map_rule(reply_text(e, sid) or e["script"], reply_questions(e, sid))
             if not reason:
+                held = self.held.pop(sid, None)
+                if held and held != e["id"]:  # a newer reply that doesn't qualify ends the wait: the held one isn't latest any more
+                    self.seen.add(held)
+                    self._save()
                 continue
             last = chats.get(sid) or {}
             if now - (last.get("at") or 0) < AUTO_MAP_EVERY:
