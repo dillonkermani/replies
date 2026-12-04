@@ -1125,7 +1125,7 @@ function qField(f){const M=G.map,n=M.panel;clearTimeout(M.pend.get(f));M.pend.de
 function flushPend(){const M=G&&G.map;if(M)for(const f of [...M.pend.keys()])qField(f)}
 function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
   if(v)M.ans.set(k,{item:n.ref,q:x.id,choice:v.choice,other:v.other.trim(),note:v.note.trim(),sent:null,delivery:null});else M.ans.delete(k);
-  refreshMap();syncQs();paintSend();if(!QD.el.hidden)paintQueue();
+  refreshMap();syncQs();if(M.panel)paintDone(M.panel);paintSend();if(!QD.el.hidden)paintQueue();
   H.sr.textContent=v?`${x.header||'Decision'}: ${ansText(M.ans.get(k))}. Queued.`:`${x.header||'Decision'}: cleared.`;
   const body=JSON.stringify(v?{name:M.name,item:n.ref,q:x.id,choice:v.choice,other:v.other,note:v.note}:{name:M.name,item:n.ref,q:x.id,clear:true}),seq=++M.seq;
   M.chain=M.chain.then(async()=>{let r=null,j=null;
