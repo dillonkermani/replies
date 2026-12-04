@@ -1628,6 +1628,8 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual((m["panel"], m["done"], m["queued"]), (moved, before[1], before[2]), "the old card's clicks went nowhere")
         page.locator(".dv-mp .dv-mpd").click()            # the new card, once up, acts as usual
         wait_js(page, f"__dive.map().done.includes({json.dumps(moved)})", 3000)
+        page.locator(".dv-mp .dv-mpd").click()            # and back, so the shared map is as the next test expects
+        wait_js(page, f"!__dive.map().done.includes({json.dumps(moved)})", 3000)
         self.assertEqual(self.errors, [])
         ctx.close()
 
