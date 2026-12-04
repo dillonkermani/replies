@@ -208,6 +208,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mw{position:relative;flex:none}
 .dv-mw[hidden]{display:none}
 .dv-mlr{width:1.05em;height:1.05em;margin-right:.35em;vertical-align:-.17em;transform:rotate(-90deg)}
+.dv-mla{display:inline-block;margin-left:.5em;padding:0 .4em;border:1px solid currentColor;border-radius:4px;font-size:.72em;font-weight:650;letter-spacing:.04em;opacity:.7;vertical-align:.12em}
 .dv-mlr circle{fill:none;stroke-width:3}.dv-mlr .t{stroke:currentColor;opacity:.22}.dv-mlr .f{stroke:#e0a458;stroke-linecap:round}.dv-mlr.all .f{stroke:#4cc38a}
 .dv-mb{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);
   color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
@@ -1214,7 +1215,8 @@ async function refreshMaps(){if(!MAPS)return;let list=[];
     svg.setAttribute('viewBox','0 0 18 18');svg.setAttribute('class','dv-mlr'+(k&&c>=k?' all':''));svg.setAttribute('aria-hidden','true');
     svg.append(ring('t'),...(c?[ring('f',(44*c/k).toFixed(2))]:[]));
     const cs=sp('c',`${c} / ${k} closed`);cs.prepend(svg);b.setAttribute('aria-label',`${m.title||m.name}: ${c} of ${k} closed`);
-    b.append(sp('n',String(m.title||m.name)),cs,sp('ago',fmtWhen(String(m.updated||''))));return b}))}
+    const nm=sp('n',String(m.title||m.name));if(m.auto===true){nm.append(sp('dv-mla','Auto'));b.setAttribute('aria-label',`${m.title||m.name}, made automatically: ${c} of ${k} closed`)}
+    b.append(nm,cs,sp('ago',fmtWhen(String(m.updated||''))));return b}))}
 function setMapsList(open){if(!MAPS)return;MAPS.p.hidden=!open;MAPS.b.setAttribute('aria-expanded',String(open))}
 if(MAPS){MAPS.b.addEventListener('click',async ev=>{const open=MAPS.p.hidden;setMapsList(open);if(!open)return;await refreshMaps();
     if(ev.detail===0){const f=MAPS.l.querySelector('[data-map]');if(f)f.focus()}});

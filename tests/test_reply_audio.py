@@ -10,6 +10,7 @@ exec and exit); everything else is the real script.
 """
 import importlib.util
 import io
+import contextlib
 import json
 import os
 import re
@@ -1746,32 +1747,43 @@ class ReplyBrief(unittest.TestCase):
         self.assertNotIn("data-open", fallback)
 
     @unittest.skipUnless(NODE or os.environ.get("CI"), "node is not installed")
-    def test_a_reply_offers_make_map_then_open_and_remake(self):
+    def test_make_map_is_only_in_the_opened_card_and_a_map_shows_open_with_its_ring(self):
         page = server.PAGE
         esc = page.index("const esc=")
         code = page[esc:page.index("\n", esc)] + "\nlet view='';const data={chats:[{id:'c1'}]};const chatPath=c=>'/c/'+c.id;\n" \
             + page[page.index("const openAttr="):page.index("// A finished question card")]
         body = ("const r={id:'20990101-000000-abcdef',kind:'reply',status:'ready',chat:'c1'};briefs.set(r.id,{text:'One.',final:true});"
-                "const out={make:mapBtns(r,false),brief:briefHTML(r)};r.map=true;out.open=mapBtns(r,false);out.openBrief=briefHTML(r);"
-                "making.set(r.id,{t0:1});out.busy=mapBtns(r,false);making.set(r.id,{err:'No <b>map</b>'});out.err=mapErr(r);"
-                "out.none=[mapBtns({...r,legacy:true},false),mapBtns({...r,kind:'questions'},false),mapBtns({...r,status:'voicing'},false)];return out")
+                "const out={row:mapBtns(r,false),make:mapBtns(r,true),brief:briefHTML(r)};"
+                "r.map={name:'r-'+r.id,closed:2,items:5};out.ownRow=mapBtns(r,false);out.own=mapBtns(r,true);"
+                "const a={...r,map:undefined,automap:{name:'chat-0a0a0a0a',closed:1,items:4}};out.autoRow=mapBtns(a,false);out.auto=mapBtns(a,true);"
+                "making.set(r.id,{t0:1});out.busy=mapBtns(r,true);out.busyRow=mapBtns(r,false);making.set(r.id,{err:'No <b>map</b>'});out.err=mapErr(r);"
+                "out.none=[mapBtns({...r,legacy:true},true),mapBtns({...r,kind:'questions'},true),mapBtns({...r,status:'voicing'},true)];return out")
         out = subprocess.run([NODE, "-e", code + "\nprocess.stdout.write(JSON.stringify((()=>{" + body + "})()))"],
                              capture_output=True, text=True, timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout)
+        self.assertEqual((got["row"], got["ownRow"], got["busyRow"]), ("", "", ""), "a collapsed card has no Make map or Open")
         self.assertIn('<button type="button" class="rbtn" data-mkmap="20990101-000000-abcdef" aria-label="Make a map of this reply"', got["make"])
         self.assertIn("<span>Make map</span>", got["make"])
         self.assertIn('data-mkmap="20990101-000000-abcdef"', got["brief"])
         self.assertIn('data-open="c1"', got["brief"])  # the chat link stays
-        self.assertIn('data-openmap="20990101-000000-abcdef"', got["open"])
-        self.assertNotIn("data-remake", got["open"])  # the row offers Open; Remake is in the brief
-        self.assertIn('data-openmap="20990101-000000-abcdef"', got["openBrief"])
-        self.assertIn('data-remake="1"', got["openBrief"])
+        # a reply with its own map: Open map with the closed ring and count, and Remake; no Make map
+        self.assertIn('data-openmap="20990101-000000-abcdef" data-map="r-20990101-000000-abcdef"', got["own"])
+        self.assertIn('aria-label="Open this reply’s map: 2 of 5 closed"', got["own"])
+        self.assertIn('class="mkring"', got["own"])
+        self.assertIn('<b class="mkn">2 / 5</b>', got["own"])
+        self.assertIn('data-remake="1"', got["own"])
+        self.assertEqual(got["own"].count("data-mkmap"), 1, "only Remake")
+        # a reply that made its chat's auto map: a Map ready chip on the row, Open map in the card
+        self.assertIn('data-map="chat-0a0a0a0a"', got["autoRow"])
+        self.assertIn("<span>Map ready</span>", got["autoRow"])
+        self.assertIn('data-map="chat-0a0a0a0a"', got["auto"])
+        self.assertIn('<b class="mkn">1 / 4</b>', got["auto"])
+        self.assertNotIn("data-mkmap", got["auto"])
         self.assertIn('disabled aria-busy="true"', got["busy"])
         self.assertIn("Making map", got["busy"])
         self.assertEqual(got["err"], '<div class="mkerr" role="alert">No &lt;b&gt;map&lt;/b&gt;</div>')
         self.assertEqual(got["none"], ["", "", ""])
-
 
 class MapRoutes(unittest.TestCase):
     """Maps (<data folder>/maps/<name>.json, opened in the dive) through the real handler on a real
@@ -1846,7 +1858,7 @@ class MapRoutes(unittest.TestCase):
         code, out = self.call("/api/maps")
         self.assertEqual(code, 200)
         self.assertEqual(out, {"maps": [{"name": "garden", "title": "Garden plan", "updated": "2099-01-01T09:00:00Z", "items": 2,
-                                         "closed": 1}]})
+                                         "closed": 1, "auto": False}]})
 
     def test_a_map_comes_back_cleaned_with_its_ticks(self):
         code, m = self.get_map("garden")
@@ -2292,7 +2304,7 @@ class MakeMap(unittest.TestCase):
         code, got = self.get_map("r-" + self.RID)
         self.assertEqual(code, 200)
         self.assertEqual([it["id"] for g in got["groups"] for it in g["items"]], ["screws", "roof"])
-        self.assertEqual(self.call("/api/entries")[1]["entries"][-1].get("map"), True)
+        self.assertEqual(self.call("/api/entries")[1]["entries"][-1].get("map"), {"name": "r-" + self.RID, "closed": 0, "items": 2})
 
     def test_the_answer_goes_through_the_map_sanitizer(self):
         self.assertEqual(self.make()[0], 200)
@@ -2407,6 +2419,174 @@ class MakeMap(unittest.TestCase):
                 t.join(5)
         self.assertEqual(results, [200] * server.MAP_MAKE_MAX)
 
+
+
+class AutoMaps(unittest.TestCase):
+    """Auto maps: the rule (auto_map_rule), and the watcher (AutoMapper) that applies it to new replies
+    and makes or refreshes a chat's map through the same path as Make map. Replies are made up."""
+    SID = "0a0a0a0a-1111-2222-3333-444455556666"
+    T = 4_070_000_000.0
+
+    # ---- the rule, at its boundaries ----
+    TWO = ("Here is where the garden jobs stand after today's work in the yard and the shed.\n"
+           "- #12 Fence posts: in review\n- #14 Gate latch: pending\n- #15 Compost bins: merged\n")
+    THREE = TWO + "- The paint order is waiting on the shop.\n"
+
+    def test_three_open_tracked_items_qualify_and_two_do_not(self):
+        self.assertEqual(server.auto_map_rule(self.TWO, []), ("", 2), "a merged item isn't open")
+        self.assertEqual(server.auto_map_rule(self.THREE, []), ("3 open decisions or tracked items", 3))
+
+    def test_question_cards_count_as_decisions(self):
+        q = [{"question": "Which paint?"}, {"question": "Which day?"}]
+        self.assertEqual(server.auto_map_rule(self.TWO, q[:1])[0], "3 open decisions or tracked items")
+        self.assertEqual(server.auto_map_rule("Two quick questions for you before I carry on with the shed roof work.", q), ("", 2))
+
+    def test_two_items_linked_by_a_dependency_qualify_and_unlinked_ones_do_not(self):
+        base = ("Both are on the list for this week, and nothing else is outstanding on the garden. The weather "
+                "looks dry until Thursday, so the outside jobs come first.\n")
+        self.assertEqual(server.auto_map_rule(base + "Merge #21 first, then #22 can go in.\n", []),
+                         ("2 items linked by dependencies", 2))
+        self.assertEqual(server.auto_map_rule(base + "- GARD-7 ships after GARD-6.\n", []), ("2 items linked by dependencies", 2))
+        self.assertEqual(server.auto_map_rule(base + "#21 is done. #22 is done too.\n", [])[0], "", "named, not linked")
+        self.assertEqual(server.auto_map_rule(base + "Run the tests, then push #21.\n", [])[0], "", "one item isn't a link")
+
+    def test_short_answers_single_questions_and_explanations_never_qualify(self):
+        self.assertEqual(server.auto_map_rule("Done: #1 blocked, #2 blocked, #3 blocked.", [])[0], "", "a short answer")
+        self.assertEqual(server.auto_map_rule("Should I paint the shed green or grey? " * 5, [{"question": "Colour?"}])[0], "")
+        explain = ("The gate sticks because the hinge post has moved. Wood swells after rain, so the latch no longer "
+                   "lines up. Planing the edge fixes it for a season; resetting the post fixes it for good. ") * 3
+        self.assertEqual(server.auto_map_rule(explain, [])[0], "")
+
+    # ---- the watcher ----
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.join(tmp.name, "r")
+        self.maps = os.path.join(tmp.name, "maps")
+        os.makedirs(self.root)
+        os.makedirs(self.maps)
+        for p in (mock.patch.object(server, "ROOT", self.root), mock.patch.object(server, "MAPS_DIR", self.maps),
+                  mock.patch.object(server, "AUTO_MAP_FILE", os.path.join(tmp.name, "automaps.json")),
+                  mock.patch.object(server, "PROJECTS", os.path.join(tmp.name, "projects")),
+                  mock.patch.object(server, "SESSIONS", os.path.join(tmp.name, "sessions"))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.made, self.answer = [], (200, {"name": "", "made": True, "items": 3})
+
+    def reply(self, n, text, at, sid=SID):
+        rid = f"20990101-1200{n:02d}-abcdef"
+        server.write_json(os.path.join(self.root, rid + ".json"), {
+            "id": rid, "kind": "reply", "created": at, "status": "ready", "session": sid[:8], "session_id": sid,
+            "title": "Garden jobs", "script": text})
+        return rid
+
+    def fake_make(self, e, name, key, previous=None, auto=False):
+        self.made.append({"entry": e["id"], "name": name, "key": key, "previous": previous, "auto": auto})
+        return self.answer
+
+    def mapper(self):
+        return server.AutoMapper(make=self.fake_make)
+
+    def test_old_replies_are_never_mapped_and_a_new_qualifying_one_is(self):
+        self.reply(1, self.THREE, self.T - 3600)  # there before the watcher started
+        m = self.mapper()
+        self.assertEqual(m.tick(self.T), [])
+        rid = self.reply(2, self.THREE, self.T + 100)
+        self.assertEqual(m.tick(self.T + 105), [], "settling: its question cards may not be written yet")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(m.tick(self.T + 130), [(self.SID, "made")])
+        self.assertEqual(self.made, [{"entry": rid, "name": "chat-0a0a0a0a", "key": "chat:" + self.SID, "previous": None, "auto": True}])
+        self.assertIn("auto map: chat 0a0a0a0a reason=3 open decisions or tracked items items=3 -> maps/chat-0a0a0a0a.json", err.getvalue())
+        st = server.automap_state()["chats"][self.SID]
+        self.assertEqual((st["name"], st["entry"], st["entries"], st["items"]), ("chat-0a0a0a0a", rid, [rid], 3))
+        self.assertEqual(m.tick(self.T + 200), [], "looked at once")
+
+    def test_a_reply_that_does_not_qualify_makes_nothing(self):
+        m = self.mapper()
+        self.reply(1, self.TWO, self.T)
+        self.assertEqual(m.tick(self.T + 60), [])
+        self.assertEqual(self.made, [])
+
+    def test_a_later_qualifying_reply_refreshes_the_same_map_and_never_duplicates_it(self):
+        m = self.mapper()
+        self.reply(1, self.THREE, self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            m.tick(self.T + 60)
+        server.write_json(os.path.join(self.maps, "chat-0a0a0a0a.json"),
+                          server.clean_map({"title": "Garden", "auto": True, "groups": [{"id": "g", "title": "G", "items": [{"id": "a", "title": "A"}]}]}))
+        r2 = self.reply(2, self.THREE, self.T + 700)
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(m.tick(self.T + 760), [(self.SID, "refreshed")])
+        self.assertEqual([x["name"] for x in self.made], ["chat-0a0a0a0a", "chat-0a0a0a0a"])
+        self.assertEqual(self.made[1]["previous"]["title"], "Garden", "the old map goes to the model")
+        self.assertIn("(refresh)", err.getvalue())
+        self.assertEqual(server.automap_state()["chats"][self.SID]["entries"][-1], r2)
+
+    def test_at_most_one_auto_make_per_chat_every_ten_minutes(self):
+        m = self.mapper()
+        self.reply(1, self.THREE, self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            m.tick(self.T + 60)
+            self.reply(2, self.THREE, self.T + 400)
+            self.assertEqual(m.tick(self.T + 460), [(self.SID, "debounced")], "under ten minutes after the first")
+        self.assertEqual(len(self.made), 1)
+        other = "1b1b1b1b-1111-2222-3333-444455556666"
+        self.reply(3, self.THREE, self.T + 470, sid=other)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 530), [(other, "made")], "another chat isn't held up")
+
+    def test_never_while_that_chats_map_is_being_made(self):
+        m = self.mapper()
+        rid = self.reply(1, self.THREE, self.T)
+        self.answer = (409, {"error": "A map of this reply is already being made."})
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 60), [(self.SID, "running")])
+            self.assertNotIn(rid, m.seen, "looked at again once the running make is over")
+            self.answer = (200, {"name": "chat-0a0a0a0a", "made": True})
+            self.assertEqual(m.tick(self.T + 70), [(self.SID, "made")])
+        # and the real maker refuses a second make for the same chat while one runs
+        server._making.add("chat:" + self.SID)
+        self.addCleanup(server._making.discard, "chat:" + self.SID)
+        code, _ = server._make_map({"id": rid, "script": "x", "session_id": self.SID}, "chat-0a0a0a0a", "chat:" + self.SID)
+        self.assertEqual(code, 409)
+
+    def test_with_the_setting_off_nothing_runs(self):
+        m = self.mapper()
+        self.assertEqual(server.set_automap_on(False), (200, {"on": False}))
+        self.reply(1, self.THREE, self.T)
+        self.assertEqual(m.tick(self.T + 60), [])
+        self.assertEqual(self.made, [])
+        server.set_automap_on(True)
+        self.assertEqual(m.tick(self.T + 120), [], "a reply that came while it was off isn't made later")
+        self.assertEqual(server.set_automap_on("yes")[0], 400)
+        self.assertTrue(server.automap_on(), "on by default")
+
+    def test_an_auto_map_is_made_through_the_make_map_path_and_marked_auto(self):
+        """The real _make_map, only the model call replaced: same sanitizer, the reply's chat, auto: true,
+        and a refresh hands the old map to the model while ticks and answers stay beside it."""
+        model = {"title": "Garden jobs", "chat": "9" * 8 + "-1111-2222-3333-444455556666", "groups": [
+            {"id": "now", "title": "Do now", "tone": "go", "items": [{"id": "posts", "title": "Fence posts", "badge": "In review"}]}]}
+        sent = []
+        run = lambda args, **kw: (sent.append(kw["input"]), mock.Mock(returncode=0, stdout=json.dumps(model), stderr=""))[1]
+        m = server.AutoMapper()
+        self.reply(1, self.THREE, self.T)
+        with mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 60), [(self.SID, "made")])
+        saved = server.read_map("chat-0a0a0a0a")
+        self.assertEqual((saved["auto"], saved["chat"]), (True, self.SID))
+        self.assertEqual(server.list_maps()["maps"][0]["auto"], True)
+        server.write_json(os.path.join(self.maps, "chat-0a0a0a0a.checks.json"), {"checked": ["posts"]})
+        model["groups"][0]["items"][0]["badge"] = ""  # the model keeps the id but drops the status
+        self.reply(2, self.THREE + "- #16 Shed door: draft\n", self.T + 700)
+        with mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 760), [(self.SID, "refreshed")])
+        self.assertIn("<previous_map>", sent[1])
+        self.assertIn('"Fence posts"', sent[1].split("<previous_map>")[1])
+        again = server.read_map("chat-0a0a0a0a")
+        self.assertEqual(again["groups"][0]["items"][0]["badge"], "In review", "statuses merged")
+        self.assertEqual(server.map_count("chat-0a0a0a0a"), {"name": "chat-0a0a0a0a", "closed": 1, "items": 1}, "ticks kept")
+        self.assertEqual(sorted(f for f in os.listdir(self.maps) if f.endswith(".json") and not f.count(".") > 1), ["chat-0a0a0a0a.json"], "one map per chat")
 
 if __name__ == "__main__":
     unittest.main()

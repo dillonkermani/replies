@@ -1045,7 +1045,10 @@ class DiveEndToEnd(unittest.TestCase):
                     os.remove(os.path.join(self.data, "maps", name + suffix))
         self.addCleanup(tidy)
         ctx, page = self.page()
-        make = page.locator(f'[data-mkmap="{RID}"]')
+        self.assertEqual(page.locator(f'.card[data-brief="{RID}"] [data-mkmap]').count(), 0, "not on a collapsed card")
+        page.click(f'.card[data-brief="{RID}"] .title')   # opened, the card offers it beside its other actions
+        make = page.locator(f'.brief[data-b="{RID}"] [data-mkmap="{RID}"]')
+        make.wait_for(timeout=3000)
         self.assertEqual(make.inner_text().strip(), "Make map")
         self.assertEqual(make.get_attribute("aria-label"), "Make a map of this reply")
         # by keyboard: it's a real button
@@ -1075,17 +1078,69 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("How should stale entries leave the cache?", sent)  # its open question
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
-        # now it has a map: the row offers Open, the brief Open and Remake
-        page.wait_for_selector(f'[data-openmap="{RID}"]')
-        self.assertEqual(page.locator(f'[data-mkmap="{RID}"]').count(), 0)
-        page.click(f'.card[data-brief="{RID}"] .title')
+        # now it has a map: the opened card offers Open map with its closed ring, and Remake; the row stays clean
+        page.wait_for_selector(f'.brief[data-b="{RID}"] [data-openmap="{RID}"]')
         page.wait_for_selector(f'.brief[data-b="{RID}"] [data-mkmap="{RID}"][data-remake="1"]')
-        self.assertIn("Open map", page.inner_text(f'.brief[data-b="{RID}"] .bmap'))
-        page.click(f'.card[data-brief="{RID}"] [data-openmap="{RID}"]')
+        opener = page.locator(f'.brief[data-b="{RID}"] [data-openmap="{RID}"]')
+        self.assertIn("Open map", opener.inner_text())
+        wait_js(page, f"document.querySelector('.brief[data-b=\"{RID}\"] [data-openmap] .mkn').textContent==='0 / 3'", 5000)
+        self.assertEqual(opener.get_attribute("aria-label"), "Open this reply’s map: 0 of 3 closed")
+        self.assertEqual(opener.locator("svg.mkring").count(), 1)
+        self.assertEqual(page.locator(f'.card[data-brief="{RID}"] [data-openmap], .card[data-brief="{RID}"] [data-mkmap]').count(), 0)
+        opener.click()
         self.wait_map(page)
         self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_an_auto_map_shows_map_ready_on_its_reply_and_auto_in_the_maps_list(self):
+        name, state = "chat-" + SID[:8], os.path.join(self.data, "automaps.json")
+        with open(os.path.join(self.data, "maps", name + ".json"), "w") as fh:
+            json.dump(dict(MAP, title="Kitchen, made for you", auto=True), fh)
+        with open(state, "w") as fh:
+            json.dump({"on": True, "seen": [RID, QID], "chats": {SID: {"name": name, "at": 0, "entry": RID, "entries": [RID],
+                                                                       "reason": "3 open decisions or tracked items", "items": 7}}}, fh)
+        self.addCleanup(lambda: [os.remove(p) for p in (os.path.join(self.data, "maps", name + ".json"), state) if os.path.exists(p)])
+        ctx, page = self.page()
+        chip = page.locator(f'.card[data-brief="{RID}"] .mkready')
+        chip.wait_for(timeout=5000)
+        self.assertEqual(chip.inner_text().strip(), "Map ready")
+        self.assertGreaterEqual(min(chip.bounding_box()["width"], chip.bounding_box()["height"]), 24)
+        page.click(f'.card[data-brief="{RID}"] .title')     # the opened card: Open map for the chat's map, no Make map
+        opener = page.locator(f'.brief[data-b="{RID}"] [data-openmap="{RID}"]')
+        opener.wait_for(timeout=3000)
+        self.assertIn("0 / 7", opener.inner_text())
+        self.assertEqual(page.locator(f'.brief[data-b="{RID}"] [data-mkmap]').count(), 0)
+        chip.click()
+        self.wait_map(page)
+        self.assertEqual(page.inner_text(".dv-title"), "Kitchen, made for you")
+        self.assertEqual(page.evaluate("location.hash"), f"#map={name}")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        page.click(".dv-mb")
+        row = page.locator(f'.dv-ml [data-map="{name}"]')
+        row.wait_for(timeout=3000)
+        self.assertEqual(row.locator(".dv-mla").inner_text(), "Auto")
+        self.assertEqual(row.get_attribute("aria-label"), "Kitchen, made for you, made automatically: 0 of 7 closed")
+        self.assertEqual(page.locator(f'.dv-ml [data-map="{MAP_NAME}"] .dv-mla').count(), 0, "only auto-made maps")
+        # the setting, beside the voice settings: on by default, and the server keeps it
+        page.click("#mus")
+        amap = page.locator("#amap")
+        amap.wait_for(timeout=3000)
+        self.assertEqual((amap.inner_text().strip(), amap.get_attribute("aria-pressed")), ("Make maps automatically", "true"))
+        amap.click()
+        wait_js(page, "document.querySelector('#amap').getAttribute('aria-pressed')==='false'", 3000)
+        for _ in range(50):
+            with open(state) as fh:
+                if json.load(fh).get("on") is False:
+                    break
+            time.sleep(.05)
+        with open(state) as fh:
+            self.assertIs(json.load(fh)["on"], False)
+        amap.click()
+        wait_js(page, "document.querySelector('#amap').getAttribute('aria-pressed')==='true'", 3000)
         self.assertEqual(self.errors, [])
         ctx.close()
 

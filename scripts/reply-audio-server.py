@@ -1596,7 +1596,7 @@ def clean_map(m):
     chat = m.get("chat")
     return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
             "summary": _map_text(m.get("summary"), 1000), "groups": groups,
-            "chat": chat if isinstance(chat, str) and SESSION_ID.match(chat) else ""}
+            "chat": chat if isinstance(chat, str) and SESSION_ID.match(chat) else "", "auto": m.get("auto") is True}
 
 
 def read_map(name):
@@ -1637,6 +1637,21 @@ def map_closed(m, checked, answers):
             or it.get("questions") and all((it["id"], q["id"]) in answered for q in it["questions"])}
 
 
+def map_count(name, cache=None):
+    """{name, closed, items} for one map, for a reply's Open map button and its ring; None if it's gone."""
+    if cache is not None and name in cache:
+        return cache[name]
+    m = read_map(name)
+    out = None
+    if m:
+        with _maps_lock:
+            closed = map_closed(m, _map_checks(name), _map_answers(name, m))
+        out = {"name": name, "closed": len(closed), "items": sum(len(g["items"]) for g in m["groups"])}
+    if cache is not None:
+        cache[name] = out
+    return out
+
+
 def list_maps():
     try:
         names = [f[:-5] for f in os.listdir(MAPS_DIR) if f.endswith(".json") and MAP_NAME.fullmatch(f[:-5])]
@@ -1649,7 +1664,7 @@ def list_maps():
             with _maps_lock:
                 closed = map_closed(m, _map_checks(name), _map_answers(name, m))
             out.append({"name": name, "title": m["title"], "updated": m["updated"],
-                        "items": sum(len(g["items"]) for g in m["groups"]), "closed": len(closed)})
+                        "items": sum(len(g["items"]) for g in m["groups"]), "closed": len(closed), "auto": m["auto"]})
     out.sort(key=lambda x: (x["updated"], x["name"]), reverse=True)
     return {"maps": out[:MAP_MAX_LISTED]}
 
@@ -2009,15 +2024,22 @@ def make_map(entry_id, remake=False):
     if not isinstance(e.get("script"), str) or not e["script"].strip():
         return 409, {"error": "This reply is still being written. Try again in a moment."}
     name = "r-" + entry_id
-    path = os.path.join(MAPS_DIR, name + ".json")
     if not remake and _map_bytes(name, ".json") is not None:
         return 200, {"name": name, "made": False}
+    return _make_map(e, name, entry_id)
+
+
+def _make_map(e, name, key, previous=None, auto=False):
+    """The one way a map is made from a reply, by hand or automatically: the model's answer goes
+    through clean_map, and the map's chat is the reply's own session. `previous` (a refresh) is the
+    map being replaced, given to the model so the same work keeps its ids, and with them its ticks
+    and answers, which are saved beside the map by item id."""
     with _making_lock:
-        if entry_id in _making:
+        if key in _making:
             return 409, {"error": "A map of this reply is already being made."}
         if len(_making) >= MAP_MAKE_MAX:
             return 429, {"error": "Other maps are being made. Try again in a moment."}
-        _making.add(entry_id)
+        _making.add(key)
     try:
         try:
             with open(MAP_PROMPT_FILE, encoding="utf-8") as fh:
@@ -2033,6 +2055,9 @@ def make_map(entry_id, remake=False):
         questions = reply_questions(e, sid)
         if questions:
             parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
+        if previous:
+            prev = {k: previous[k] for k in ("title", "summary", "groups")}
+            parts.append(f"<previous_map>\n{json.dumps(prev, ensure_ascii=False)}\n</previous_map>")
         out, why = map_claude(prompt, "<reply>\n" + "\n".join(parts) + "\n</reply>")
         if out is None:
             return 504 if why == "timeout" else 502, {
@@ -2042,18 +2067,217 @@ def make_map(entry_id, remake=False):
         if isinstance(raw, dict):
             raw["chat"] = sid  # never the model's: answers go to the chat this reply came from
             raw["updated"] = datetime.now().astimezone().isoformat(timespec="seconds")
+            raw["auto"] = auto
             if not isinstance(raw.get("title"), str) or not raw["title"].strip():
                 raw["title"] = e.get("title") or "Reply"
         m = clean_map(raw)
         if not m or not _map_ids(m):
             return 502, {"error": "Claude's answer wasn't a usable map. Nothing was saved."}
+        if previous:
+            _merge_statuses(m, previous)
         os.makedirs(MAPS_DIR, exist_ok=True)
         with _maps_lock:
-            write_json(path, m)
+            write_json(os.path.join(MAPS_DIR, name + ".json"), m)
         return 200, {"name": name, "made": True, "items": len(_map_ids(m))}
     finally:
         with _making_lock:
-            _making.discard(entry_id)
+            _making.discard(key)
+
+
+def _merge_statuses(m, previous):
+    """A refreshed map keeps what the old one knew: an item the model kept (same id) but left without
+    a status keeps its old badge."""
+    old = {it["id"]: it for g in previous.get("groups") or [] for it in g.get("items") or []}
+    for g in m["groups"]:
+        for it in g["items"]:
+            if not it["badge"] and old.get(it["id"], {}).get("badge"):
+                it["badge"] = old[it["id"]]["badge"]
+
+
+# Auto maps. THE RULE, and the only place it lives: a chat gets a map when its latest reply carries
+# 3 or more open decisions or tracked items, where an item is
+#   - a question on the question cards that came with the reply (each question counts once),
+#   - a list item naming a PR, ticket or task (#12, ABC-12, "PR", "ticket", "task", "issue") with a
+#     status that isn't finished (open, pending, in review, draft, waiting, blocked, on hold, failing...),
+#   - a line saying something is "waiting on/for" or "blocked",
+# OR when it has 2 or more items linked by a dependency: one line naming two or more PRs or tickets
+# with "after", "blocked by", "depends on", "waits for" or "then" between them.
+# A line counts once. Short answers, single questions and plain explanations never qualify. It reads
+# only the reply's text and its question cards: no model call. A qualifying chat has one map,
+# maps/chat-<first 8 of its id>.json, made through the same path as Make map; a later qualifying reply
+# refreshes it (same name, the old map handed to the model so ids, ticks and answers carry over),
+# at most once per chat every AUTO_MAP_EVERY seconds and never while that chat's map is being made.
+AUTO_MAP_ITEMS = 3
+AUTO_MAP_LINKED = 2
+AUTO_MAP_EVERY = 600
+AUTO_MAP_MIN_CHARS = 120  # shorter than this is a short answer, whatever it says
+AUTO_MAP_SETTLE = 20  # seconds after a reply is written, so its question cards are on disk
+AUTO_MAP_FILE = os.path.join(os.path.dirname(ROOT), "automaps.json")
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+(.+)$")
+_ITEM_REF = re.compile(r"(?:#\d{1,7}\b|\b[A-Z][A-Z0-9]{1,9}-\d{1,7}\b)")
+_ITEM_WORD = re.compile(r"\b(?:PRs?|pull requests?|tickets?|tasks?|issues?)\b", re.I)
+_OPEN_STATUS = re.compile(r"\b(?:open|pending|in progress|in review|needs? review|draft|waiting|blocked|on hold|held|queued|"
+                          r"failing|failed|unmerged|not started|to do|todo|needs?|awaiting|approved|ready)\b", re.I)
+_WAITING = re.compile(r"\b(?:waiting (?:on|for)|waits? (?:on|for)|blocked)\b", re.I)
+_DEPENDS = re.compile(r"\b(?:after|blocked by|depends on|waits? for|then)\b", re.I)
+
+
+def auto_map_rule(text, questions):
+    """(reason, item count) when a reply needs a map by the rule above, else ("", count)."""
+    text = text if isinstance(text, str) else ""
+    asked = len(questions or [])
+    if len(text.strip()) < AUTO_MAP_MIN_CHARS and asked < AUTO_MAP_ITEMS:
+        return "", asked
+    items, linked = 0, set()
+    for line in text.splitlines():
+        li = _LIST_ITEM.match(line)
+        refs = set(_ITEM_REF.findall(line))
+        if li and (refs or _ITEM_WORD.search(li.group(1))) and _OPEN_STATUS.search(li.group(1)) or _WAITING.search(line):
+            items += 1
+        if len(refs) >= 2 and _DEPENDS.search(line):
+            linked |= refs
+    n = asked + items
+    if n >= AUTO_MAP_ITEMS:
+        return f"{n} open decisions or tracked items", n
+    if len(linked) >= AUTO_MAP_LINKED:
+        return f"{len(linked)} items linked by dependencies", len(linked)
+    return "", n
+
+
+def automap_name(sid):
+    return "chat-" + sid[:8].lower()
+
+
+def automap_state():
+    st = load(AUTO_MAP_FILE)
+    st = st if isinstance(st, dict) else {}
+    chats = st.get("chats") if isinstance(st.get("chats"), dict) else {}
+    return {"on": st.get("on") is not False, "chats": {k: v for k, v in chats.items()
+                                                      if SESSION_ID.fullmatch(k) and isinstance(v, dict)},
+            "seen": [x for x in st.get("seen") or [] if isinstance(x, str)] if isinstance(st.get("seen"), list) else None}
+
+
+def automap_on():
+    return automap_state()["on"]
+
+
+def set_automap_on(on):
+    """The page's "Make maps automatically" setting. Off: the watcher makes nothing."""
+    if not isinstance(on, bool):
+        return 400, {"error": "Bad request."}
+    with _automap_lock:
+        st = automap_state()
+        st["on"] = on
+        write_json(AUTO_MAP_FILE, st)
+    return 200, {"on": on}
+
+
+_automap_lock = threading.Lock()
+
+
+class AutoMapper:
+    """Watches for new finished replies and applies the rule. Which replies have been looked at, and
+    each chat's last auto map, live in automaps.json; the first start marks every reply already there
+    as seen, so old replies are never mapped. `make` is _make_map, replaced in tests."""
+
+    def __init__(self, make=None):
+        self.make = make or _make_map
+        st = automap_state()
+        if st["seen"] is None:
+            st["seen"] = [m.group(1) for m in map(ENTRY_JSON.match, self._names()) if m]
+            with _automap_lock:
+                write_json(AUTO_MAP_FILE, st)
+        self.seen = set(st["seen"])
+
+    @staticmethod
+    def _names():
+        try:
+            return os.listdir(ROOT)
+        except OSError:
+            return []
+
+    def _save(self, chat=None, info=None):
+        with _automap_lock:
+            st = automap_state()
+            present = {m.group(1) for m in map(ENTRY_JSON.match, self._names()) if m}
+            st["seen"] = sorted(self.seen & present if present else self.seen)
+            if chat:
+                st["chats"][chat] = info
+            write_json(AUTO_MAP_FILE, st)
+
+    def tick(self, now=None):
+        """One look at the replies. Returns what it did, as (chat, outcome) pairs."""
+        now = time.time() if now is None else now
+        done, new = [], []
+        for n in self._names():
+            m = ENTRY_JSON.match(n)
+            if not m or m.group(1) in self.seen:
+                continue
+            e = load(os.path.join(ROOT, n))
+            if not isinstance(e, dict) or e.get("status") in ("rendering", "voicing", "summarizing"):
+                continue
+            if e.get("kind") != "reply" or not isinstance(e.get("script"), str) or not e["script"].strip() \
+                    or now - (e.get("created") or 0) > AUTO_MAX_AGE:
+                self.seen.add(m.group(1))
+                continue
+            if now - (e.get("created") or 0) < AUTO_MAP_SETTLE:
+                continue  # its question cards may not be written yet
+            new.append(e)
+        if not new:
+            return done
+        if not automap_on():  # off: nothing runs, and replies seen while off are not made later
+            self.seen |= {e["id"] for e in new}
+            self._save()
+            return done
+        latest = {}
+        for e in sorted(new, key=lambda x: x.get("created") or 0):
+            sid = reply_session(e)
+            if sid:
+                latest[sid] = e  # one look per chat: its latest reply
+        self.seen |= {e["id"] for e in new}
+        self._save()
+        chats = automap_state()["chats"]
+        for sid, e in latest.items():
+            reason, n = auto_map_rule(reply_text(e, sid) or e["script"], reply_questions(e, sid))
+            if not reason:
+                continue
+            last = chats.get(sid) or {}
+            if now - (last.get("at") or 0) < AUTO_MAP_EVERY:
+                print(f"auto map: chat {sid[:8]} qualifies ({reason}) but was mapped under "
+                      f"{AUTO_MAP_EVERY // 60} min ago: skipped", file=sys.stderr)
+                done.append((sid, "debounced"))
+                continue
+            name = automap_name(sid)
+            previous = read_map(name)
+            print(f"auto map: chat {sid[:8]} reason={reason} items={n} -> maps/{name}.json"
+                  f"{' (refresh)' if previous else ''}", file=sys.stderr)
+            code, out = self.make(e, name, "chat:" + sid, previous=previous, auto=True)
+            if code != 200:
+                print(f"auto map: chat {sid[:8]} not made: {code} {out.get('error', '')}", file=sys.stderr)
+                done.append((sid, "running" if code in (409, 429) else "failed"))
+                if code in (409, 429):
+                    self.seen.discard(e["id"])  # look again next time
+                    self._save()
+                continue
+            entries = [x for x in (last.get("entries") or []) if isinstance(x, str)][-19:] + [e["id"]]
+            self._save(sid, {"name": name, "at": now, "entry": e["id"], "entries": entries, "reason": reason, "items": n})
+            done.append((sid, "refreshed" if previous else "made"))
+        return done
+
+
+def automap_loop():
+    try:
+        mapper = AutoMapper()
+    except Exception as exc:
+        print(f"auto map: not started: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return
+    print("auto map: watching for replies", file=sys.stderr)
+    while True:
+        time.sleep(AUTO_POLL)
+        try:
+            mapper.tick()
+        except Exception as exc:  # one bad look must not stop the thread for good
+            print(f"auto map: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 # Todo lists: one plain markdown file per list, <id>.md, so Claude and a person can edit them by hand.
@@ -2886,6 +3110,12 @@ def entries_and_chats():
         mapped = {f[2:-5] for f in os.listdir(MAPS_DIR) if f.startswith("r-") and f.endswith(".json")}
     except OSError:
         mapped = set()
+    automapped = {}  # replies that made or refreshed their chat's auto map: the page shows "Map ready"
+    for chat in automap_state()["chats"].values():
+        if isinstance(chat.get("name"), str) and MAP_NAME.fullmatch(chat["name"]):
+            for x in chat.get("entries") or []:
+                automapped[x] = chat["name"]
+    counts = {}
     for n in names:
         m = ENTRY_JSON.match(n)
         if not m:
@@ -2903,7 +3133,11 @@ def entries_and_chats():
             e["answers"], e["in_chat"] = a.get("answers") or {}, a.get("in_chat") or ""
         e["responses"] = sorted(responses.get(m.group(1), []), key=lambda r: r["created"] or 0)
         if e.get("kind") == "reply" and m.group(1) in mapped:
-            e["map"] = True
+            e["map"] = map_count("r-" + m.group(1), counts)
+        if e.get("kind") == "reply" and m.group(1) in automapped:
+            e["automap"] = map_count(automapped[m.group(1)], counts)
+            if not e["automap"]:
+                del e["automap"]
         out.append(e)
     for n in names:  # replies rendered before the page existed: audio only, no chat
         if REPLY_MP3.match(n) and n not in described:
@@ -3100,6 +3334,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/voice":
             self._send(200, "application/json", json.dumps({"on": voice_on()}).encode())
             return
+        if path == "/api/automap":
+            self._send(200, "application/json", json.dumps({"on": automap_on()}).encode())
+            return
         if path == "/api/maps":
             self._send(200, "application/json", json.dumps(list_maps()).encode())
             return
@@ -3163,7 +3400,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/stt":
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
-                      "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/brief/check", "/api/map/check",
+                      "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
                       "/api/map/answer", "/api/map/send", "/api/map/make") \
                 or path in TODO_POSTS:
             try:
@@ -3199,6 +3436,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = set_voice_style(req.get("style"))
             elif path == "/api/voice":
                 code, out = set_voice_on(req.get("on"))
+            elif path == "/api/automap":
+                code, out = set_automap_on(req.get("on"))
             elif path in TODO_POSTS:
                 code, out = todo_post(path, req)
             elif path == "/api/respond":
@@ -4096,11 +4335,11 @@ html[data-theme="clay"] .play.on .lvl{background:linear-gradient(90deg,transpare
 .mpanel{position:absolute;right:8px;top:calc(100% + 8px);z-index:30;width:min(290px,calc(100vw - 32px));display:flex;flex-direction:column;gap:10px;
   background:var(--panel-solid);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px}
 .mpanel[hidden]{display:none}
-.mtracks{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mtracks{display:grid;grid-template-columns:1fr 1fr;gap:6px}#amap{grid-column:1/-1}
 .mt{min-height:38px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 @media (hover:hover){.mt:hover{border-color:var(--accent)}}
 .mt:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.mt[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.mt[aria-checked="true"],.mt[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .mvol{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
 .mvol input{flex:1;min-width:0;accent-color:var(--accent)}
 .mnote{font-size:11.5px;line-height:1.35;color:var(--muted)}
@@ -4208,6 +4447,8 @@ html[data-theme="violet"][data-scheme="dark"] .card{box-shadow:var(--shadow),ins
 .brief .bnone{color:var(--muted)}
 .brief .bfoot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px;font-size:13px}
 .brief .bmap{display:flex;flex-wrap:wrap;gap:6px;margin-right:auto}
+.rbtn .mkring{width:15px;height:15px;flex:none}.rbtn .mkn{font-weight:600;font-variant-numeric:tabular-nums;opacity:.8}
+.rbtn.mkready{font-size:12px;min-height:30px;padding:0 9px}
 .bfoot .rbtn{width:auto;padding:0 12px}
 .bfoot .rbtn span{display:inline}
 .brief .bfoot a{color:var(--accent);text-decoration:none;padding:6px 2px}
@@ -4294,6 +4535,8 @@ html[data-theme="violet"][data-scheme="dark"] .card{box-shadow:var(--shadow),ins
           <button class="mt" role="radio" data-style="relaxed" aria-checked="false" title="Fuller, learning-paced, spoken a little slower">Relaxed</button>
           <button class="mt" role="radio" data-style="standard" aria-checked="true">Standard</button>
           <button class="mt" role="radio" data-style="brief" aria-checked="false" title="Key points only, spoken a little quicker">Brief</button></div>
+        <div class="mlab">Maps</div>
+        <div class="mtracks"><button class="mt" id="amap" aria-pressed="true" title="When a chat's latest reply tracks 3 or more open items or decisions, or links 2 or more by dependencies, make or refresh that chat's map">Make maps automatically</button></div>
 </div></div>
   </div>
   <div class="agrow"><div class="agents" role="group" aria-label="Agent">
@@ -4599,12 +4842,19 @@ function checkBrief(box){const id=box.dataset.bcheck,key=box.dataset.k,b=briefs.
 const MAPI='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke-width="1" opacity=".55"/><circle cx="8" cy="8" r="1.9"/><path d="M9.67 6.01L10.64 4.86"/><path d="M8.89 10.44L9.40 11.85"/><path d="M5.44 7.55L3.96 7.29"/><circle cx="11.60" cy="3.71" r="1.5" fill="currentColor" stroke="none"/><circle cx="9.92" cy="13.26" r="1.5" fill="currentColor" stroke="none"/><circle cx="2.49" cy="7.03" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const making=new Map();  // entry id -> {t0} while its map is being made, or {err} after a failed make
 const canMap=e=>!view&&e.kind==='reply'&&!e.legacy&&(e.status==='ready'||e.status==='failed');
-function mapBtns(e,inBrief){if(!canMap(e))return'';const mk=making.get(e.id),id=esc(e.id);
+// Make map lives in an opened card only. A reply with a map (its own, or its chat's auto map) offers
+// Open map with the map's closed ring there instead; a reply that made its chat's auto map shows a
+// small "Map ready" chip on its row.
+const mapRing=c=>{const k=Math.max(0,Math.min(c.closed|0,c.items|0)),n=Math.max(1,c.items|0),C=2*Math.PI*6,f=k/n;
+  return `<svg class="mkring" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="2"/>`
+    +`<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="${(C*f).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 8 8)"/></svg>`};
+function mapBtns(e,inBrief){if(!canMap(e))return'';const mk=making.get(e.id),id=esc(e.id),own=e.map&&e.map.name?e.map:null,auto=e.automap&&e.automap.name?e.automap:null;
+  if(!inBrief)return auto?`<button type="button" class="rbtn mkready" data-openmap="${id}" data-map="${esc(auto.name)}" aria-label="Map ready: open this chat’s map" title="This reply made its chat’s map">${MAPI}<span>Map ready</span></button>`:'';
   if(mk&&mk.t0)return `<button type="button" class="rbtn mkbusy" disabled aria-busy="true" aria-label="Making a map of this reply"><i class="mkspin" aria-hidden="true"></i><span>Making map<b class="mkt" data-mkt="${id}"></b></span></button>`;
   const make=(remake,label)=>`<button type="button" class="rbtn" data-mkmap="${id}"${remake?' data-remake="1"':''} aria-label="${remake?'Make this reply’s map again':'Make a map of this reply'}" title="${remake?'Make the map again from this reply':'Make a map of this reply'}">${MAPI}<span>${label}</span></button>`;
-  if(!e.map)return make(false,'Make map');
-  const open=`<button type="button" class="rbtn" data-openmap="${id}" aria-label="Open this reply’s map" title="Open this reply’s map">${MAPI}<span>${inBrief?'Open map':'Map'}</span></button>`;
-  return inBrief?open+make(true,'Remake'):open}
+  const m=own||auto;if(!m)return make(false,'Make map');
+  const open=`<button type="button" class="rbtn" data-openmap="${id}" data-map="${esc(m.name)}" aria-label="Open ${own?'this reply’s':'this chat’s'} map: ${m.closed|0} of ${m.items|0} closed" title="Open the map">${mapRing(m)}<span>Open map</span><b class="mkn">${m.closed|0} / ${m.items|0}</b></button>`;
+  return own?open+make(true,'Remake'):open}
 const mapErr=e=>{const mk=making.get(e.id);return mk&&mk.err?`<div class="mkerr" role="alert">${esc(mk.err)}</div>`:''};
 let mkLiveEl=null;  // a polite status line for screen readers, made on first use
 function mkSay(t){if(!mkLiveEl){mkLiveEl=document.createElement('div');mkLiveEl.className='vh';mkLiveEl.setAttribute('role','status');document.body.append(mkLiveEl)}mkLiveEl.textContent=t}
@@ -4620,7 +4870,7 @@ async function makeMap(id,remake){const cur=making.get(id);if(cur&&cur.t0)return
   making.set(id,{t0:Date.now()});mkSay('Making a map of this reply. This takes a little while.');render();mkTick();
   let err='';
   try{const r=await post('/api/map/make',JSON.stringify({entry:id,remake:!!remake}),{'Content-Type':'application/json'});
-    if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e)e.map=true;
+    if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e&&j&&typeof j.name==='string')e.map=e.map&&e.map.name===j.name?e.map:{name:j.name,closed:0,items:j.items|0};
       mkSay('The map is ready.');last='';render();if(j&&typeof j.name==='string')openMap(j.name);return}
     err=await reason(r,'Couldn’t make a map of this reply.')}
   catch(_){err='Couldn’t reach your Mac.'}
@@ -5085,6 +5335,14 @@ $('#von').addEventListener('click',()=>{const was=voiceOn;voiceOn=!voiceOn;paint
   post('/api/voice',JSON.stringify({on:voiceOn}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok){voiceOn=was;paintVoice()}}).catch(()=>{voiceOn=was;paintVoice()})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadVoice()});
 loadVoice();
+// Make maps automatically: the server-side switch for auto maps (see auto_map_rule); on unless turned off.
+let amapOn=true;
+function paintAmap(){$('#amap').setAttribute('aria-pressed',String(amapOn))}
+async function loadAmap(){try{const r=await fetch('/api/automap',{cache:'no-store'});if(r.ok){amapOn=(await r.json()).on!==false;paintAmap()}}catch(_){}}
+$('#amap').addEventListener('click',()=>{const was=amapOn;amapOn=!amapOn;paintAmap();
+  post('/api/automap',JSON.stringify({on:amapOn}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok){amapOn=was;paintAmap()}}).catch(()=>{amapOn=was;paintAmap()})});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadAmap()});
+loadAmap();
 window.addEventListener('pagehide',()=>saveHeard(true,true));
 // A phone switching apps often never fires pagehide, and a tab coming back shouldn't wait for the timer.
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveHeard(true,true);else syncHeard()});
@@ -5171,7 +5429,7 @@ function showMusic(){document.querySelectorAll('.mt[data-track]').forEach(b=>b.s
   $('#mus').classList.toggle('on',music.track!=='off');$('#mvol').value=Math.round(music.vol*100)}
 function musicPanel(open){$('#mpanel').hidden=!open;$('#mus').setAttribute('aria-expanded',String(open));if(open){showMusic();loadStyle()}}
 $('#mus').addEventListener('click',ev=>{ev.stopPropagation();musicPanel($('#mpanel').hidden)});
-$('#mpanel').addEventListener('click',ev=>{ev.stopPropagation();const b=ev.target.closest('.mt');if(!b)return;
+$('#mpanel').addEventListener('click',ev=>{ev.stopPropagation();const b=ev.target.closest('.mt[data-track],.mt[data-style]');if(!b)return;
   if(b.dataset.style){const was=vStyle;vStyle=b.dataset.style;showStyle();
     post('/api/style',JSON.stringify({style:vStyle}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok){vStyle=was;showStyle()}}).catch(()=>{vStyle=was;showStyle()});return}
   music.play(b.dataset.track);showMusic()});
@@ -5360,7 +5618,7 @@ document.addEventListener('click',ev=>{
   const sp=ev.target.closest('[data-sendpicks]');if(sp){sendPicks(sp.dataset.sendpicks,sp);return}
   const rb=ev.target.closest('[data-reply]');if(rb){const e=data.entries.find(x=>x.id===rb.dataset.reply);if(e)openSheet(e,rb);return}
   const mm=ev.target.closest('[data-mkmap]');if(mm){makeMap(mm.dataset.mkmap,mm.dataset.remake==='1');return}
-  const om=ev.target.closest('[data-openmap]');if(om){openMap('r-'+om.dataset.openmap);return}
+  const om=ev.target.closest('[data-openmap]');if(om){openMap(/^[a-z0-9][a-z0-9-]{0,39}$/.test(om.dataset.map||'')?om.dataset.map:'r-'+om.dataset.openmap);return}
   if(ev.target.closest('#back')){view='';want='';if(location.pathname!==agentPath(agent))history.pushState(null,'',agentPath(agent));setTimeout(render);return}
   if(ev.target.closest('[data-earlier]')){loadEarlier();return}
   const rt=ev.target.closest('[data-retry]');if(rt){rt.disabled=true;post('/api/respond/retry',JSON.stringify({id:rt.dataset.retry}),{'Content-Type':'application/json'}).finally(()=>{last='';poll()});return}
@@ -5606,6 +5864,7 @@ if __name__ == "__main__":
     threading.Thread(target=delivery_loop, daemon=True).start()
     threading.Thread(target=chat_answer_loop, daemon=True).start()
     threading.Thread(target=todo_auto_loop, daemon=True).start()
+    threading.Thread(target=automap_loop, daemon=True).start()
     try:
         tailnet = ThreadingHTTPServer(("127.0.0.1", port - 1), Handler)
         threading.Thread(target=tailnet.serve_forever, daemon=True).start()

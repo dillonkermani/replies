@@ -198,21 +198,41 @@ and Enter moves on to the next decision still open.
 
 #### Make map
 
-Any finished reply has a **Make map** button on its row and in its brief. It sends the reply (its
-text from the chat, its brief and any questions it left open) to the same model that writes the
-spoken summary, with the instructions in `scripts/make-map-prompt.txt`, and opens the result after
-a few seconds. Items are grouped by what to do, each with one next step; questions with options are
-added only where the reply leaves you a choice. The map is saved as `maps/r-<reply id>.json`, its
-`chat` is the chat the reply came from, so decisions you send go back there. After that the row
-offers **Map** to open it, and the brief adds **Remake**, which writes it again and keeps your ticks
-and answers for the items that are still in it. If the model answers late or with something that
-isn't a map, nothing is saved and the row says why.
+Click a finished reply to open it, and the opened card has a **Make map** button beside its other
+actions. It sends the reply (its text from the chat, its brief and any questions it left open) to the
+same model that writes the spoken summary, with the instructions in `scripts/make-map-prompt.txt`, and
+opens the result after a few seconds. Items are grouped by what to do, each with one next step;
+questions with options are added only where the reply leaves you a choice. The map is saved as
+`maps/r-<reply id>.json`, its `chat` is the chat the reply came from, so decisions you send go back
+there. After that the opened card shows **Open map** with the map's closed ring and count instead,
+and **Remake**, which writes it again and keeps your ticks and answers for the items that are still
+in it. If the model answers late or with something that isn't a map, nothing is saved and the card
+says why.
+
+#### Auto maps
+
+With **Make maps automatically** on (in the ♪ settings panel; on by default), the server makes a map
+for a chat that needs one, through the same path as Make map. The rule, worked out from the reply's
+text and its question cards with no model call: a chat qualifies when its latest reply carries **3 or
+more open decisions or tracked items**, where an item is a question on its question cards, a list item
+naming a PR, ticket or task (`#12`, `ABC-12`, "PR", "ticket", "task") with a status that isn't
+finished, or a line saying something is waiting on something or blocked; **or** when one line links
+**2 or more** PRs or tickets with "after", "blocked by", "depends on", "waits for" or "then". Short
+answers, single questions and plain explanations never qualify.
+
+Each chat has one map, `maps/chat-<first 8 characters of its id>.json`, marked **Auto** in the Maps
+list. A later qualifying reply refreshes it under the same name: the old map goes to the model so the
+same work keeps its ids, an item that loses its status keeps the old one, and your ticks and answers
+stay. It runs at most once per chat every 10 minutes and never while that chat's map is being made,
+and only for replies that arrive while it is on. The reply that made or refreshed it shows a small
+**Map ready** chip that opens it. Each auto make costs one headless Claude call, so the server log
+records it (chat, reason, item count).
 
 ## Privacy
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
 - Speech-to-text runs on your Mac with whisper.cpp; the browser's speech recognition isn't used.
-- The spoken summary, and a map when you click Make map, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session.
+- The spoken summary, and a map when you click Make map or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac.
 - The page answers only on `localhost`, every request needs your install's secret key (the `#k=` part of your link), and the phone link works only through your own tailnet. Don't post your links.
 
 ## Settings
