@@ -1703,9 +1703,11 @@ function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(
         const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}
       pick=pick||lp;picks.set(g,pick);placed.push(rGBox(g,pick[0],c,pick[1]))}return{picks,placed}})();
   const ov=(b,o)=>Math.max(0,Math.min(b.x1,o.x1)-Math.max(b.x0,o.x0))*Math.max(0,Math.min(b.y1,o.y1)-Math.max(b.y0,o.y0)),
-    worst=L=>{const bs=gs.map(g=>{const p=L.picks.get(g);return rGBox(g,p[0],c,p[1])});return bs.map((b,i)=>ov(b,title)+bs.reduce((s,o,j)=>j===i?s:s+ov(b,o),0))},
+    worst=L=>gs.map(g=>{const p=L.picks.get(g),b=rGBox(g,p[0],c,p[1]);
+      return{ov:ov(b,title)+gs.reduce((s,o)=>{if(o===g)return s;const q=L.picks.get(o);return s+ov(b,rGBox(o,q[0],c,q[1]))},0),
+        nodes:nodes.filter(n=>n.g!==g&&Math.hypot(Math.max(b.x0-n.x,0,n.x-b.x1),Math.max(b.y0-n.y,0,n.y-b.y1))<9.5).length}}),
     wb=worst(best),wo=worst(old);
-  if(wb.some((v,i)=>v>wo[i]+.5))best=old;
+  if(wb.some((v,i)=>v.ov>wo[i].ov+.5||v.nodes>wo[i].nodes))best=old;   // no title covers more, or sits on more nodes, than on main
   for(const [g,p] of best.picks){g.gm=p[0];g.gp=p[1]}
   R.capOff=best.placed.some(b=>over(b,cap,0))}   // a group title sits on the caption: leave the caption out (the hook line carries the count)
 // a value eased from where it is to `to` (reduced motion: at once)
