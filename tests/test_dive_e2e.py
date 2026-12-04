@@ -21,6 +21,7 @@ clock-driven checks (captions, hold, seeking) stay strict on any renderer.
 import json
 import math
 import os
+import random
 import re
 import shutil
 import socket
@@ -1687,6 +1688,78 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, f"!__dive.map().done.includes({json.dumps(moved)})", 3000)
         self.assertEqual(self.errors, [])
         ctx.close()
+
+    def test_group_titles_never_overlap_when_small_sectors_sit_side_by_side(self):
+        name = "moving-house"
+        # a made-up map whose first and last groups are small, so their sectors meet at the top of the ring
+        sizes = (("Pack this week", 1), ("Book the van, then the cleaners", 7), ("Choose for us", 2),
+                 ("Paperwork for the new place (last)", 5), ("Friends helping (they bring the tools)", 13),
+                 ("Finished since the last update", 3))
+        crowded = {"title": "Moving house", "updated": "2099-02-01T08:00:00Z", "chat": SID, "groups": [
+            {"id": f"g{gi}", "title": t, "tone": ("go", "go", "decide", "wait", "info", "info")[gi],
+             "items": [{"id": f"g{gi}i{k}", "title": f"Box number {gi}{k} for the kitchen"} for k in range(n)]}
+            for gi, (t, n) in enumerate(sizes)]}
+        path = os.path.join(self.data, "maps", name + ".json")
+        with open(path, "w") as fh:
+            json.dump(crowded, fh)
+        self.addCleanup(os.remove, path)
+        for w, h in ((1440, 900), (1024, 1031), (390, 844)):
+            ctx, page = self.sized_page(f"/#map={name}", w, h)
+            self.settle(page)
+            gs = page.evaluate("__dive.map().groups")
+            boxes = [(g["title"], g["box"]) for g in gs if g["box"]]
+            self.assertEqual(len(boxes), len(sizes))
+            if w >= 700:  # a phone-width crowded map has no layout where every title fits; there the clicks must still be right
+                for g in gs:                                       # no title over another group's node and its ring
+                    for o in gs:
+                        b = g["box"]
+                        gap = math.hypot(max(b["x0"] - o["x"], 0, o["x"] - b["x1"]), max(b["y0"] - o["y"], 0, o["y"] - b["y1"]))
+                        self.assertTrue(o is g or gap >= 9.5, f"{g['title']!r} sits on the node of {o['title']!r} at {w}x{h}")
+                for i, (ta, a) in enumerate(boxes):
+                    for tb, b in boxes[i + 1:]:
+                        ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+                        iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+                        self.assertFalse(ix > 0 and iy > 0, f"{ta!r} and {tb!r} overlap at {w}x{h}: {a} {b}")
+            for g in page.evaluate("__dive.map().groups"):     # a title near a neighbour's node never takes its click
+                page.mouse.click(g["x"], g["y"])
+                wait_js(page, f"__dive.map().group==={json.dumps(g['ref'])}", 3000)
+                page.keyboard.press("KeyO")
+                self.settle(page)
+            self.assertEqual(self.errors, [])
+            ctx.close()
+
+    def test_on_a_phone_a_moved_title_never_lands_on_another(self):
+        # a made-up map from a seeded word list: on a phone main lays its titles out with no overlap, and the
+        # new places must not make one land on another (a title moved to a clear place, then a later one falling back onto it)
+        words = ("pack label shelf garden paint kitchen boxes van keys plants tools rug lamp sofa books cleaners "
+                 "landlord meter broadband post school doctor bins garage shed curtains desk fridge oven bikes").split()
+        r = random.Random(1213)
+        phrase = lambda lo, hi: " ".join(r.choice(words) for _ in range(r.randint(lo, hi))).capitalize()
+        for i in range(55):
+            groups = []
+            for gi in range(r.randint(2, 7)):
+                n = r.randint(1, 14)
+                groups.append({"id": f"g{gi}", "title": phrase(1, 6), "tone": r.choice(("go", "decide", "wait", "info")),
+                               "items": [{"id": f"g{gi}i{k}", "title": phrase(2, 6)} for k in range(n)]})
+            title = phrase(1, 7)
+        self.assertEqual(title, "Tools bins fridge")
+        name = "seeded-phone"
+        path = os.path.join(self.data, "maps", name + ".json")
+        with open(path, "w") as fh:
+            json.dump({"title": title, "updated": "2099-02-01T08:00:00Z", "chat": SID, "groups": groups}, fh)
+        self.addCleanup(os.remove, path)
+        for w, h in ((390, 844), (375, 667)):
+            ctx, page = self.sized_page(f"/#map={name}", w, h)
+            self.settle(page)
+            gs = page.evaluate("__dive.map().groups")
+            for i, g in enumerate(gs):
+                for o in gs[i + 1:]:
+                    a, b = g["box"], o["box"]
+                    ix = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+                    iy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+                    self.assertFalse(ix > 0 and iy > 0, f"{g['title']!r} and {o['title']!r} overlap at {w}x{h}")
+            self.assertEqual(self.errors, [])
+            ctx.close()
 
     def test_radial_with_no_links_draws_no_edges(self):
         ctx, page = self.sized_page(f"/#map={BAKE_NAME}", 1440, 900)
