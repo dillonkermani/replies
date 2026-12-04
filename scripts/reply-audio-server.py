@@ -4596,7 +4596,7 @@ function checkBrief(box){const id=box.dataset.bcheck,key=box.dataset.k,b=briefs.
 // Make map: the server turns a finished reply into a map (maps/r-<id>.json) with the rewrite model and
 // the page opens it in the dive. It takes a while, so the button counts the seconds; a reply that has
 // a map offers Open, and its brief offers Remake.
-const MAPI='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 3.5 5.5 2l5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/></svg>';
+const MAPI='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke-width="1" opacity=".55"/><circle cx="8" cy="8" r="1.9"/><path d="M9.67 6.01L10.64 4.86"/><path d="M8.89 10.44L9.40 11.85"/><path d="M5.44 7.55L3.96 7.29"/><circle cx="11.60" cy="3.71" r="1.5" fill="currentColor" stroke="none"/><circle cx="9.92" cy="13.26" r="1.5" fill="currentColor" stroke="none"/><circle cx="2.49" cy="7.03" r="1.5" fill="currentColor" stroke="none"/></svg>';
 const making=new Map();  // entry id -> {t0} while its map is being made, or {err} after a failed make
 const canMap=e=>!view&&e.kind==='reply'&&!e.legacy&&(e.status==='ready'||e.status==='failed');
 function mapBtns(e,inBrief){if(!canMap(e))return'';const mk=making.get(e.id),id=esc(e.id);
