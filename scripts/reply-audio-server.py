@@ -1621,6 +1621,21 @@ def _map_checks(name):
     return [x for x in got if isinstance(x, str)] if isinstance(got, list) else []
 
 
+# "Closed out", the one rule the maps list and the map itself both use (dive.html's closedWhy() is the
+# same rule): an item is closed when it is ticked done, when every question on it has an answer (queued or
+# sent), or when its badge says it is finished. Opening or viewing an item never closes it, and a group's
+# tone doesn't either: `go` means ready to go.
+MAP_CLOSED_BADGE = re.compile(r"\W*(done|merged|closed|shipped|complete|completed|resolved)\W*", re.I)
+
+
+def map_closed(m, checked, answers):
+    """The ids of the items that are closed out."""
+    ticked, answered = set(checked), {(a["item"], a["q"]) for a in answers}
+    return {it["id"] for g in m["groups"] for it in g["items"]
+            if it["id"] in ticked or MAP_CLOSED_BADGE.fullmatch(it["badge"])
+            or it.get("questions") and all((it["id"], q["id"]) in answered for q in it["questions"])}
+
+
 def list_maps():
     try:
         names = [f[:-5] for f in os.listdir(MAPS_DIR) if f.endswith(".json") and MAP_NAME.fullmatch(f[:-5])]
@@ -1630,8 +1645,10 @@ def list_maps():
     for name in names:
         m = read_map(name)
         if m:
+            with _maps_lock:
+                closed = map_closed(m, _map_checks(name), _map_answers(name, m))
             out.append({"name": name, "title": m["title"], "updated": m["updated"],
-                        "items": sum(len(g["items"]) for g in m["groups"])})
+                        "items": sum(len(g["items"]) for g in m["groups"]), "closed": len(closed)})
     out.sort(key=lambda x: (x["updated"], x["name"]), reverse=True)
     return {"maps": out[:MAP_MAX_LISTED]}
 
