@@ -2468,6 +2468,17 @@ class AutoMaps(unittest.TestCase):
         self.assertEqual(server.auto_map_rule(merged, []), ("", 0), "finished items and negated statuses don't count")
         opened = intro + "- PR #1 not started\n- PR #2 not yet merged\n- Ticket GARD-9 waiting on the supplier\n"
         self.assertEqual(server.auto_map_rule(opened, [])[0], "3 open decisions or tracked items")
+        for line in ("- #11 merged, then #12 merged", "Merged #11, then #12. Both deployed.",
+                     "ABC-7 was closed after ABC-6 shipped.", "#12 no longer depends on #11."):
+            self.assertEqual(server.auto_map_rule(intro + line + "\n", [])[0], "", f"finished or negated link: {line}")
+        self.assertEqual(server.auto_map_rule(intro + "Merge #11, then #12 can go in.\n", [])[0], "2 items linked by dependencies")
+        bullets = intro + "- Cookies are blocked by default\n- Each task needs a name\n- A ready flag marks the row\n"
+        self.assertEqual(server.auto_map_rule(bullets, []), ("", 0), "explanation bullets aren't tracked items")
+        more = intro + "Compare GPT-4 then ECMA-262, after CVE-2024-1234.\n"
+        self.assertEqual(server.auto_map_rule(more, []), ("", 0))
+        fenced = intro + "```\n- #1 open\n- #2 open\n- #3 open\n```\n"
+        self.assertEqual(server.auto_map_rule(fenced, []), ("", 0), "lines in a code block aren't items")
+        self.assertEqual(server.auto_map_rule(fenced.replace("```\n", ""), [])[0], "3 open decisions or tracked items")
 
     # ---- the watcher ----
     def setUp(self):

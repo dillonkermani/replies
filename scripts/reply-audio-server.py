@@ -2099,21 +2099,22 @@ def _merge_statuses(m, previous):
 #   - a question on the question cards that came with the reply (each question counts once),
 #   - a list item naming a PR, ticket, task or issue (#12, ABC-12, "PR", "pull request", "ticket",
 #     "task", "issue") with an open status (open, pending, in progress, in review, needs review, draft,
-#     waiting, blocked, on hold, held, queued, failing, failed, unmerged, not started, to do, needs,
-#     awaiting, approved, ready),
-#   - a list item saying something is "waiting on/for" or "blocked",
+#     waiting, blocked, on hold, held, queued, failing, failed, unmerged, not started, to do, awaiting,
+#     approved, ready to merge, ready for review),
+#   - a list item saying something is "waiting on/for" or "blocked on" something,
 # OR when it has 2 or more items linked by a dependency: one line naming two or more PRs or tickets
 # with "after", "blocked by", "depends on", "waits for" or "then" between them.
-# A list item marked finished (merged, closed, done, shipped, deployed, resolved, fixed...) never
-# counts, and a negated status ("no open comments", "not blocked") isn't a status. Names like UTF-8,
-# SHA-256, ISO-8601 or HTTP-2 aren't tickets. A line counts once. Short answers (under
-# AUTO_MAP_MIN_CHARS), single questions and plain explanations never qualify. It reads only the
+# A line marked finished (merged, closed, done, shipped, deployed, resolved, fixed...) never counts,
+# as an item or a link, and a negated phrase ("no open comments", "no longer depends on") says
+# nothing. Names like UTF-8, SHA-256, ISO-8601, HTTP-2 or GPT-4 aren't tickets, and lines inside code
+# blocks don't count. A line counts once. A reply shorter than AUTO_MAP_MIN_CHARS qualifies only on
+# 3 or more question cards; single questions and plain explanations never qualify. It reads only the
 # reply's text and its question cards: no model call. A qualifying chat has one map,
 # maps/chat-<first 8 of its id>.json, made through the same path as Make map; a later qualifying reply
 # refreshes it (same name, the old map handed to the model so ids, ticks and answers carry over),
-# at most once per chat every AUTO_MAP_EVERY seconds (a reply that qualifies sooner waits for the window,
-# and the latest such reply is made then; a failed make starts the window too), and never while that
-# chat's map is being made.
+# at most once per chat every AUTO_MAP_EVERY seconds (a reply that qualifies sooner waits for the window
+# and is made then, as long as it is still the chat's latest reply; a failed make starts the window
+# too), and never while that chat's map is being made.
 AUTO_MAP_ITEMS = 3
 AUTO_MAP_LINKED = 2
 AUTO_MAP_EVERY = 600
@@ -2121,15 +2122,15 @@ AUTO_MAP_MIN_CHARS = 120  # shorter than this is a short answer, whatever it say
 AUTO_MAP_SETTLE = 20  # seconds after a reply is written, so its question cards are on disk
 AUTO_MAP_FILE = os.path.join(os.path.dirname(ROOT), "automaps.json")
 _LIST_ITEM = re.compile(r"^\s*(?:[-*+•]|\d{1,3}[.)])\s+(.+)$")
-_ITEM_REF = re.compile(r"(?:#\d{1,7}\b|\b(?!(?:UTF|SHA|ISO|HTTPS?|TLS|SSL|RFC|MD|AES|RSA|ES|PEP|IEEE|IPV|UTC|GMT|COVID|X|H)-)"
+_ITEM_REF = re.compile(r"(?:#\d{1,7}\b|\b(?!(?:UTF|SHA|ISO|IEC|HTTPS?|TLS|SSL|RFC|MD|AES|RSA|ES|PEP|IEEE|IPV|UTC|GMT|COVID|GPT|CVE|CWE|ECMA|ISBN|X|H)-)"
                        r"[A-Z][A-Z0-9]{1,9}-\d{1,7}\b)")  # not a version or standard's name
 _ITEM_WORD = re.compile(r"\b(?:PRs?|pull requests?|tickets?|tasks?|issues?)\b", re.I)
 _OPEN_STATUS = re.compile(r"\b(?:open|pending|in progress|in review|needs? review|draft|waiting|blocked|on hold|held|queued|"
-                          r"failing|failed|unmerged|not started|to do|todo|needs?|awaiting|approved|ready)\b", re.I)
+                          r"failing|failed|unmerged|not started|to do|todo|awaiting|approved|ready (?:to merge|for review))\b", re.I)
 _DONE = re.compile(r"\b(?:merged|closed|done|finished|shipped|deployed|released|resolved|fixed|completed?|landed|"
                    r"cancell?ed|declined|abandoned|superseded)\b", re.I)
 _NEGATED = re.compile(r"\b(?:no|not|nothing|never|without|none|nor|isn't|aren't|wasn't|weren't)\b(?:\s+\w+){0,2}", re.I)
-_WAITING = re.compile(r"\b(?:waiting (?:on|for)|waits? (?:on|for)|blocked)\b", re.I)
+_WAITING = re.compile(r"\b(?:waiting (?:on|for)|waits? (?:on|for)|blocked on)\b", re.I)  # says what it waits on
 _DEPENDS = re.compile(r"\b(?:after|blocked by|depends on|waits? for|then)\b", re.I)
 
 
@@ -2139,17 +2140,22 @@ def auto_map_rule(text, questions):
     asked = len(questions or [])
     if len(text.strip()) < AUTO_MAP_MIN_CHARS and asked < AUTO_MAP_ITEMS:
         return "", asked
-    items, linked = 0, set()
+    items, linked, code = 0, set(), False
     for line in text.splitlines():
-        li = _LIST_ITEM.match(line)
-        refs = set(_ITEM_REF.findall(line))
-        if li:
-            body = re.sub(r"\bnot (?:yet )?(started|merged)\b", lambda m: "todo" if m.group(1).lower() == "started" else "unmerged",
-                          li.group(1), flags=re.I)
-            said = _NEGATED.sub(" ", body)
-            if not _DONE.search(said) and ((refs or _ITEM_WORD.search(said)) and _OPEN_STATUS.search(said) or _WAITING.search(said)):
-                items += 1
-        if len(refs) >= 2 and _DEPENDS.search(line):
+        if line.lstrip().startswith(("```", "~~~")):
+            code = not code
+            continue
+        if code:
+            continue  # a code block's lines aren't items
+        said = re.sub(r"\bnot (?:yet )?(started|merged)\b", lambda m: "todo" if m.group(1).lower() == "started" else "unmerged",
+                      line, flags=re.I)
+        said = _NEGATED.sub(" ", said)  # "no open comments", "no longer depends on": not a status, not a link
+        if _DONE.search(said):
+            continue  # finished work is neither open nor a link
+        refs = set(_ITEM_REF.findall(said))
+        if _LIST_ITEM.match(line) and ((refs or _ITEM_WORD.search(said)) and _OPEN_STATUS.search(said) or _WAITING.search(said)):
+            items += 1
+        if len(refs) >= 2 and _DEPENDS.search(said):
             linked |= refs
     n = asked + items
     if n >= AUTO_MAP_ITEMS:
@@ -2204,6 +2210,7 @@ class AutoMapper:
                 write_json(AUTO_MAP_FILE, st)
         self.seen = set(st["seen"])
         self.held = {}  # chat -> the reply waiting for its window to end
+        self._saved = None
 
     @staticmethod
     def _names():
@@ -2217,6 +2224,9 @@ class AutoMapper:
             st = automap_state()
             present = {m.group(1) for m in map(ENTRY_JSON.match, self._names()) if m}
             st["seen"] = sorted(self.seen & present if present else self.seen)
+            if not chat and st["seen"] == self._saved:
+                return  # nothing new: a held reply doesn't rewrite the file every pass
+            self._saved = st["seen"]
             if chat:
                 st["chats"][chat] = info
             write_json(AUTO_MAP_FILE, st)
@@ -2250,7 +2260,7 @@ class AutoMapper:
             sid = reply_session(e)
             if sid:
                 latest[sid] = e  # one look per chat: its latest reply
-        self.seen |= {e["id"] for e in new}
+        self.seen |= {e["id"] for e in new} - set(self.held.values())
         self._save()
         chats = automap_state()["chats"]
         for sid, e in latest.items():
