@@ -68,6 +68,7 @@ CHILD_ENV = "REPLY_AUDIO_CHILD"
 WEB_ROOT = REPLIES_HOME or os.path.expanduser("~/.voicemode/audio/reply-web")
 OUT_DIR = os.path.join(WEB_ROOT, "r")
 STYLE_FILE = os.path.join(WEB_ROOT, "style.json")  # set from the page: {"style": "relaxed" | "standard" | "brief"}
+VOICE_FILE = os.path.join(WEB_ROOT, "voice.json")  # the page's Voice switch: {"on": false} means make no audio
 # Voice styles: how long and how paced the spoken script is, and the voice's own speed (the voice
 # engine renders slower or quicker speech itself; the page's speed button only stretches playback).
 STYLES = {
@@ -494,6 +495,15 @@ def voice_style():
     return style if isinstance(style, str) and style in STYLES else "standard"  # {"style": []} would raise
 
 
+def voice_on():
+    """The page's Voice switch; on until it is turned off, and on if the file is unreadable."""
+    try:
+        with open(VOICE_FILE, encoding="utf-8") as fh:
+            return json.load(fh).get("on") is not False
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
 def rewrite_prompt(style="standard"):
     return REWRITE_PROMPT.replace("@@LENGTH@@", STYLES[style]["length"])
 
@@ -694,6 +704,10 @@ def spawn(mode, rid):
 # ---------------------------------------------------------------- reply entries
 
 def on_stop(payload):
+    if not voice_on():
+        log("skip: voice is off")
+        prune()  # no render child runs while off, and the week's pruning happens after one
+        return
     raw = last_reply_text(payload)
     words = len(speakable(raw).split())
     if words < MIN_WORDS:
@@ -773,7 +787,11 @@ def on_questions(payload):
                         for o in q.get("options") or []],
         } for q in questions],
     })
-    spawn("--render-questions", rid)
+    if voice_on():
+        spawn("--render-questions", rid)
+    else:  # the card still shows so it can be answered from the page, without the rewrite or audio
+        text_only_questions(rid)
+        prune()
 
 
 def reuse_unanswered(payload, questions):
@@ -800,6 +818,17 @@ def reuse_unanswered(payload, questions):
         write_json(path, e)
         return True
     return False
+
+
+def text_only_questions(rid):
+    meta_path = os.path.join(OUT_DIR, rid + ".json")
+    meta = read_json(meta_path)
+    for q in meta["questions"]:
+        q["summary"] = first_sentence(q["question"], 140)
+        for o in q["options"]:
+            o["gist"] = first_sentence(o["description"], 110)
+    meta["status"] = "ready"
+    write_json(meta_path, meta)
 
 
 def render_questions(rid):
