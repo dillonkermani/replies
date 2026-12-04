@@ -114,22 +114,53 @@ as in `…/#k=<key>&map=<name>`.
 
 `tone` (`go`, `wait`, `decide`, `stop` or `info`) colours a group. Every item field but `id` and
 `title` is optional. `action` is the next step, and `after` lists the ids of items that must be done
-first, drawn as dashed arrows. Unknown fields are ignored. Only `http` and `https` links are kept.
-A map is read fresh each time it opens, up to 500 KB and 200 items.
+first. Unknown fields are ignored. Only `http` and `https` links are kept. A map is read fresh each
+time it opens, up to 500 KB and 200 items.
 
-Click a group to fold or open it (all open when there are 25 items or fewer). Click an item for its
-details, in a side panel or a bottom sheet on a phone, and tick it **Done** there. Ticks are saved
-beside the map, in `maps/<name>.checks.json`, so rewriting the map keeps them. The filter box (`/`)
-highlights matching items, and **Hide done** (H) hides finished ones. On a keyboard, ↑ ↓ move,
-← → go out to the group and in to its items, Enter opens the details, Space ticks, O shows the
-whole map and Esc closes the details, then the map.
+**How it's laid out.** With `after` links (at least two, on at least 15% of the items) a map reads
+left to right: each group is a lane, items stand in columns by how many steps wait before them
+(Ready now, Freed next, After 2 steps…), and the goal sits on the right. The longest chain of open
+items to the goal, the critical path, is drawn in gold, and each item shows how many others it
+unblocks. With fewer links a map is a ranked board instead of a mostly empty flow: Decide, Quick
+wins, After another, Waiting on others, On hold, Done. On a phone either one becomes a single list,
+best first, with the goal at the bottom. Which one a map gets is decided by its own links, so ticking
+items off never reshapes it.
+
+Above the map a count line (ready, to decide, waiting, on hold, blocked, on the path, closed) and one
+question worked out from the map, such as "Two things are waiting on your decision. Which one blocks
+the most?", with its answer as a button and ringed in gold. **Tour** steps through the map (the start,
+the critical path, decisions, what's ready, blocked, waiting, on hold, the goal) and is never started
+for you. **N** jumps to the most valuable item you can act on now, and again to the next (Shift+N
+back); Prev and Next do the same.
+
+Click an item, or press Enter on it, and its card opens out of it: the next step as the headline,
+then the details, what it waits on and what it unblocks, and its decisions. Esc folds it back into
+the map. Tick it **Done** there or with Space. Ticks are saved beside the map, in
+`maps/<name>.checks.json`, so rewriting the map keeps them. Ticking an item off sends a point of
+light along its links and slides what it freed into Ready. Click a group's lane header to fold or open
+it (all open when there are 25 items or fewer). The filter box (`/`) highlights matching items, and
+**Hide done** (H) hides closed ones. On a keyboard the arrows move to the nearest item that way,
+Enter opens it, O shows the whole map and Esc closes the card, then the map. With a card open,
+← → go to the previous and next item and ↑ ↓ scroll it.
+
+**Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item
+is closed when it is ticked done, when every question on it has an answer (queued or sent), or when
+its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved).
+Opening or reading an item never closes it, and neither does a group's tone (`go` means ready to go).
+The **Maps** list shows each map's closed / total with a small ring before you open it, and each
+group shows its own, so a folded group reads without opening it.
 
 A map opens as close as it can while its card text stays readable (about 11 px on screen): the whole
-map when it fits, otherwise the summary with its groups, or the summary alone on a phone. **Overview**
-(O) always shows the whole map. Resizing the window or turning a phone fits it again the same way until
-you pan or zoom; after that the point at the centre stays where it is. On a narrow window the toolbar
-makes room for the title: the filter folds to an icon that opens when you click it or press `/`, Prev
-and Next move to the bottom corner of the map, and then the tools take a second row.
+map when it fits, otherwise where it starts. **Overview** (O) always shows the whole map. Resizing the
+window or turning a phone fits it again the same way until you pan or zoom; after that the point at
+the centre stays where it is. On a narrow window the toolbar makes room for the title: the filter
+folds to an icon that opens when you click it or press `/`, Prev and Next move to the bottom corner of
+the map, and then the tools take a second row.
+
+Motion follows a few easing curves (Manim's smooth and smoother steps) over set times: the camera
+glides, cards slide to a new layout, and the links of the item you're on draw themselves again from
+what comes first, with one slow dot travelling each. Items it doesn't touch step back. Reduced motion
+turns all of it into cross-fades. The flash and frame-time checks below cover the map.
 
 #### Decisions
 
@@ -159,7 +190,10 @@ edited (it jumps to its card) or removed, and **Send all** types them into the m
 message, so it starts on them while you carry on. The chat is read from the map file only; the page
 never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`, queued or sent, so a
 reload or a rewritten map keeps them. A map without `chat`, or with a chat that has closed for good,
-keeps its answers queued and says so. On a keyboard, 1–4 pick an option of the question you're on.
+keeps its answers queued and says so. In the card the options stand side by side, their pros and cons
+in shared rows, with the recommended one marked and Other as the last column (stacked on a phone). On
+a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
+and Enter moves on to the next decision still open.
 
 #### Make map
 
