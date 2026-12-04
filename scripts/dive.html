@@ -1677,7 +1677,8 @@ function rGBox(g,mode,c,place){const R=G.map.R,a=g.th+c.phi,x=c.cx+c.s*R1*Math.c
 function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(R.capW||0)/2+4,th=(tt.lines.length*tt.lh+tt.fs)/2+2+tt.fs*.6,
   y0=c.cy-tt.lines.length*tt.lh/2+tt.lh/2-tt.fs*.3,cy=y0+tt.lines.length*tt.lh+tt.fs*.15,ch=11.5*UIK*T.v.text*.75,
   title={x0:c.cx-tw,x1:c.cx+tw,y0:c.cy-th,y1:cy-ch-2},cap={x0:c.cx-cw,x1:c.cx+cw,y0:cy-ch,y1:cy+ch},over=(b,o,p=4)=>b.x0<o.x1+p&&o.x0<b.x1+p&&b.y0<o.y1+2&&o.y0<b.y1+2,
-  tries=['full','short','mini'].flatMap(m=>['side','stack','inner','left','right'].map(p=>[m,p]));
+  tries=[['full','side'],['full','stack'],['short','side'],['short','stack'],['mini','side'],['mini','stack'],   // the old places first, so a map that laid out cleanly keeps its layout
+    ...['full','short','mini'].flatMap(m=>['inner','left','right'].map(p=>[m,p]))];
   const area=(b,o)=>Math.max(0,Math.min(b.x1,o.x1)-Math.max(b.x0,o.x0)+4)*Math.max(0,Math.min(b.y1,o.y1)-Math.max(b.y0,o.y0)+2);
   const run=order=>{const placed=[],picks=new Map();let cost=0;
     for(const g of order){let pick=null,least=1e9,lp=tries[0];
@@ -1687,10 +1688,11 @@ function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(
         const a=(off?1e7:0)+past*400+area(b,title)*4+area(b,cap)+placed.reduce((s,o)=>s+area(b,o),0);if(a<least){least=a;lp=t}}   // nothing is clear: the least overlap, the caption giving way first
       if(!pick){pick=lp;cost+=least}
       picks.set(g,pick);placed.push(rGBox(g,pick[0],c,pick[1]))}
-    return{cost,picks,placed}};
+    let real=0;for(let i=0;i<placed.length;i++)for(let j=i+1;j<placed.length;j++)if(over(placed[i],placed[j],0)&&Math.min(placed[i].y1,placed[j].y1)>Math.max(placed[i].y0,placed[j].y0))real++;
+    return{cost,real,picks,placed}};
   // greedy, so the order matters: two small sectors side by side can leave the later one nowhere to go
   const gs=R.groupsV;let best=null;
-  for(const order of [gs,[...gs].reverse(),[...gs].sort((a,b)=>a.rv.length-b.rv.length)]){const r=run(order);if(!best||r.cost<best.cost)best=r;if(!best.cost)break}
+  for(const order of [gs,[...gs].reverse(),[...gs].sort((a,b)=>a.rv.length-b.rv.length)]){const r=run(order);if(!best||r.real<best.real||r.real===best.real&&r.cost<best.cost)best=r;if(!best.cost)break}   // titles that truly overlap count before near misses
   for(const [g,p] of best.picks){g.gm=p[0];g.gp=p[1]}
   R.capOff=best.placed.some(b=>over(b,cap,0))}   // a group title sits on the caption: leave the caption out (the hook line carries the count)
 // a value eased from where it is to `to` (reduced motion: at once)
@@ -1760,7 +1762,8 @@ function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e
       L=rNodeR(n)+NGAP+n.lw[n.hot&&R.focus&&!R.narrow?'full':R.mode]+4;
     if(shown&&(u>4&&u<L||-u>4&&-u<L&&n.hot&&rBlocked(n,'full'))&&Math.abs(v)<(touch?16:9))return{n}}
   if(best&&bd<=rad)return{n:best};
-  for(const g of R.groupsV){if(Math.hypot(x-g.sx,y-g.sy)<(touch?22:12))return{g};const b=rGBox(g,g.gm,R.cam,g.gp);if(x>b.x0-4&&x<b.x1+4&&y>b.y0-4&&y<b.y1+4)return{g}}
+  for(const g of R.groupsV)if(Math.hypot(x-g.sx,y-g.sy)<(touch?22:12))return{g};   // every node before any title: a title can sit near a neighbour's node
+  for(const g of R.groupsV){const b=rGBox(g,g.gm,R.cam,g.gp);if(x>b.x0-4&&x<b.x1+4&&y>b.y0-4&&y<b.y1+4)return{g}}
   const c=R.cam,dx=x-c.cx,dy=y-c.cy,r=Math.hypot(dx,dy)/c.s;
   if(r>R.title.r0&&r<1.02){const a=Math.atan2(dy,dx)-c.phi;for(const g of R.groupsV)if(Math.abs(angDiff(g.th1,a))<=(g.rv.length+1)*R.dth/2)return{g,sector:true}}
   return null}
