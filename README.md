@@ -74,7 +74,7 @@ sharing: the background moves only with the map, and the frame rate stays at an 
 on by itself when the speaker reports more than 0.3 s of delay.
 
 **Tune** (or T) has sliders for both accent colours and saturation; background brightness, the dot
-grid, depth and card shadows; card text and caption size; and how fast and how close the camera
+grid, depth and card shadows; text and caption size; and how fast and how close the camera
 follows. Presets (Projector, Calm, Large, Warm, Mono) are a starting point. Settings are saved on
 each device.
 
@@ -135,7 +135,14 @@ new ticks and answers just repaint. It waits while you are typing in a card.
 **How it's laid out.** Every map is a radial constellation. The goal sits in the centre, each group
 is a sector around it with its own node, and the items stand on one ring, in group order, with their
 titles running outward. The ring is sized to the window: labels show in full when there is room,
-shorter or as numbers when there isn't, and every label ends inside the window. `after` links are
+shorter or as numbers when there isn't, and every label ends inside the window. With room to spare, the
+text grows into it (Auto-fit text, under Tune): labels, group titles and the goal get as large as the
+window allows while every label still shows at the same length as at normal size. Text size under Tune
+scales on top of that; turn Auto-fit text off to keep the normal size. A phone keeps the normal size.
+
+**Map themes.** Under Tune, a map can be Classic (the dark look above), Clay or Violet, the page's two
+themes. Clay and Violet come in Light or Dark, or Auto to follow the system. The ring, the cards, the
+toolbar and the legend all take the theme. The choice is saved on each device. `after` links are
 drawn as curved edges inside the ring. The longest chain of open items, the critical path, is solid
 gold with arrowheads; other links are dashed. Each item's card says how many others it unblocks.
 
