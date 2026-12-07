@@ -124,6 +124,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map.dv-tb2 .dv-find{position:absolute;right:0;top:0;width:40px;min-width:0;padding:0;cursor:pointer;color:transparent;
   background:var(--m-btn,#141a26e8) var(--m-findi,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23eef2f8' stroke-width='1.6'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3.5 3.5'/%3E%3C/svg%3E")) center/18px no-repeat}
 #dive.dv-map.dv-tb2 .dv-find::placeholder{color:transparent}
+.dv-linkb svg{display:none;width:18px;height:18px;margin:auto}
+#dive.dv-map.dv-tb2 .dv-linkb{padding:0;width:40px}#dive.dv-map.dv-tb2 .dv-linkb svg{display:block}#dive.dv-map.dv-tb2 .dv-lbt{display:none}
 #dive.dv-map.dv-tb2 .dv-find:not(:placeholder-shown){border-color:var(--dv-acc);background-color:color-mix(in srgb,var(--dv-acc) 30%,var(--m-card,#141a26))}
 #dive.dv-map.dv-tb2 .dv-find:focus{z-index:3;width:min(260px,calc(100vw - 6vmin));padding:0 1.3vmin;
   color:var(--m-ink,#eef2f8);background:var(--m-card,#141a26);cursor:text;box-shadow:0 6px 24px var(--m-shadow,#000a)}
@@ -354,7 +356,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-tools" role="toolbar" aria-label="Map">
     <span class="dv-findw" hidden><input type="search" class="dv-find" placeholder="Filter (/)" title="Filter (/)" aria-label="Filter the map" autocomplete="off" spellcheck="false"></span>
     <button type="button" class="dv-tb dv-upb" hidden title="Up a layer (U)">‹ Up</button>
-    <button type="button" class="dv-tb dv-linkb" hidden title="Copy this map’s link, to paste into another window (L)">Copy link</button>
+    <button type="button" class="dv-tb dv-linkb" hidden aria-label="Copy link" title="Copy this map’s link, to paste into another window (L)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5l3-3"/><path d="M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1"/><path d="M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg><span class="dv-lbt">Copy link</span></button>
     <button type="button" class="dv-tb dv-hideb" hidden aria-pressed="false" title="Hide finished items (H)">Hide done</button>
     <button type="button" class="dv-tb dv-sendb" hidden aria-haspopup="dialog" aria-expanded="false" title="Your queued answers">Send</button>
     <button type="button" class="dv-tb dv-prevb" title="Previous (←)">Prev</button>
