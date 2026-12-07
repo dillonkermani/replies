@@ -2036,6 +2036,64 @@ class MapDecisions(unittest.TestCase):
         self.assertEqual(listed()["closed"], 3, "clearing an answer opens the item again")
         self.assertEqual(server.map_closed(server.read_map("closing"), ["ticked", "gone"], []), {"ticked", "merged"})
 
+    def test_a_respond_note_queues_on_any_item_and_never_closes_it(self):
+        self.put("shed", self.MAP)
+        for bad in ({"other": ""}, {"choice": ["Reply", "Ask"], "other": "x"}, {"choice": ["Shout"], "other": "x"}):
+            self.assertEqual(self.answer(dict({"item": "plain", "q": "_say"}, **bad))[0], 400, bad)
+        self.assertEqual(self.answer({"item": "gone", "q": "_say", "other": "x"})[0], 400)
+        code, out = self.answer({"item": "plain", "q": "_say", "other": "  Why is this here?  ", "note": "dropped"})
+        self.assertEqual(code, 200)
+        (a,) = out["answers"]
+        self.assertEqual((a["item"], a["choice"], a["other"], a["note"]), ("plain", ["Reply"], "Why is this here?", ""), "Reply when no kind")
+        self.answer({"item": "plain", "q": "_say", "choice": ["Verify"], "other": "Check the shed door shuts"})
+        self.answer({"item": "roof", "q": "q1", "choice": ["Felt"]})
+        m = server.read_map("shed")
+        self.assertEqual(server.map_closed(m, [], server._map_answers("shed", m)), {"roof"}, "a note never closes its item")
+        with self.fake_queue():
+            self.assertEqual(self.send()[0], 200)
+        self.assertEqual(self.sent[0][1], "\n".join([
+            'Decisions and notes from the map "Shed build" (2):',
+            "1. Pick the roof — Roof?: Which roof should the shed get?",
+            "   Answer: Felt",
+            "2. No decisions here — please verify, and say what you found:",
+            "   Check the shed door shuts",
+            server.MAP_SEND_FOOT_SAY]))
+        self.answer({"item": "paint", "q": "_say", "choice": ["Ask"], "other": "Is sage too dark?"})
+        with self.fake_queue():
+            self.send()
+        self.assertEqual(self.sent[1][1].splitlines()[:3], ['Notes from the map "Shed build" (1):',
+                                                             "1. Paint colour — my question:", "   Is sage too dark?"])
+
+    def test_layers_nest_parts_with_ids_unique_across_them_and_parts_close_their_holder(self):
+        deep = lambda d: {"groups": [{"id": "g", "items": [dict({"id": f"l{d}", "title": f"Layer {d}"}, **({"inside": deep(d + 1)} if d < 6 else {}))]}]}
+        m = {"title": "Layers", "chat": self.CHAT, "groups": [{"id": "top", "title": "Top", "items": [
+            {"id": "sys", "title": "System", "inside": {"summary": "Its parts", "groups": [{"id": "p", "title": "Parts", "items": [
+                {"id": "a", "title": "Part A"}, {"id": "b", "title": "Part B", "after": ["a", "ghost"]}, {"id": "sys", "title": "a duplicate id"}]}]}},
+            {"id": "empty", "title": "Empty inside", "inside": {"groups": [{"id": "x", "items": []}]}},
+            {"id": "tower", "title": "Tower", "inside": deep(2)}]}]}
+        self.put("layers", m)
+        code, got = self.get_map("layers")
+        self.assertEqual(code, 200)
+        sys_, empty, tower = got["groups"][0]["items"]
+        self.assertEqual(sys_["inside"]["summary"], "Its parts")
+        self.assertEqual([it["id"] for it in sys_["inside"]["groups"][0]["items"]], ["a", "b"], "ids are unique across layers")
+        self.assertEqual(sys_["inside"]["groups"][0]["items"][1]["after"], ["a"])
+        self.assertNotIn("inside", empty, "no parts, no layer")
+        l2 = tower["inside"]["groups"][0]["items"][0]
+        self.assertEqual(l2["id"], "l2")
+        self.assertNotIn("inside", l2["inside"]["groups"][0]["items"][0], f"at most {server.MAP_MAX_DEPTH} layers")
+        listed = lambda: next(x for x in self.call("/api/maps")[1]["maps"] if x["name"] == "layers")
+        for part in ("a", "b"):  # parts are ticked like any item
+            self.assertEqual(self.call("/api/map/check", {"name": "layers", "id": part, "done": True})[0], 200)
+        self.assertEqual((listed()["closed"], listed()["items"]), (1, 3), "the system closes through its parts; counts are the top layer's")
+        m2 = server.read_map("layers")
+        self.assertEqual(server.map_closed(m2, ["a", "b"], [], every=True), {"sys", "a", "b"})
+        self.assertEqual(server.map_closed(m2, ["a"], []), set())
+        self.answer({"item": "b", "q": "_say", "choice": ["Ask"], "other": "Why after A?"}, name="layers")
+        with self.fake_queue():
+            self.assertEqual(self.send("layers")[0], 200)
+        self.assertIn("1. Part B — my question:\n   Why after A?", self.sent[0][1])
+
     def test_answers_are_checked_against_the_map(self):
         self.put("shed", self.MAP)
         bad = [({"item": "nope", "q": "q1", "choice": ["Felt"]}, 400), ({"item": "roof", "q": "q2", "choice": ["Felt"]}, 400),
@@ -2317,6 +2375,30 @@ class MakeMap(unittest.TestCase):
         (q,) = m["groups"][1]["items"][0]["questions"]
         self.assertEqual([o["label"] for o in q["options"]], ["Felt", "Metal", "Slate", "Tile"])
 
+    def test_what_the_reply_says_is_finished_is_ticked_and_a_refresh_is_told_what_is_closed(self):
+        said = json.loads(json.dumps(self.MODEL_MAP))
+        said["groups"][0]["items"][0]["done"] = True
+        said["groups"][1]["items"][0]["inside"] = {"groups": [{"id": "p", "title": "Parts", "items": [
+            {"id": "felt", "title": "Felt roll", "done": True}, {"id": "nails", "title": "Nails", "done": "yes"}]}]}
+        self.out = json.dumps(said)
+        self.assertEqual(self.make()[0], 200)
+        name = "r-" + self.RID
+        self.assertEqual(self.get_map(name)[1]["checked"], ["felt", "screws"], "ticked as if by hand, on any layer")
+        self.assertTrue(all("done" not in it for it in server._all_items(self.saved()["groups"])), "the flag isn't kept in the map")
+        self.assertEqual(self.call("/api/map/check", {"name": name, "id": "screws", "done": False})[0], 200)
+        for it in server._all_items(said["groups"]):
+            it.pop("done", None)  # the next reply says nothing is finished
+        self.out = json.dumps(said)
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            code, _ = server._make_map(server.load(os.path.join(self.root, self.RID + ".json")), name, "refresh",
+                                       previous=server.read_map(name))
+        self.assertEqual(code, 200)
+        sent = self.calls[-1][1]["input"]
+        prev = json.loads(sent[sent.index("<previous_map>") + len("<previous_map>"):sent.index("</previous_map>")])
+        self.assertEqual({it["id"]: it.get("done") for it in server._all_items(prev["groups"])},
+                         {"screws": None, "roof": None, "felt": True, "nails": None}, "what is closed goes to the model")
+        self.assertEqual(self.get_map(name)[1]["checked"], ["felt"], "a tick taken back stays off")
+
     def test_bad_json_or_an_empty_map_is_refused_and_nothing_is_saved(self):
         for out in ("Sorry, I can't make a map of that.", "{not json}", "[1, 2]", json.dumps({"title": "No groups"}),
                     json.dumps({"title": "Empty", "groups": [{"id": "g", "title": "G", "items": []}]}), "", "{" * 50_000):
@@ -2545,6 +2627,37 @@ class AutoMaps(unittest.TestCase):
         self.assertEqual(self.made[1]["previous"]["title"], "Garden", "the old map goes to the model")
         self.assertIn("(refresh)", err.getvalue())
         self.assertEqual(server.automap_state()["chats"][self.SID]["entries"][-1], r2)
+
+    def test_a_chat_with_a_map_refreshes_it_on_every_reply_a_minute_apart(self):
+        m = self.mapper()
+        server.write_json(os.path.join(self.maps, "chat-0a0a0a0a.json"), server.clean_map(
+            {"title": "Garden", "auto": True, "chat": self.SID, "groups": [{"id": "g", "title": "G", "items": [{"id": "a", "title": "A"}]}]}))
+        quiet = "Merged #12. That's the fence done; nothing else changed today."
+        self.assertEqual(server.auto_map_rule(quiet, [])[0], "", "a reply that wouldn't make a map")
+        r1 = self.reply(1, quiet, self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 30), [(self.SID, "refreshed")])
+            r2 = self.reply(2, quiet, self.T + 40)
+            self.assertEqual(m.tick(self.T + 70), [(self.SID, "debounced")], "under a minute after the last")
+            self.assertEqual(m.tick(self.T + 91), [(self.SID, "refreshed")])
+        self.assertEqual([(x["entry"], x["name"], x["auto"]) for x in self.made],
+                         [(r1, "chat-0a0a0a0a", True), (r2, "chat-0a0a0a0a", True)])
+        self.assertEqual(self.made[0]["previous"]["title"], "Garden")
+
+    def test_without_an_auto_map_the_newest_map_made_from_the_chat_is_refreshed(self):
+        m = self.mapper()
+        other = "1b1b1b1b-1111-2222-3333-444455556666"
+        for name, updated, chat in (("r-old", "2099-01-01T00:00:00Z", self.SID), ("r-new", "2099-01-02T00:00:00Z", self.SID),
+                                    ("r-else", "2099-01-03T00:00:00Z", other)):
+            server.write_json(os.path.join(self.maps, name + ".json"), server.clean_map(
+                {"title": name, "updated": updated, "chat": chat, "groups": [{"id": "g", "items": [{"id": "a", "title": "A"}]}]}))
+        self.reply(1, "A short note.", self.T)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 30), [(self.SID, "refreshed")])
+        self.assertEqual([(x["name"], x["auto"], x["previous"]["title"]) for x in self.made], [("r-new", False, "r-new")])
+        self.reply(2, "Another short note.", self.T + 40, sid="2c2c2c2c-1111-2222-3333-444455556666")
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(m.tick(self.T + 70), [], "a chat with no map and a reply that doesn't qualify: nothing")
 
     def test_at_most_one_auto_make_per_chat_every_ten_minutes(self):
         m = self.mapper()
