@@ -1253,6 +1253,21 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("api", page.evaluate("__dive.map().closed"))
         wait_js(page, "document.querySelector('.dv-mpd').textContent==='✓ Closed: every part done'", 3000)
         self.assertTrue(page.locator(".dv-upb").is_hidden())
+        # Ctrl+Enter straight after typing, with nothing queued yet, still sends the note
+        self.click_ref(page, "ship")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-msayt")
+        page.click(".dv-msayt")
+        page.keyboard.type("Ship it after the gateway check")
+        page.keyboard.press("Control+Enter")
+        wait_js(page, "document.querySelector('.dv-msay .dv-mqst').textContent==='✓ Sent'", 5000)
+        resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before]
+        self.assertEqual(len(resps), 2)
+        texts = []
+        for n in resps:
+            with open(os.path.join(self.data, "r", n)) as fh:
+                texts.append(json.load(fh)["text"])
+        self.assertTrue(any(t.startswith('Notes from the map "Parts service" (1): 1. Ship it — my reply: Ship it after the gateway check')
+                            for t in texts), texts)
         self.assertEqual(self.errors, [])
         ctx.close()
 

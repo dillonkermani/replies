@@ -252,11 +252,11 @@ Each chat has one map, `maps/chat-<first 8 characters of its id>.json`, marked *
 list. Once a chat has a map (its auto map, or else the newest map made from one of its replies with
 Make map), **every** new reply in it refreshes that map, whether or not the reply qualifies, so what
 the reply finished is ticked and what it changed is redrawn each turn. The old map goes to the model,
-with what is already closed marked, so the same work keeps its ids, done stays done, an item that
+with what is ticked or badged finished marked, so the same work keeps its ids, done stays done, an item that
 loses its status keeps the old one, and your ticks and answers stay. A refresh runs at most once a
 minute per chat, a first auto map at most once every 10 minutes: a reply that comes sooner waits, and
-is mapped when the time is up if it is still the chat's latest reply. A failed make starts the 10
-minutes too. It never runs while that chat's map is being made, and only for replies that arrive while
+is mapped when the time is up if it is still the chat's latest reply. A failed make starts the same
+wait (a minute for a refresh, 10 minutes for a first map). It never runs while that chat's map is being made, and only for replies that arrive while
 it is on. The reply that made or refreshed it shows a small **Map ready** chip that opens it. Each auto
 make costs one headless Claude call, so the server log records it (chat, reason, item count).
 

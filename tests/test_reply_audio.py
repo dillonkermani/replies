@@ -2041,6 +2041,13 @@ class MapDecisions(unittest.TestCase):
         for bad in ({"other": ""}, {"choice": ["Reply", "Ask"], "other": "x"}, {"choice": ["Shout"], "other": "x"}):
             self.assertEqual(self.answer(dict({"item": "plain", "q": "_say"}, **bad))[0], 400, bad)
         self.assertEqual(self.answer({"item": "gone", "q": "_say", "other": "x"})[0], 400)
+        claims = json.loads(json.dumps(self.MAP))
+        claims["groups"][0]["items"][2]["questions"] = [{"id": "_say", "question": "A map can't take this id", "options": [{"label": "Yes"}]}]
+        self.put("claims", claims)
+        self.assertNotIn("questions", self.get_map("claims")[1]["groups"][0]["items"][2], "the Respond note's id is reserved")
+        self.answer({"item": "plain", "q": "_say", "other": "Just a note"}, name="claims")
+        m = server.read_map("claims")
+        self.assertNotIn("plain", server.map_closed(m, [], server._map_answers("claims", m)))
         code, out = self.answer({"item": "plain", "q": "_say", "other": "  Why is this here?  ", "note": "dropped"})
         self.assertEqual(code, 200)
         (a,) = out["answers"]
@@ -2386,6 +2393,7 @@ class MakeMap(unittest.TestCase):
         self.assertEqual(self.get_map(name)[1]["checked"], ["felt", "screws"], "ticked as if by hand, on any layer")
         self.assertTrue(all("done" not in it for it in server._all_items(self.saved()["groups"])), "the flag isn't kept in the map")
         self.assertEqual(self.call("/api/map/check", {"name": name, "id": "screws", "done": False})[0], 200)
+        self.assertEqual(self.call("/api/map/answer", {"name": name, "item": "roof", "q": "q1", "choice": ["Felt"]})[0], 200)
         for it in server._all_items(said["groups"]):
             it.pop("done", None)  # the next reply says nothing is finished
         self.out = json.dumps(said)
@@ -2396,8 +2404,13 @@ class MakeMap(unittest.TestCase):
         sent = self.calls[-1][1]["input"]
         prev = json.loads(sent[sent.index("<previous_map>") + len("<previous_map>"):sent.index("</previous_map>")])
         self.assertEqual({it["id"]: it.get("done") for it in server._all_items(prev["groups"])},
-                         {"screws": None, "roof": None, "felt": True, "nails": None}, "what is closed goes to the model")
+                         {"screws": None, "roof": None, "felt": True, "nails": None},
+                         "ticks go to the model; an item closed only by its answers doesn't")
         self.assertEqual(self.get_map(name)[1]["checked"], ["felt"], "a tick taken back stays off")
+        self.assertEqual(self.call("/api/map/answer", {"name": name, "item": "roof", "q": "q1", "clear": True})[0], 200)
+        m = server.read_map(name)
+        self.assertNotIn("roof", server.map_closed(m, server._map_checks(name), server._map_answers(name, m)),
+                         "clearing the answer still opens it again after a refresh")
 
     def test_bad_json_or_an_empty_map_is_refused_and_nothing_is_saved(self):
         for out in ("Sorry, I can't make a map of that.", "{not json}", "[1, 2]", json.dumps({"title": "No groups"}),

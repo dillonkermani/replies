@@ -795,7 +795,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   dv.hidden=false;document.documentElement.classList.add('dv-open');
   G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,gpanel:null,fill:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
     ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
-    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,poll:0,polling:false,sayKind:'Reply',
+    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,cpend:0,poll:0,polling:false,sayKind:'Reply',
     rank:[],crit:new Set(),critList:[],critTail:null,hook:null,ring:null,tour:null,pulses:[],counts:{},R:radialState()}});
   const me=G;setMode(true);setHashMap(name);
   H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
@@ -885,8 +885,9 @@ async function pollMap(me){const M=G&&G.map;if(G!==me||!M||!M.full||document.hid
     M.done=new Set(arrv(j.checked).filter(x=>M.every.has(x)));M.chat=j.chat&&typeof j.chat==='object'?{title:strv(j.chat.title),open:j.chat.open===true}:null;
     M.ans=new Map(arrv(j.answers).filter(a=>a&&M.every.has(a.item)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(arrv(j.answers));
     drawLayer({focus:at,live:true});if(!QD.el.hidden)paintQueue();toast('Map updated from the chat');return}
-  if(cseq===M.cseq){const ck=arrv(j.checked).filter(x=>M.every.has(x)).sort().join('\n');
+  if(cseq===M.cseq&&!M.cpend){const ck=arrv(j.checked).filter(x=>M.every.has(x)).sort().join('\n');
     if(ck!==[...M.done].sort().join('\n')){M.done=new Set(ck?ck.split('\n'):[]);refreshMap();if(M.panel)showPanel(M.panel)}}
+  await M.chain;if(G!==me)return;   // a save still in flight wins over what this read saw
   const as=JSON.stringify(arrv(j.answers));if(seq===M.seq&&as!==M.asig){M.asig=as;setAnswers(j.answers,j.chat)}}
 
 // ---------- what each item is: its state, what it waits on and unblocks, its value ----------
@@ -996,9 +997,9 @@ function findKey(ev){
   if(ev.code==='Enter'||ev.code==='NumpadEnter'||ev.code==='ArrowDown'){ev.preventDefault();const n=G.steps.find(x=>x.hit);
     dv.focus({preventScroll:true});if(n)rFocus(n)}}
 async function toggleDone(n){const M=G.map,me=G,on=!M.done.has(n.ref);
-  if(n.why&&n.why!=='ticked'){toast(n.why==='answered'?'Closed by its answers: clear one to open it again':n.why==='parts'?'Closed: every part inside is done':'Closed: its badge says '+n.it.badge.trim());return}M.cseq++;setDone(n,on);hz(on?[14,30,14]:8);
+  if(n.why&&n.why!=='ticked'){toast(n.why==='answered'?'Closed by its answers: clear one to open it again':n.why==='parts'?'Closed: every part inside is done':'Closed: its badge says '+n.it.badge.trim());return}M.cseq++;M.cpend++;setDone(n,on);hz(on?[14,30,14]:8);
   let ok=false;try{ok=(await post('/api/map/check',JSON.stringify({name:M.name,id:n.ref,done:on}),{'Content-Type':'application/json'})).ok}catch(_){}
-  if(G!==me)return;M.cseq++;if(!ok){setDone(n,!on,true);toast('Couldn’t save that on your Mac')}}
+  M.cpend--;if(G!==me)return;M.cseq++;if(!ok){setDone(n,!on,true);toast('Couldn’t save that on your Mac')}}
 // ticking an item off: its node fills and checks itself, and a point of light runs once along each of its links
 function setDone(n,on,undo){const M=G.map,R=M.R,was=new Map([...M.items.values()].map(x=>[x,x.st]));
   if(on&&!undo){const now=performance.now();for(const e of R.edges)if(e.a===n&&e.b.vis){M.pulses.push({e,t0:now,dur:900});ST.pulses.push({from:n.ref,to:e.b.ref})}}
@@ -1196,7 +1197,7 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
     sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1)});syncSay(fresh);paintNext()}
 function syncSay(fresh){const M=G&&G.map,n=M&&M.panel;if(!n)return;const a=M.ans.get(ansKey(n.ref,SAY.id)),live=a&&!a.sent,ae=document.activeElement,P=SAYP;
-  if(live)M.sayKind=a.choice[0]||'Reply';
+  if(live)M.sayKind=a.choice[0]||'Reply';else if(fresh)M.sayKind='Reply';   // a card opens on Reply
   P.k.querySelectorAll('button[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===M.sayKind)));
   P.ta.placeholder=SAY_PH[M.sayKind]||SAY_PH.Reply;
   P.st.textContent=a?a.sent?'✓ Sent':'Queued':'';P.st.className='dv-mqst'+(a?a.sent?' s':' q':'');
@@ -1359,7 +1360,7 @@ addEventListener('keydown',ev=>{
   const a=KEYS[ev.code];ev.stopImmediatePropagation();
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
   if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}
-    else if(a==='ok'&&(ev.metaKey||ev.ctrlKey)&&ev.target===SAYP.ta){ev.preventDefault();SAYP.send.click()}return}  // and so do the answer fields (⌘/Ctrl+Enter sends a note)
+    else if(a==='ok'&&(ev.metaKey||ev.ctrlKey)&&ev.target===SAYP.ta){ev.preventDefault();flushPend();SAYP.send.click()}return}  // and so do the answer fields (⌘/Ctrl+Enter sends a note)
   if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
     else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys

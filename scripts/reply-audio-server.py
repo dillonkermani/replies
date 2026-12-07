@@ -1546,7 +1546,7 @@ def _map_questions(v):
         if not isinstance(q, dict):
             continue
         qid, text = _map_text(q.get("id"), 40), _map_text(q.get("question"), 1000)
-        if not qid or qid in seen or not text:
+        if not qid or qid in seen or not text or qid == MAP_SAY:  # the Respond note's id is reserved
             continue
         seen.add(qid)
         opts, labels = [], set()
@@ -2110,8 +2110,10 @@ def _make_map(e, name, key, previous=None, auto=False):
             parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
         if previous:
             prev = json.loads(json.dumps({k: previous[k] for k in ("title", "summary", "groups")}))
-            with _maps_lock:  # what is closed already goes with it, so the model keeps it done
-                shut = map_closed(previous, _map_checks(name), _map_answers(name, previous), every=True)
+            with _maps_lock:  # what is ticked or badged finished goes with it, so the model keeps it done; an item
+                # closed only by its answers or its parts isn't flagged, so clearing one still opens it again
+                shut = set(_map_checks(name)) | {it["id"] for it in _all_items(previous["groups"])
+                                                 if MAP_CLOSED_BADGE.fullmatch(it["badge"])}
             for it in _all_items(prev["groups"]):
                 if it["id"] in shut:
                     it["done"] = True
