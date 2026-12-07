@@ -1908,6 +1908,7 @@ class DiveEndToEnd(unittest.TestCase):
             page.wait_for_timeout(50)
         self.assertGreaterEqual(len(tabs), n, "the map opens in a new tab")
         t = tabs[n - 1]
+        t.wait_for_url(re.compile(r"#map="), timeout=20000)   # Make map's tab opens blank and goes to the map when it's made
         t.wait_for_load_state()
         self.wait_map(t)
         return t

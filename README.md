@@ -95,7 +95,7 @@ name is lowercase letters, digits and dashes (up to 40). The data folder holds `
 `r/`: it is the Data folder setting, or the plugin's own folder. Once a map is there, a **Maps**
 button in the header lists it. A map picked from the page (the Maps list, a reply's **Open map** or
 **Map ready**, or a finished **Make map**) always opens in a new tab, so the replies page stays where
-it was. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
+it was; only if the browser blocks new tabs does it open on the page. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
 
 ```json
 {
@@ -222,8 +222,8 @@ listed on the card, with what the chat did with it, and the box clears for the n
 Click a finished reply to open it, and the opened card has a **Make map** button beside its other
 actions. It sends the reply (its text from the chat, its brief and any questions it left open) to the
 same model that writes the spoken summary, with the instructions in `scripts/make-map-prompt.txt`, and
-opens the result in a new tab after a few seconds (if the browser blocks the tab, **Open map** on the
-card opens it). Items are grouped by what to do, each with one next step;
+opens it in a new tab: the tab opens at the click, says the map is being made, and shows the map a few
+seconds later (if the browser blocks the tab, the map opens on the page instead). Items are grouped by what to do, each with one next step;
 questions with options are added only where the reply leaves you a choice. The map is saved as
 `maps/r-<reply id>.json`, its `chat` is the chat the reply came from, so decisions you send go back
 there. After that the opened card shows **Open map** with the map's closed ring and count instead,

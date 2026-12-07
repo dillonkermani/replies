@@ -2087,13 +2087,16 @@ def _make_map(e, name, key, previous=None, auto=False):
     through clean_map, and the map's chat is the reply's own session. `previous` (a refresh) is the
     map being replaced, given to the model so the same work keeps its ids, and with them its ticks
     and answers, which are saved beside the map by item id."""
+    held = (key, "map:" + name)  # the reply or chat, and the file: a Remake and a refresh of one map never overlap
     with _making_lock:
-        if key in _making:
+        if any(k in _making for k in held):
             return 409, {"error": "A map of this reply is already being made."}
-        if len(_making) >= MAP_MAKE_MAX:
+        if sum(not k.startswith("map:") for k in _making) >= MAP_MAKE_MAX:  # makes, not the files they hold
             return 429, {"error": "Other maps are being made. Try again in a moment."}
-        _making.add(key)
+        _making.update(held)
     try:
+        with _maps_lock:
+            before = set(_map_checks(name))  # to tell, once the model answers, what was unticked meanwhile
         try:
             with open(MAP_PROMPT_FILE, encoding="utf-8") as fh:
                 prompt = fh.read()
@@ -2139,14 +2142,15 @@ def _make_map(e, name, key, previous=None, auto=False):
         os.makedirs(MAPS_DIR, exist_ok=True)
         with _maps_lock:
             write_json(os.path.join(MAPS_DIR, name + ".json"), m)
+            ticked = _map_checks(name)
+            finished -= before - set(ticked)  # untick while the model ran: the person's word is the later one
             if finished:  # what the reply says is finished is ticked, as if by hand: a tick can be taken back
-                ticked = _map_checks(name)
                 write_json(os.path.join(MAPS_DIR, name + ".checks.json"),
                            {"checked": ticked + sorted(finished - set(ticked)), "t": time.time()})
         return 200, {"name": name, "made": True, "items": len(_map_ids(m))}
     finally:
         with _making_lock:
-            _making.discard(key)
+            _making.difference_update(held)
 
 
 def _model_done(raw):
@@ -5010,17 +5014,29 @@ function mkTick(){const now=Date.now();let any=false;
     document.querySelectorAll(`[data-mkt="${CSS.escape(id)}"]`).forEach(b=>{b.textContent=s>=1?` · ${s}s`:'…'})}
   if(any)setTimeout(mkTick,500)}
 // A map always opens in a tab of its own, at this page's #map= link (the key is already in this
-// browser's storage, so the link carries none). False if the browser blocked the tab.
-function openMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map=')&&!x.startsWith('k='));
-  const w=window.open(location.pathname+location.search+'#'+p.concat('map='+name).join('&'),'_blank');if(w)w.opener=null;return!!w}
+// browser's storage, so the link carries none). Only if the browser blocks the tab does it open here.
+function mapURL(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map=')&&!x.startsWith('k='));
+  return location.pathname+location.search+'#'+p.concat('map='+name).join('&')}
+function openMap(name){const w=window.open(mapURL(name),'_blank');if(w){w.opener=null;return}
+  const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));
+  if(p.length!==location.hash.slice(1).split('&').filter(Boolean).length)  // a #map= link already: drop it, so setting it fires hashchange
+    history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''));
+  location.hash=p.concat('map='+name).join('&')}
 async function makeMap(id,remake){const cur=making.get(id);if(cur&&cur.t0)return;
+  // the map's tab opens now, while the click still counts, and goes to the map once it is made
+  let tab=null;try{tab=window.open('','_blank');if(tab){tab.opener=null;const d=tab.document;d.title='Making a map…';
+    d.body.style.cssText='margin:0;padding:40px;background:#0f1420;color:#c8d1e0;font:16px -apple-system,system-ui,sans-serif';
+    d.body.textContent='Making a map of this reply. It opens here when it is ready.'}}catch(_){}
   making.set(id,{t0:Date.now()});mkSay('Making a map of this reply. This takes a little while.');render();mkTick();
   let err='';
   try{const r=await post('/api/map/make',JSON.stringify({entry:id,remake:!!remake}),{'Content-Type':'application/json'});
     if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e&&j&&typeof j.name==='string')e.map=e.map&&e.map.name===j.name?e.map:{name:j.name,closed:0,items:j.items|0};
-      last='';render();mkSay(j&&typeof j.name==='string'&&openMap(j.name)?'The map is ready: it opened in a new tab.':'The map is ready: Open map opens it in a new tab.');return}
+      last='';render();
+      if(j&&typeof j.name==='string'){if(tab&&!tab.closed)tab.location.href=mapURL(j.name);else openMap(j.name)}
+      mkSay('The map is ready: it opened in a new tab.');return}
     err=await reason(r,'Couldn’t make a map of this reply.')}
   catch(_){err='Couldn’t reach your Mac.'}
+  try{if(tab)tab.close()}catch(_){}
   making.set(id,{err});mkSay(err);render()}
 // A finished question card (its dot shows a check or star, every question is answered, or it was
 // answered in the chat) folds to one line of answers; tapping it opens the cards again for this session.

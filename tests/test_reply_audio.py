@@ -2495,7 +2495,32 @@ class MakeMap(unittest.TestCase):
         self.assertEqual(self.make({"entry": self.RID, "remake": True})[0], 200)
         self.assertEqual((len(self.calls), self.saved()["title"]), (3, "Again"))
 
+    def test_an_untick_during_a_refresh_stays_and_a_remake_waits_for_the_refresh(self):
+        said = json.loads(json.dumps(self.MODEL_MAP))
+        said["groups"][0]["items"][0]["done"] = True  # every reply says the screws are done
+        self.out = json.dumps(said)
+        self.assertEqual(self.make()[0], 200)
+        name = "r-" + self.RID
+        self.assertEqual(self.get_map(name)[1]["checked"], ["screws"])
+        entered, release = threading.Event(), threading.Event()
+        self.gate, got = (entered, release), {}
+        e = server.load(os.path.join(self.root, self.RID + ".json"))
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            t = threading.Thread(target=lambda: got.update(r=server._make_map(e, name, "chat:" + self.SID, previous=server.read_map(name))))
+            t.start()
+            self.assertTrue(entered.wait(5))
+            self.gate = None
+            # while the refresh's model runs: the screws are unticked by hand, and a Remake of the same map is refused
+            self.assertEqual(self.call("/api/map/check", {"name": name, "id": "screws", "done": False})[0], 200)
+            code, out = self.call("/api/map/make", {"entry": self.RID, "remake": True})
+            self.assertEqual(code, 409, "one map file is made by one make at a time, Remake or refresh")
+            release.set()
+            t.join(5)
+        self.assertEqual(got["r"][0], 200)
+        self.assertEqual(self.get_map(name)[1]["checked"], [], "the untick made while the model ran wins")
+
     def test_at_most_two_makes_run_at_once(self):
+
         entered, release = threading.Event(), threading.Event()
         self.gate = (entered, release)
         results = []

@@ -880,7 +880,7 @@ async function pollMap(me){const M=G&&G.map;if(G!==me||!M||!M.full||document.hid
   M.polling=true;const seq=M.seq,cseq=M.cseq;let j=null;
   try{j=await getJSON('/api/map?name='+encodeURIComponent(M.name))}catch(_){}
   M.polling=false;if(G!==me||!j||!Array.isArray(j.groups))return;
-  if(mapSig(j)!==M.sig){if(typing()||M.sending||seq!==M.seq||cseq!==M.cseq)return;   // try again next time
+  if(mapSig(j)!==M.sig){if(typing()||M.sending||seq!==M.seq||cseq!==M.cseq||M.cpend)return;   // try again next time
     const R=M.R,at=R.focus?R.focus.ref:'';M.full=j;M.sig=mapSig(j);indexMap(j);
     M.done=new Set(arrv(j.checked).filter(x=>M.every.has(x)));M.chat=j.chat&&typeof j.chat==='object'?{title:strv(j.chat.title),open:j.chat.open===true}:null;
     M.ans=new Map(arrv(j.answers).filter(a=>a&&M.every.has(a.item)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(arrv(j.answers));
