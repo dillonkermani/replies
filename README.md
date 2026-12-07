@@ -98,6 +98,8 @@ name is lowercase letters, digits and dashes (up to 40). The data folder holds `
 button in the header lists it. A map picked from the page (the Maps list, a reply's **Open map** or
 **Map ready**, or a finished **Make map**) always opens in a new tab, so the replies page stays where
 it was; only if the browser blocks new tabs does it open on the page. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
+**Copy link** in a map's toolbar (or L) copies its address, `…/#map=<name>`, to paste into another
+window. It never carries the key, so a browser that needs one asks for it.
 
 ```json
 {
@@ -138,13 +140,15 @@ titles running outward. The ring is sized to the window: labels show in full whe
 shorter or as numbers when there isn't, and every label ends inside the window. With room to spare, the
 text grows into it (Auto-fit text, under Tune): labels, group titles and the goal get as large as the
 window allows while every label still shows at the same length as at normal size. Text size under Tune
-scales on top of that; turn Auto-fit text off to keep the normal size. A phone keeps the normal size.
+scales on top of that; turn Auto-fit text off to keep the normal size. A phone keeps the normal size;
+a tablet grows a little. `after` links are drawn as curved edges inside the ring. The longest chain of
+open items, the critical path, is solid gold with arrowheads; other links are dashed. Each item's card
+says how many others it unblocks.
 
 **Map themes.** Under Tune, a map can be Classic (the dark look above), Clay or Violet, the page's two
 themes. Clay and Violet come in Light or Dark, or Auto to follow the system. The ring, the cards, the
-toolbar and the legend all take the theme. The choice is saved on each device. `after` links are
-drawn as curved edges inside the ring. The longest chain of open items, the critical path, is solid
-gold with arrowheads; other links are dashed. Each item's card says how many others it unblocks.
+toolbar and the legend all take the theme. The Accent and Decisions colour sliders tune Classic only.
+The choice is saved on each device.
 
 Above the map, top left, a count line (ready, to decide, waiting, on hold, blocked, on the path,
 closed) and one question worked out from the map, such as "Two things are waiting on your decision.

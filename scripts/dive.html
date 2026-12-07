@@ -56,7 +56,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-tune .dv-castb[aria-pressed=true]{background:var(--dv-acc);color:var(--m-on,#0b0f17)}
 .dv-tune p{margin:10px 0 0;color:var(--m-mute,#8e9ab0);font-size:11.5px}
 .dv-tune .dv-mlook[hidden],.dv-tune .dv-msch[hidden]{display:none}
-.dv-tune [role=radio][aria-checked=true],.dv-tune .dv-autot[aria-pressed=true]{background:var(--dv-acc);color:var(--m-on,#0b0f17);border-color:transparent}
+.dv-tune [data-mt][aria-pressed=true],.dv-tune [data-ms][aria-pressed=true],.dv-tune .dv-autot[aria-pressed=true]{background:var(--dv-acc);color:var(--m-on,#0b0f17);border-color:transparent}
 .dv-tune .dv-sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-left:6px}
 .dv-help{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:calc(max(2vmin,env(safe-area-inset-top)) + 60px);max-width:min(560px,60vw);
   padding:1.2vmin 1.8vmin;border-radius:1.2vmin;background:var(--m-panel,rgba(14,18,28,.9));font-size:max(12px,1.8vmin);line-height:1.6;color:var(--m-body,#c8d1e0);transition:opacity .8s;pointer-events:none}
@@ -252,7 +252,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   font-size:11.5px;color:var(--m-dim,#5d6672);pointer-events:none;z-index:1}
 .dv-lg[hidden],#dive.dv-narrow .dv-lg{display:none}
 .dv-lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
-.dv-lg i.o{border:1.5px solid #9AA4B2;width:8px;height:8px}.dv-lg i.f{background:#9AA4B2}.dv-lg i.l{border:1.2px dashed #9AA4B2;width:8px;height:8px;background:none}
+.dv-lg i.o{border:1.5px solid var(--m-mute,#9AA4B2);width:8px;height:8px}.dv-lg i.f{background:var(--m-mute,#9AA4B2)}.dv-lg i.l{border:1.2px dashed var(--m-mute,#9AA4B2);width:8px;height:8px;background:none}
 /* the cards */
 #dive .dv-mp,#dive .dv-gc{position:absolute;left:auto;right:20px;top:50%;bottom:auto;transform:translateY(-50%);width:var(--dv-cw,380px);max-height:calc(100% - 152px);
   overflow:auto;overscroll-behavior:contain;padding:0 18px 20px;border-radius:10px;background:var(--m-card,#14181e);border:1px solid var(--m-line,#2a313b);box-shadow:none;color:var(--m-body,#C9D1D9);
@@ -354,6 +354,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-tools" role="toolbar" aria-label="Map">
     <span class="dv-findw" hidden><input type="search" class="dv-find" placeholder="Filter (/)" title="Filter (/)" aria-label="Filter the map" autocomplete="off" spellcheck="false"></span>
     <button type="button" class="dv-tb dv-upb" hidden title="Up a layer (U)">‹ Up</button>
+    <button type="button" class="dv-tb dv-linkb" hidden title="Copy this map’s link, to paste into another window (L)">Copy link</button>
     <button type="button" class="dv-tb dv-hideb" hidden aria-pressed="false" title="Hide finished items (H)">Hide done</button>
     <button type="button" class="dv-tb dv-sendb" hidden aria-haspopup="dialog" aria-expanded="false" title="Your queued answers">Send</button>
     <button type="button" class="dv-tb dv-prevb" title="Previous (←)">Prev</button>
@@ -431,7 +432,7 @@ const q=s=>dv.querySelector(s);
 const H={title:q('.dv-title'),help:q('.dv-help'),cap:q('.dv-cap'),gate:q('.dv-gate'),gk:q('.dv-gk'),gq:q('.dv-gq'),gopts:q('.dv-gopts'),
   ghint:q('.dv-ghint'),toast:q('.dv-toast'),end:q('.dv-end'),card:q('.dv-card'),x:q('.dv-x'),sr:q('.dv-sr'),tl:q('.dv-tl'),tlp:q('.dv-tlp'),
   top:q('.dv-top'),prevb:q('.dv-prevb'),playb:q('.dv-playb'),nextb:q('.dv-nextb'),followb:q('.dv-followb'),overb:q('.dv-overb'),doneb:q('.dv-doneb'),tuneb:q('.dv-tuneb'),
-  tag:q('.dv-tag'),find:q('.dv-find'),findw:q('.dv-findw'),hideb:q('.dv-hideb'),upb:q('.dv-upb'),sendb:q('.dv-sendb'),tools:q('.dv-tools')};
+  tag:q('.dv-tag'),find:q('.dv-find'),findw:q('.dv-findw'),hideb:q('.dv-hideb'),upb:q('.dv-upb'),linkb:q('.dv-linkb'),sendb:q('.dv-sendb'),tools:q('.dv-tools')};
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -541,7 +542,7 @@ function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classLi
   HK.el.hidden=true;GC.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';
   dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');MP.el.classList.remove('dv-open','dv-in');GC.el.classList.remove('dv-open','dv-in');
   H.prevb.title=map?'Previous decision (Shift+N)':'Previous (←)';H.nextb.title=map?'Next decision (N)':'Next (→)';
-  H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=!map;
+  H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=H.linkb.hidden=!map;
   if(map){H.find.value='';H.hideb.setAttribute('aria-pressed','false')}
   fitTools()}
 // a map's toolbar, fitted to the window in steps until the title shows ~24 characters, the filter has room, and nothing overflows
@@ -799,6 +800,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
     ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
     full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,cpend:0,poll:0,polling:false,sayKind:'Reply',
     rank:[],crit:new Set(),critList:[],critTail:null,hook:null,ring:null,tour:null,pulses:[],counts:{},R:radialState()}});
+  applyMapLook();   // the theme from the first frame, before the map arrives
   const me=G;setMode(true);setHashMap(name);
   H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
   H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap an item or a group · drag to explore · pinch to zoom'
@@ -975,6 +977,7 @@ function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
   if(a==='find'){H.find.focus();H.find.select();return}
   if(a==='hide'){setHide(!M.hide);return}
   if(a==='up'){if(M.path.length)goUp();return}
+  if(a==='link'){copyMapLink();return}
   if(M.tour&&!M.panel){if(a==='r'||a==='d'||a==='space'||a==='ok'||a==='next'){if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)}
     else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
   if(M.fill){const f=M.fill;M.fill=null;f()}   // a card waiting to wipe in is filled now, so a key acts on what it shows
@@ -1262,6 +1265,13 @@ SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill
 SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
   const r=await sendAll();if(!r)return;SAYP.hint.textContent=r.msg;toast(r.ok?'Sent to the chat':'Not sent: still queued')});
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
+// Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
+async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;
+  try{await navigator.clipboard.writeText(url);ok=true}catch(_){
+    const t=document.createElement('textarea');t.value=url;t.setAttribute('readonly','');t.style.cssText='position:fixed;left:0;top:0;opacity:0';dv.append(t);t.select();
+    try{ok=document.execCommand('copy')}catch(_){}t.remove();dv.focus({preventScroll:true})}
+  toast(ok?'Link copied: paste it into any window':'Couldn’t copy. The link is '+url)}
+H.linkb.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);copyMapLink()}});
 H.upb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);goUp()}});
 MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi){M.qf=+sec.dataset.qi;syncQs()}});
 // the toolbar's Send (N), and the queue it opens
@@ -1359,7 +1369,7 @@ addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)}
 const KEYS={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',PageUp:'prev',PageDown:'next',Home:'first',End:'last',
   Space:'space',Enter:'ok',NumpadEnter:'ok',KeyS:'skip',KeyP:'pause',KeyK:'pause',KeyF:'follow',KeyO:'over',Escape:'esc',
   Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',Equal:'zin',NumpadAdd:'zin',Minus:'zout',NumpadSubtract:'zout',
-  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up'};
+  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up',KeyL:'link'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
@@ -1495,9 +1505,9 @@ function mapAccent(){const k=G&&G.map?mapPalKey():'',P=k&&MPAL[k];
 function saveTune(){try{localStorage.setItem('replies-dive-tune',JSON.stringify(T.v))}catch(_){}}
 function fmtT(k,x){return k.startsWith('hue')?(x>0?'+':'')+Math.round(x)+'°':Math.round(x*100)+'%'}
 function buildTune(){let h='<button type="button" class="dv-tx" aria-label="Close tuning">×</button><div class="dv-pre" role="group" aria-label="Presets">'+Object.keys(TUNE_PRE).map(n=>`<button type="button" data-pre="${n}">${n}</button>`).join('')+'</div>'+
-    '<div class="dv-mlook" hidden><h3>MAP THEME</h3><div class="dv-pre" role="radiogroup" aria-label="Map theme">'+
-    MLOOK_T.map(t=>`<button type="button" role="radio" aria-checked="false" data-mt="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')+'</div>'+
-    '<div class="dv-pre dv-msch" role="radiogroup" aria-label="Light or dark">'+MLOOK_S.map(t=>`<button type="button" role="radio" aria-checked="false" data-ms="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')+'</div>'+
+    '<div class="dv-mlook" hidden><h3>MAP THEME</h3><div class="dv-pre" role="group" aria-label="Map theme">'+
+    MLOOK_T.map(t=>`<button type="button" aria-pressed="false" data-mt="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')+'</div>'+
+    '<div class="dv-pre dv-msch" role="group" aria-label="Light or dark">'+MLOOK_S.map(t=>`<button type="button" aria-pressed="false" data-ms="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')+'</div>'+
     '<div class="dv-row2"><button type="button" class="dv-autot" aria-pressed="true">Auto-fit text</button><span>grows the map\'s text into free room; Text size scales on top</span></div></div>';
   for(const [sec,rows] of TUNE_UI){h+=`<h3>${sec.toUpperCase()}</h3>`;for(const [k,lab,lo,hi,st] of rows)
     h+=`<label><span>${lab}${k.startsWith('hue')?`<i class="dv-sw" data-sw="${k}"></i>`:''}</span><input type="range" data-k="${k}" min="${lo}" max="${hi}" step="${st}" value="${T.v[k]}"><output data-o="${k}">${fmtT(k,T.v[k])}</output></label>`}
@@ -1735,18 +1745,18 @@ const MPAL={
     {go:'#6fd896',decide:'#ffb54d',wait:'#62c6d3',info:'#6aa6d8',stop:'#ff8a80'},
     {body:'#ddd6cc',red:'#ff8a80',on:'#1a1208',field:'#1a1816',card:'#2d2a26',panel:'rgba(45,42,38,.97)',btn:'rgba(60,56,51,.92)',tint:'#ffffff10',
      upt:'rgba(255,181,77,.09)',greent:'rgba(111,216,150,.12)',scrim:'rgba(18,17,16,.85)',line:'#524d46',shadow:'rgba(0,0,0,.55)'}),
-  'clay-light':mpal('#1b6f80',{bg:'#edf2f0',ink:'#172327',label:'#22343a',mute:'#55666a',dim:'#86928f',guide:'#d3dbd8',up:'#c0601a',down:'#1b6f80',gold:'#a8742c',grey:'#9aa3a1',green:'#1f8a4c'},
-    {go:'#1f8a4c',decide:'#c0601a',wait:'#1b6f80',info:'#2f6db0',stop:'#c2372f'},
+  'clay-light':mpal('#1b6f80',{bg:'#edf2f0',ink:'#172327',label:'#22343a',mute:'#55666a',dim:'#5f6b6c',guide:'#d3dbd8',up:'#a34f12',down:'#1b6f80',gold:'#8a5d1e',grey:'#9aa3a1',green:'#17713e'},
+    {go:'#17713e',decide:'#a34f12',wait:'#1b6f80',info:'#2f6db0',stop:'#c2372f'},
     {body:'#2e3d41',red:'#c2372f',on:'#ffffff',field:'#f7f4ee',card:'#fcf9f4',panel:'rgba(252,249,244,.97)',btn:'rgba(255,252,247,.94)',tint:'#17232710',
-     upt:'rgba(192,96,26,.08)',greent:'rgba(31,138,76,.1)',scrim:'rgba(233,241,240,.85)',line:'#d9d2c5',shadow:'rgba(40,30,20,.16)'}),
+     upt:'rgba(163,79,18,.08)',greent:'rgba(23,113,62,.1)',scrim:'rgba(233,241,240,.85)',line:'#d9d2c5',shadow:'rgba(40,30,20,.16)'}),
   'violet-dark':mpal('#a78bfa',{bg:'#0f0e13',ink:'#ecebf2',label:'#dcdae6',mute:'#9a97a8',dim:'#6b6878',guide:'#1f1d27',up:'#f0abfc',down:'#7dd3fc',gold:'#c084fc',grey:'#6f6c7d',green:'#4ade80'},
     {go:'#4ade80',decide:'#f0abfc',wait:'#7dd3fc',info:'#a78bfa',stop:'#f87171'},
     {body:'#d2d0dc',red:'#f87171',on:'#17161d',field:'#121118',card:'#17161d',panel:'rgba(23,22,29,.97)',btn:'rgba(30,28,38,.92)',tint:'#ffffff0d',
      upt:'rgba(240,171,252,.08)',greent:'rgba(74,222,128,.1)',scrim:'rgba(15,14,19,.85)',line:'#2f2c3b',shadow:'rgba(0,0,0,.5)'}),
-  'violet-light':mpal('#7c4dff',{bg:'#f7f7f8',ink:'#1b1a21',label:'#2a2833',mute:'#6b6878',dim:'#9a97a8',guide:'#e4e2ec',up:'#c026d3',down:'#0284c7',gold:'#9333ea',grey:'#a8a5b4',green:'#1f8a4c'},
-    {go:'#1f8a4c',decide:'#c026d3',wait:'#0284c7',info:'#7c4dff',stop:'#c2372f'},
+  'violet-light':mpal('#7c4dff',{bg:'#f7f7f8',ink:'#1b1a21',label:'#2a2833',mute:'#6b6878',dim:'#6e6b7c',guide:'#e4e2ec',up:'#a21caf',down:'#0369a1',gold:'#9333ea',grey:'#a8a5b4',green:'#17713e'},
+    {go:'#17713e',decide:'#a21caf',wait:'#0369a1',info:'#6d3ff5',stop:'#c2372f'},
     {body:'#34323d',red:'#c2372f',on:'#ffffff',field:'#f2f1f5',card:'#ffffff',panel:'rgba(255,255,255,.97)',btn:'rgba(255,255,255,.94)',tint:'#1b1a210d',
-     upt:'rgba(192,38,211,.07)',greent:'rgba(31,138,76,.09)',scrim:'rgba(247,247,248,.85)',line:'#e3e1ea',shadow:'rgba(20,16,40,.12)'})};
+     upt:'rgba(162,28,175,.07)',greent:'rgba(23,113,62,.09)',scrim:'rgba(247,247,248,.85)',line:'#e3e1ea',shadow:'rgba(20,16,40,.12)'})};
 const MVARS=Object.keys(MPAL['clay-dark'].css),DVDARK=matchMedia('(prefers-color-scheme: dark)');
 const MLOOK={t:'classic',s:'auto',a:true};
 try{const o=JSON.parse(localStorage.getItem('replies-map-look')||'{}');if(MLOOK_T.includes(o.t))MLOOK.t=o.t;if(MLOOK_S.includes(o.s))MLOOK.s=o.s;if(o.a===false)MLOOK.a=false}catch(_){}
@@ -1768,8 +1778,8 @@ function applyMapLook(){const k=G&&G.map?mapPalKey():'',P=k?MPAL[k]:null;
 DVDARK.addEventListener&&DVDARK.addEventListener('change',()=>{if(G&&G.map&&MLOOK.s==='auto')applyMapLook()});
 // the Tune panel's map section shows the current choice
 function paintLook(){const el=T.panel.querySelector('.dv-mlook');if(!el)return;el.hidden=!(G&&G.map);
-  el.querySelectorAll('[data-mt]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.mt===MLOOK.t)));
-  el.querySelectorAll('[data-ms]').forEach(b=>b.setAttribute('aria-checked',String(b.dataset.ms===MLOOK.s)));
+  el.querySelectorAll('[data-mt]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mt===MLOOK.t)));
+  el.querySelectorAll('[data-ms]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.ms===MLOOK.s)));
   el.querySelector('.dv-msch').hidden=MLOOK.t==='classic';el.querySelector('.dv-autot').setAttribute('aria-pressed',String(MLOOK.a))}
 const smo=t=>RATE.smoother(t),angDiff=(a,b)=>{let d=(b-a)%TAU;if(d>Math.PI)d-=TAU;if(d<-Math.PI)d+=TAU;return d};
 let UIK=1;   // text scale: grows into the room the map has (rAutoK); a very large screen reads from further away
@@ -1820,7 +1830,9 @@ function rAutoK(){const M=G.map,R=M.R,base=G.W>=2200?1.2:1,kMax=MLOOK.a?Math.max
   const was=UIK,tv=T.v.text;let k=base;
   if(kMax>base+.001&&R.ring.length){T.v.text=1;
     try{const fit=u=>{UIK=u;rLw();return rOverT()},t1=fit(base),i1=LM.indexOf(t1.mode);
-      for(let u=Math.floor(kMax*20)/20;u>base+.001;u-=.05){const t=fit(u);if(LM.indexOf(t.mode)<=i1&&t.skip<=t1.skip&&t.s>=t1.s*.72){k=u;break}}}
+      const ok=u=>{const t=fit(u);return LM.indexOf(t.mode)<=i1&&t.skip<=t1.skip&&t.s>=t1.s*.72};
+      let lo=0,hi=Math.floor((kMax-base)*20+1e-9);while(lo<hi){const mid=(lo+hi+1)>>1;if(ok(Math.round((base+mid*.05)*100)/100))lo=mid;else hi=mid-1}
+      k=Math.round((base+lo*.05)*100)/100}
     finally{T.v.text=tv}}
   UIK=k;rLw();if(k!==was)for(const n of M.items.values())n.spr=null;rGroupW();return k!==was}
 // a group's title carries its closed count, "2/5", in the same box
@@ -1853,7 +1865,7 @@ function rFocusT(th,excl,hotW){const R=G.map.R,w=G.W,h=G.H,top=R.bar+8;
 function rTitle(s){const R=G.map.R,maxW=Math.max(80,2*(R1*s-22)*.82),words=(G.map.root?G.map.root.title:'Map').split(/\s+/),room=R1*s-12;
   MX.font=`${11.5*UIK*T.v.text}px ${SANS}`;R.capW=MX.measureText(rCaption()).width;const capH=11.5*UIK*T.v.text*1.4;
   const wrap=mw=>{const out=[];let cur='';for(const w of words){const t=cur?cur+' '+w:w;if(MX.measureText(t).width>mw&&cur){out.push(cur);cur=w}else cur=t}if(cur)out.push(cur);return out};
-  let fs=clamp(s*.072,14,26*UIK),lines,widths,lh;
+  let fs=MLOOK.a?clamp(s*.072,14,26*UIK):clamp(s*.072,14,26)*(UIK>1?1.1:1),lines,widths,lh;
   for(;;){MX.font=`500 ${fs}px ${SERIF}`;lines=wrap(maxW);if(lines.length>1){let lo=20,hi=maxW;for(let k=0;k<14;k++){const mid=(lo+hi)/2;if(wrap(mid).length<=lines.length)hi=mid;else lo=mid}lines=wrap(hi)}
     widths=lines.map(l=>MX.measureText(l).width);lh=fs*1.18;const hw=Math.max(R.capW,...widths)/2,hh=(lines.length*lh+capH)/2+fs*.3;
     if(Math.hypot(hw,hh)<=room||fs<=11)break;fs-=1}

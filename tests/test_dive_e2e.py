@@ -809,8 +809,16 @@ class DiveEndToEnd(unittest.TestCase):
         px = "(()=>{const c=document.querySelector('.dv-cv'),d=c.getContext('2d').getImageData(2,c.height-2,1,1).data;return [d[0],d[1],d[2]]})()"
         css = lambda v: page.evaluate(f"getComputedStyle(document.querySelector('{v[0]}')).{v[1]}")
         ctx, page = self.map_page(f"/#map={MAP_NAME}")
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.base)
         self.settle(page)
         m = self.check_ring(page)
+        # Copy link: the map's address, ready to paste into another window (never the key)
+        page.click(".dv-linkb")
+        wait_js(page, "document.querySelector('.dv-toast').textContent.startsWith('Link copied')", 3000)
+        self.assertEqual(page.evaluate("navigator.clipboard.readText()"), f"{self.base}/#map={MAP_NAME}")
+        page.evaluate("navigator.clipboard.writeText('')")
+        page.keyboard.press("KeyL")
+        wait_js(page, "navigator.clipboard.readText().then(t=>window.__clip=t),window.__clip&&window.__clip.endsWith('#map=" + MAP_NAME + "')", 3000)
         # Classic is the default and keeps the radial look exactly
         self.assertEqual(m["theme"], "classic")
         self.assertEqual(page.evaluate(px), [15, 18, 22], "classic canvas #0f1216")
@@ -820,7 +828,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertGreater(grown, 1.05)
         page.keyboard.press("KeyT")
         page.wait_for_selector(".dv-mlook", state="visible")
-        self.assertEqual(page.get_attribute(".dv-mlook [data-mt=classic]", "aria-checked"), "true")
+        self.assertEqual(page.get_attribute(".dv-mlook [data-mt=classic]", "aria-pressed"), "true")
         self.assertTrue(page.locator(".dv-msch").is_hidden(), "Classic is dark only")
         self.assertEqual(page.get_attribute(".dv-autot", "aria-pressed"), "true")
         page.click(".dv-autot")
@@ -829,6 +837,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.evaluate("__dive.map().mode"), mode, "growing never shortens the labels")
         page.click(".dv-autot")
         wait_js(page, f"__dive.map().uik==={grown}", 3000)
+        self.assertEqual(round(grown, 2), grown, "a scale on the 0.05 grid, without drift")
         # Clay and Violet, light or dark: the canvas, the cards and the toolbar all change, and the choice is kept
         page.click(".dv-mlook [data-mt=clay]")
         page.click(".dv-msch [data-ms=dark]")
@@ -842,10 +851,21 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(css((".dv-mp", "backgroundColor")), "rgb(252, 249, 244)")
         self.assertEqual(css((".dv-tb", "color")), "rgb(23, 35, 39)")
         self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.dv-lg i')).backgroundColor") in
-                         ("rgb(31, 138, 76)", "rgb(192, 96, 26)", "rgb(27, 111, 128)", "rgb(47, 109, 176)", "rgb(194, 55, 47)"), True, "the legend takes the theme's tones")
+                         ("rgb(23, 113, 62)", "rgb(163, 79, 18)", "rgb(27, 111, 128)", "rgb(47, 109, 176)", "rgb(194, 55, 47)"), True, "the legend takes the theme's tones")
         page.click(".dv-mlook [data-mt=violet]")
         wait_js(page, "__dive.map().theme==='violet-light'", 2000)
+        held = []  # the map held back on the next open: it must already be light while it loads
+        page.route(re.compile(r"/api/map\?name="), lambda r: held.append(r))
         page.reload()
+        wait_js(page, "(d=>!d.hidden&&d.dataset.mth==='violet-light')(document.getElementById('dive'))", 5000)
+        wait_js(page, f"(p=>p.join()==='247,247,248')({px})", 3000)
+        self.assertTrue(held, "the map was still loading")
+        for r in held:
+            try:
+                r.continue_()
+            except Exception:  # a poll from before the reload, already ended
+                pass
+        page.unroute(re.compile(r"/api/map\?name="))
         self.wait_map(page)
         self.settle(page)
         self.assertEqual(page.evaluate("__dive.map().theme"), "violet-light", "kept on this device")
