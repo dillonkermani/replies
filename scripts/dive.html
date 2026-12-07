@@ -1334,7 +1334,7 @@ QD.l.addEventListener('click',ev=>{const M=G&&G.map;if(!M)return;const e=ev.targ
   if(rm){if(r.x===SAY&&M.panel&&M.panel.ref===a.item){clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta)}
     qSave(r.n||{ref:a.item},r.x,null);QD.m.className='dv-qdm';QD.m.textContent='Removed.';return}
   showQueue(false);const path=M.paths.get(a.item)||[];if(path.join('\n')!==M.path.join('\n')){M.path=path.slice();drawLayer({})}   // its layer first
-  const n=M.items.get(a.item);if(!n)return;openItem(n);const qi=n.it.questions.findIndex(y=>y.id===a.q),t0=performance.now();
+  const n=M.items.get(a.item);if(!n)return;openItem(n);const qi=qsOf(n).findIndex(y=>y.id===a.q),t0=performance.now();
   const land=()=>{if(!G||G.map!==M||M.panel!==n)return;if(M.fill||MP.el.hidden){if(performance.now()-t0<2000)requestAnimationFrame(land);return}   // once its card is up
     if(r.x===SAY){SAYP.el.scrollIntoView({block:'nearest'});SAYP.ta.focus({preventScroll:true});return}
     M.qf=qi;syncQs();const sec=qSec(qi);if(sec){sec.scrollIntoView({block:'nearest'});(sec.querySelector('.dv-mqb[aria-pressed=true]')||sec.querySelector('.dv-mqb,.dv-mqt')).focus({preventScroll:true})}};

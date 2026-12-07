@@ -1512,8 +1512,8 @@ MAP_SAY_Q = {"id": MAP_SAY, "header": "", "question": "", "multi": False,
 # reserved question; it never closes an item: the work does, and the next refresh marks it done.
 MAP_CLOSE = "_close"
 MAP_MAX_CLOSE = 4
-MAP_CLOSE_DEFAULT = (("Do it now", ""), ("Check it's done", "Verify it, and say what you found"),
-                     ("Not needed", "Drop it from the plan"))
+MAP_CLOSE_FIRST = {"go": "Do it now", "decide": "Do it now", "wait": "Follow it up", "stop": "Unblock it"}  # with its action
+MAP_CLOSE_DEFAULT = (("Check it's done", "Verify it, and say what you found"), ("Not needed", "Drop it from the plan"))
 _maps_lock = threading.Lock()
 
 
@@ -1572,9 +1572,10 @@ def _map_questions(v):
     return out
 
 
-def _map_close(v, action):
+def _map_close(v, action, tone):
     """An item's ways to close it out: up to MAP_MAX_CLOSE, each label unique, or (if the map gives
-    none) do its next step now, check it's done, or drop it."""
+    none) take its next step (by its group's tone), check it's done, or drop it. A reference item
+    (tone info: done work, or a system's parts) has none of its own."""
     out, labels = [], set()
     for o in _map_list(v):
         label = _map_text(o.get("label"), 120) if isinstance(o, dict) else ""
@@ -1583,7 +1584,10 @@ def _map_close(v, action):
             out.append({"label": label, "recommended": o.get("recommended") is True, "gist": _map_text(o.get("gist"), 300)})
         if len(out) == MAP_MAX_CLOSE:
             break
-    return out or [{"label": k, "recommended": not i, "gist": g or action[:300]} for i, (k, g) in enumerate(MAP_CLOSE_DEFAULT)]
+    if out or tone not in MAP_CLOSE_FIRST:
+        return out
+    return [{"label": MAP_CLOSE_FIRST[tone], "recommended": True, "gist": action[:300]}] + \
+        [{"label": k, "recommended": False, "gist": g} for k, g in MAP_CLOSE_DEFAULT]
 
 
 def _close_q(it):
@@ -1598,6 +1602,7 @@ def _clean_groups(raw, ids, depth):
     for gi, g in enumerate(_map_list(raw)[:MAP_MAX_GROUPS]):
         if not isinstance(g, dict):
             continue
+        tone = g.get("tone") if g.get("tone") in MAP_TONES else "info"
         items = []
         for it in _map_list(g.get("items")):
             iid = _map_text(it.get("id"), 80) if isinstance(it, dict) else ""
@@ -1618,14 +1623,16 @@ def _clean_groups(raw, ids, depth):
             if questions:  # only on items that have them, so a map without decisions reads as before
                 items[-1]["questions"] = questions
             else:  # deciding closes an item with decisions; any other item has ways to close it out
-                items[-1]["close"] = _map_close(it.get("close"), items[-1]["action"])
+                close = _map_close(it.get("close"), items[-1]["action"], tone)
+                if close:
+                    items[-1]["close"] = close
             inside = it.get("inside")
             if isinstance(inside, dict) and depth < MAP_MAX_DEPTH:
                 parts = _clean_groups(inside.get("groups"), ids, depth + 1)
                 if any(pg["items"] for pg in parts):  # only on items that have parts
                     items[-1]["inside"] = {"summary": _map_text(inside.get("summary"), 1000), "groups": parts}
         groups.append({"id": _map_text(g.get("id"), 80) or f"g{gi}", "title": _map_text(g.get("title"), 200),
-                       "tone": g.get("tone") if g.get("tone") in MAP_TONES else "info",
+                       "tone": tone,
                        "body": _map_text(g.get("body"), 1000), "items": items})
     return groups
 
@@ -1793,6 +1800,8 @@ def _map_answers(name, m):
         labels = [o["label"] for o in q["options"]]
         choice = [x for x in labels if x in _map_list(a.get("choice"))][:None if q["multi"] else 1]
         other, note = _map_text(a.get("other"), MAP_ANSWER_CHARS), _map_text(a.get("note"), MAP_ANSWER_CHARS)
+        if a["q"] == MAP_CLOSE and not choice and not other:  # a refresh reworded the pick: keep it, as words
+            other = next((_map_text(x, MAP_ANSWER_CHARS) for x in _map_list(a.get("choice")) if isinstance(x, str) and x.strip()), "")
         if not choice and not other or a["q"] == MAP_SAY and not (choice and other):
             continue
         sent = a.get("sent")

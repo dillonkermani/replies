@@ -2076,6 +2076,8 @@ class MapDecisions(unittest.TestCase):
 
     def test_every_item_without_decisions_can_be_closed_out_and_sent_for_a_helper_to_do(self):
         m = json.loads(json.dumps(self.MAP))
+        m["groups"][0]["tone"] = "go"
+        m["groups"].append({"id": "ref", "title": "Reference", "tone": "info", "items": [{"id": "old", "title": "Old shed", "action": "Nothing"}]})
         m["groups"][0]["items"] += [
             {"id": "door", "title": "Hang the door", "action": "Fit the hinges", "close": [
                 {"label": "Hang it now", "recommended": True, "gist": "Fit the hinges today"}, {"label": "Hang it now"},
@@ -2083,14 +2085,16 @@ class MapDecisions(unittest.TestCase):
             {"id": "tap", "title": "Fit a tap", "action": "Buy a tap", "questions": [
                 {"id": "_close", "question": "A map can't take this id", "options": [{"label": "Yes"}]}]}]
         self.put("shed", m)
-        items = {it["id"]: it for it in self.get_map("shed")[1]["groups"][0]["items"]}
+        got = self.get_map("shed")[1]["groups"]
+        items = {it["id"]: it for g in got for it in g["items"]}
+        self.assertNotIn("close", items["old"], "a reference item has no ways of its own")
         self.assertNotIn("close", items["roof"], "deciding is how an item with decisions closes")
         self.assertEqual([o["label"] for o in items["door"]["close"]],
                          ["Hang it now", "Ask Sam to hang it", "Wait for dry wood", "Skip"], "the map's own ways, unique, at most four")
         self.assertEqual(items["plain"]["close"][0], {"label": "Do it now", "recommended": True, "gist": ""})
         self.assertEqual(items["tap"]["close"][0], {"label": "Do it now", "recommended": True, "gist": "Buy a tap"},
                          "with none given: do the next step now, check it's done, or drop it")
-        self.assertEqual([o["label"] for o in items["tap"]["close"]], [k for k, _ in server.MAP_CLOSE_DEFAULT])
+        self.assertEqual([o["label"] for o in items["tap"]["close"]], [server.MAP_CLOSE_FIRST["go"]] + [k for k, _ in server.MAP_CLOSE_DEFAULT])
         self.assertNotIn("questions", items["tap"], "the close-out's id is reserved")
         for bad in ({"choice": ["Hang it now", "Skip"]}, {"choice": ["Burn it"]}, {"choice": ["Skip"], "other": "and this"}):
             self.assertEqual(self.answer(dict({"item": "door", "q": "_close"}, **bad))[0], 400, bad)
@@ -2111,6 +2115,17 @@ class MapDecisions(unittest.TestCase):
             '3. Fit a tap — close it out: "Reuse the old tap"',
             server.MAP_SEND_FOOT_CLOSE]))
         self.assertIn("dispatch a subagent", server.MAP_SEND_FOOT_CLOSE)
+        # a refresh rewords the map's ways: a pick is kept, as words, not dropped
+        self.answer({"item": "door", "q": "_close", "choice": ["Ask Sam to hang it"]})
+        m["groups"][0]["items"][3]["close"] = [{"label": "Hang it today"}, {"label": "Leave it off"}]
+        self.put("shed", m)
+        door = [a for a in self.get_map("shed")[1]["answers"] if a["item"] == "door"]
+        self.assertEqual([(a["choice"], a["other"]) for a in door], [([], "Ask Sam to hang it")])
+        wait = json.loads(json.dumps(m))
+        wait["groups"][0]["tone"] = "wait"
+        wait["groups"][0]["items"][3].pop("close")
+        self.put("shed", wait)
+        self.assertEqual(self.get_map("shed")[1]["groups"][0]["items"][3]["close"][0]["label"], "Follow it up")
 
     def test_layers_nest_parts_with_ids_unique_across_them_and_parts_close_their_holder(self):
         deep = lambda d: {"groups": [{"id": "g", "items": [dict({"id": f"l{d}", "title": f"Layer {d}"}, **({"inside": deep(d + 1)} if d < 6 else {}))]}]}

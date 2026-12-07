@@ -36,11 +36,12 @@ Return ONLY one JSON object, no prose and no code fence:
   with 2 to 4 options. Mark "recommended" only on the option the reply recommends; "multi" is true
   only when several options can be picked together. Every open question in <questions> becomes one,
   with its options. Never turn a step the reply has already settled into a question.
-- "close" goes on every item without "questions": 2 or 3 ways the reader could close it out now, each
-  {"label": "at most 5 words", "gist": "one short sentence", "recommended": true}. The first is doing its
-  "action", marked recommended; add others only where the reply gives them (another route it names, hold
-  until something it names, hand it to someone, check it is done, or drop it when the reply calls it
-  optional). Each is a task a helper agent could be sent to do. Leave "close" out of a done item.
+- "close" goes on every item without "questions" that isn't done: 1 to 3 ways the reader could close it
+  out now, each {"label": "at most 5 words", "gist": "one short sentence", "recommended": true}. The first
+  is doing its "action", marked recommended; add others only where the reply gives them (another route it
+  names, hold until something it names, hand it to someone, check it is done, or drop it when the reply
+  calls it optional). Each is a task a helper agent could be sent to do. When updating a previous map,
+  keep an unchanged item's "close" labels word for word.
 - Accuracy comes first. Every title, action, fact, number, name, link, pro and con must be stated in
   the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
   reasons: leave a list empty when the reply gives none. If the reply is unsure, keep the doubt.

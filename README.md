@@ -233,7 +233,11 @@ listed on the card, with what the chat did with it, and the box clears for the n
 **Close it out.** Every item without questions, the Do-now ones above all, has a few ways to finish it,
 picked like a decision. They are the map's own, written from the reply (do its next step, another route
 the reply names, hand it on, check it's done, drop it). When the map gives none, they are **Do it now**
-(its next step), **Check it's done** and **Not needed**. You can also write your own. A pick queues
+(its next step; **Follow it up** for a waiting item, **Unblock it** for a blocked one), **Check it's
+done** and **Not needed**. Reference items (tone `info`, such as done work or a system's parts) get
+none unless the map gives them. You can also write your own. In a hand-written map an item takes
+`"close": [{"label", "gist", "recommended"}]`, up to four. `_close` is a reserved question id. If a
+refresh rewords a pick's label, the pick is kept as your own words. A pick queues
 like an answer. **Dispatch now** sends it, with everything else queued, to the chat, which dispatches a
 helper agent (a subagent) for each close-out and reports back. Picking never closes the item: the work
 does, and the chat's next reply marks it done when the map refreshes. An item with questions closes by
