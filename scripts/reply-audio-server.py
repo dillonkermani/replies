@@ -1500,6 +1500,13 @@ MAP_MAX_QUESTIONS = 6   # per item
 MAP_MAX_OPTIONS = 4     # per question; a free-text "Other" is always offered beside them
 MAP_ANSWER_CHARS = 2000  # an Other answer, and a note, each
 MAP_ANSWER_TOTAL = 2500  # the two together, so any one answer fits in one message to the chat
+MAP_MAX_DEPTH = 3  # layers: an item's `inside` is a map of its parts, nested at most this deep
+# Respond: every item takes a free-text note of one kind, queued and sent like an answer. It is kept as
+# the answer to this question, which no map writes and no item lists, so it never closes an item.
+MAP_SAY = "_say"
+MAP_SAY_KINDS = ("Reply", "Ask", "Verify")
+MAP_SAY_Q = {"id": MAP_SAY, "header": "", "question": "", "multi": False,
+             "options": [{"label": k, "recommended": False, "gist": "", "pros": [], "cons": []} for k in MAP_SAY_KINDS]}
 _maps_lock = threading.Lock()
 
 
@@ -1539,7 +1546,7 @@ def _map_questions(v):
         if not isinstance(q, dict):
             continue
         qid, text = _map_text(q.get("id"), 40), _map_text(q.get("question"), 1000)
-        if not qid or qid in seen or not text:
+        if not qid or qid in seen or not text or qid == MAP_SAY:  # the Respond note's id is reserved
             continue
         seen.add(qid)
         opts, labels = [], set()
@@ -1558,20 +1565,17 @@ def _map_questions(v):
     return out
 
 
-def clean_map(m):
-    """The map with only the known fields, each the right type and length; None if it isn't a map.
-    An item id counts once (the first), and `after` keeps only ids that exist. `chat` (the session
-    answers are sent to) is kept only as a full session id, and never goes back to the page."""
-    if not isinstance(m, dict) or not isinstance(m.get("groups"), list):
-        return None
-    groups, ids = [], set()
-    for gi, g in enumerate(m["groups"][:MAP_MAX_GROUPS]):
+def _clean_groups(raw, ids, depth):
+    """A list of groups, cleaned. `ids` is shared by every layer, so an item id is unique in the whole
+    map and the item cap counts every layer."""
+    groups = []
+    for gi, g in enumerate(_map_list(raw)[:MAP_MAX_GROUPS]):
         if not isinstance(g, dict):
             continue
         items = []
         for it in _map_list(g.get("items")):
             iid = _map_text(it.get("id"), 80) if isinstance(it, dict) else ""
-            if not iid or iid in ids or len(ids) >= MAP_MAX_ITEMS:
+            if not iid or iid in ids or len(ids) >= MAP_MAX_ITEMS or iid == MAP_SAY:
                 continue
             ids.add(iid)
             links = []
@@ -1587,12 +1591,37 @@ def clean_map(m):
             questions = _map_questions(it.get("questions"))
             if questions:  # only on items that have them, so a map without decisions reads as before
                 items[-1]["questions"] = questions
+            inside = it.get("inside")
+            if isinstance(inside, dict) and depth < MAP_MAX_DEPTH:
+                parts = _clean_groups(inside.get("groups"), ids, depth + 1)
+                if any(pg["items"] for pg in parts):  # only on items that have parts
+                    items[-1]["inside"] = {"summary": _map_text(inside.get("summary"), 1000), "groups": parts}
         groups.append({"id": _map_text(g.get("id"), 80) or f"g{gi}", "title": _map_text(g.get("title"), 200),
                        "tone": g.get("tone") if g.get("tone") in MAP_TONES else "info",
                        "body": _map_text(g.get("body"), 1000), "items": items})
+    return groups
+
+
+def _all_items(groups):
+    """Every item of these groups, each layer's after the item that holds it."""
     for g in groups:
         for it in g["items"]:
-            it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
+            yield it
+            if it.get("inside"):
+                yield from _all_items(it["inside"]["groups"])
+
+
+def clean_map(m):
+    """The map with only the known fields, each the right type and length; None if it isn't a map.
+    An item id counts once (the first) across every layer, and `after` keeps only ids that exist.
+    `chat` (the session answers are sent to) is kept only as a full session id, and never goes back
+    to the page."""
+    if not isinstance(m, dict) or not isinstance(m.get("groups"), list):
+        return None
+    ids = set()
+    groups = _clean_groups(m["groups"], ids, 1)
+    for it in _all_items(groups):
+        it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
     chat = m.get("chat")
     return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
             "summary": _map_text(m.get("summary"), 1000), "groups": groups,
@@ -1608,7 +1637,7 @@ def read_map(name):
 
 
 def _map_ids(m):
-    return {it["id"] for g in m["groups"] for it in g["items"]}
+    return {it["id"] for it in _all_items(m["groups"])}
 
 
 def _map_checks(name):
@@ -1624,17 +1653,25 @@ def _map_checks(name):
 
 # "Closed out", the one rule the maps list and the map itself both use (dive.html's closedWhy() is the
 # same rule): an item is closed when it is ticked done, when every question on it has an answer (queued or
-# sent), or when its badge says it is finished. Opening or viewing an item never closes it, and a group's
-# tone doesn't either: `go` means ready to go.
+# sent), when its badge says it is finished, or when every part inside it is closed. Opening or viewing an
+# item never closes it, a Respond note doesn't, and a group's tone doesn't either: `go` means ready to go.
 MAP_CLOSED_BADGE = re.compile(r"\W*(done|merged|closed|shipped|complete|completed|resolved)\W*", re.I)
 
 
-def map_closed(m, checked, answers):
-    """The ids of the items that are closed out."""
-    ticked, answered = set(checked), {(a["item"], a["q"]) for a in answers}
-    return {it["id"] for g in m["groups"] for it in g["items"]
-            if it["id"] in ticked or MAP_CLOSED_BADGE.fullmatch(it["badge"])
-            or it.get("questions") and all((it["id"], q["id"]) in answered for q in it["questions"])}
+def map_closed(m, checked, answers, every=False):
+    """The ids of the top layer's items that are closed out; with `every`, of every layer's."""
+    ticked, answered, out = set(checked), {(a["item"], a["q"]) for a in answers}, set()
+
+    def closed(it):
+        parts = [closed(p) for g in (it.get("inside") or {}).get("groups") or [] for p in g["items"]]  # all of them
+        shut = (it["id"] in ticked or bool(MAP_CLOSED_BADGE.fullmatch(it["badge"]))
+                or bool(it.get("questions")) and all((it["id"], q["id"]) in answered for q in it["questions"])
+                or bool(parts) and all(parts))
+        if shut:
+            out.add(it["id"])
+        return shut
+    top = {it["id"] for g in m["groups"] for it in g["items"] if closed(it)}
+    return out if every else top
 
 
 def map_count(name, cache=None):
@@ -1693,16 +1730,16 @@ def get_map(name):
 # <name>.answers.json (beside the checks, so rewriting the map keeps them) and one Send has the server
 # write them into the map's own `chat` as one message, through queue_response like any other.
 def _map_question(m, item_id, qid):
-    for g in m["groups"]:
-        for it in g["items"]:
-            if it["id"] == item_id:
-                return next((q for q in it.get("questions") or [] if q["id"] == qid), None)
+    for it in _all_items(m["groups"]):
+        if it["id"] == item_id:
+            return MAP_SAY_Q if qid == MAP_SAY else next((q for q in it.get("questions") or [] if q["id"] == qid), None)
     return None
 
 
 def _question_order(m):
+    """Every answerable (item, question) in map order: an item's decisions, then its Respond note."""
     return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
-        (it, q) for g in m["groups"] for it in g["items"] for q in it.get("questions") or [])}
+        (it, q) for it in _all_items(m["groups"]) for q in (it.get("questions") or []) + [MAP_SAY_Q])}
 
 
 def _map_answers(name, m):
@@ -1724,7 +1761,7 @@ def _map_answers(name, m):
         labels = [o["label"] for o in q["options"]]
         choice = [x for x in labels if x in _map_list(a.get("choice"))][:None if q["multi"] else 1]
         other, note = _map_text(a.get("other"), MAP_ANSWER_CHARS), _map_text(a.get("note"), MAP_ANSWER_CHARS)
-        if not choice and not other:
+        if not choice and not other or a["q"] == MAP_SAY and not (choice and other):
             continue
         sent = a.get("sent")
         sent = {"at": sent.get("at"), "rid": sent.get("rid")} \
@@ -1774,7 +1811,13 @@ def answer_map(name, req):
         if any(c not in labels for c in choice):
             return 400, {"error": "Unknown option."}
         choice = [x for x in labels if x in choice]  # the map's order, once each
-        if not q["multi"] and (len(choice) > 1 or choice and other):
+        if qid == MAP_SAY:  # a note: one kind (Reply if none), and its text
+            choice, note = choice or [MAP_SAY_KINDS[0]], ""
+            if len(choice) > 1:
+                return 400, {"error": "Pick one kind."}
+            if not other:
+                return 400, {"error": "Write something to send."}
+        elif not q["multi"] and (len(choice) > 1 or choice and other):
             return 400, {"error": "Pick one answer."}
         if not choice and not other:
             return 400, {"error": "Pick an option or write your own."}
@@ -1793,8 +1836,13 @@ def answer_map(name, req):
     return 200, {"answers": _public_answers(answers)}
 
 
+MAP_SAY_HEAD = {"Reply": "my reply", "Ask": "my question", "Verify": "please verify, and say what you found"}
+
+
 def _answer_lines(n, it, q, a, room=None):
     """One answer as it reads in the chat. `room` shortens the question to fit one message."""
+    if q["id"] == MAP_SAY:
+        return [f"{n}. {it['title']} — {MAP_SAY_HEAD[a['choice'][0]]}:", f"   {a['other']}"]
     question = clean_response(q["question"])  # as it is measured: runs of spaces count once
     question = question if room is None or len(question) <= room else question[:max(0, room - 1)].rstrip() + "…"
     pick = " + ".join(a["choice"])
@@ -1805,17 +1853,22 @@ def _answer_lines(n, it, q, a, room=None):
 
 
 MAP_SEND_FOOT = "Act on these in order; anything needing my confirmation, ask."
+MAP_SEND_FOOT_SAY = ("Act on these in order: answer my questions, check what I asked you to verify and say what you "
+                     "found; anything needing my confirmation, ask.")
 
 
 def map_messages(m, queued):
     """The queued answers as messages to the chat, each under MAX_RESPONSE_CHARS once flattened to
     one line: usually one message, more only when the answers are long. [(text, [answers])]."""
-    items = {it["id"]: it for g in m["groups"] for it in g["items"]}
+    items = {it["id"]: it for it in _all_items(m["groups"])}
     total, title = len(queued), m["title"]
-    head = lambda a, b, k, kk: f'Decisions from the map "{title}" ({total}):' if kk == 1 \
-        else f'Decisions {a}–{b} of {total} from the map "{title}" (part {k} of {kk}):'
+    says = sum(a["q"] == MAP_SAY for a in queued)
+    what = "Notes" if says == total else "Decisions and notes" if says else "Decisions"
+    foot = MAP_SEND_FOOT_SAY if says else MAP_SEND_FOOT
+    head = lambda a, b, k, kk: f'{what} from the map "{title}" ({total}):' if kk == 1 \
+        else f'{what} {a}–{b} of {total} from the map "{title}" (part {k} of {kk}):'
     width = lambda lines: len(clean_response("\n".join(lines)))
-    room = MAX_RESPONSE_CHARS - width([head(total, total, total, total + 1), MAP_SEND_FOOT]) - 2
+    room = MAX_RESPONSE_CHARS - width([head(total, total, total, total + 1), foot]) - 2
     parts, cur, used = [], [], 0
     for n, a in enumerate(queued, 1):
         it = items[a["item"]]
@@ -1833,7 +1886,7 @@ def map_messages(m, queued):
     out = []
     for k, part in enumerate(parts, 1):
         text = "\n".join([head(part[0][0], part[-1][0], k, len(parts))] + [ln for _, _, lines in part for ln in lines]
-                         + [MAP_SEND_FOOT])
+                         + [foot])
         out.append((text, [a for _, a, _ in part]))
     return out
 
@@ -2034,13 +2087,16 @@ def _make_map(e, name, key, previous=None, auto=False):
     through clean_map, and the map's chat is the reply's own session. `previous` (a refresh) is the
     map being replaced, given to the model so the same work keeps its ids, and with them its ticks
     and answers, which are saved beside the map by item id."""
+    held = (key, "map:" + name)  # the reply or chat, and the file: a Remake and a refresh of one map never overlap
     with _making_lock:
-        if key in _making:
+        if any(k in _making for k in held):
             return 409, {"error": "A map of this reply is already being made."}
-        if len(_making) >= MAP_MAKE_MAX:
+        if sum(not k.startswith("map:") for k in _making) >= MAP_MAKE_MAX:  # makes, not the files they hold
             return 429, {"error": "Other maps are being made. Try again in a moment."}
-        _making.add(key)
+        _making.update(held)
     try:
+        with _maps_lock:
+            before = set(_map_checks(name))  # to tell, once the model answers, what was unticked meanwhile
         try:
             with open(MAP_PROMPT_FILE, encoding="utf-8") as fh:
                 prompt = fh.read()
@@ -2056,7 +2112,14 @@ def _make_map(e, name, key, previous=None, auto=False):
         if questions:
             parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
         if previous:
-            prev = {k: previous[k] for k in ("title", "summary", "groups")}
+            prev = json.loads(json.dumps({k: previous[k] for k in ("title", "summary", "groups")}))
+            with _maps_lock:  # what is ticked or badged finished goes with it, so the model keeps it done; an item
+                # closed only by its answers or its parts isn't flagged, so clearing one still opens it again
+                shut = set(_map_checks(name)) | {it["id"] for it in _all_items(previous["groups"])
+                                                 if MAP_CLOSED_BADGE.fullmatch(it["badge"])}
+            for it in _all_items(prev["groups"]):
+                if it["id"] in shut:
+                    it["done"] = True
             parts.append(f"<previous_map>\n{json.dumps(prev, ensure_ascii=False)}\n</previous_map>")
         out, why = map_claude(prompt, "<reply>\n" + "\n".join(parts) + "\n</reply>")
         if out is None:
@@ -2075,23 +2138,42 @@ def _make_map(e, name, key, previous=None, auto=False):
             return 502, {"error": "Claude's answer wasn't a usable map. Nothing was saved."}
         if previous:
             _merge_statuses(m, previous)
+        finished = _model_done(raw) & _map_ids(m)
         os.makedirs(MAPS_DIR, exist_ok=True)
         with _maps_lock:
             write_json(os.path.join(MAPS_DIR, name + ".json"), m)
+            ticked = _map_checks(name)
+            finished -= before - set(ticked)  # untick while the model ran: the person's word is the later one
+            if finished:  # what the reply says is finished is ticked, as if by hand: a tick can be taken back
+                write_json(os.path.join(MAPS_DIR, name + ".checks.json"),
+                           {"checked": ticked + sorted(finished - set(ticked)), "t": time.time()})
         return 200, {"name": name, "made": True, "items": len(_map_ids(m))}
     finally:
         with _making_lock:
-            _making.discard(key)
+            _making.difference_update(held)
+
+
+def _model_done(raw):
+    """The ids of the items the model marked `"done": true`, in every layer of its answer."""
+    out, stack = set(), [raw.get("groups")] if isinstance(raw, dict) else []
+    while stack:
+        for g in _map_list(stack.pop()):
+            for it in _map_list(g.get("items")) if isinstance(g, dict) else []:
+                if isinstance(it, dict):
+                    if it.get("done") is True and isinstance(it.get("id"), str):
+                        out.add(it["id"].strip())
+                    if isinstance(it.get("inside"), dict):
+                        stack.append(it["inside"].get("groups"))
+    return out
 
 
 def _merge_statuses(m, previous):
     """A refreshed map keeps what the old one knew: an item the model kept (same id) but left without
     a status keeps its old badge."""
-    old = {it["id"]: it for g in previous.get("groups") or [] for it in g.get("items") or []}
-    for g in m["groups"]:
-        for it in g["items"]:
-            if not it["badge"] and old.get(it["id"], {}).get("badge"):
-                it["badge"] = old[it["id"]]["badge"]
+    old = {it["id"]: it for it in _all_items(previous.get("groups") or [])}
+    for it in _all_items(m["groups"]):
+        if not it["badge"] and old.get(it["id"], {}).get("badge"):
+            it["badge"] = old[it["id"]]["badge"]
 
 
 # Auto maps. THE RULE, and the only place it lives: a chat gets a map when its latest reply carries
@@ -2115,9 +2197,14 @@ def _merge_statuses(m, previous):
 # at most once per chat every AUTO_MAP_EVERY seconds (a reply that qualifies sooner waits for the window
 # and is made then, as long as it is still the chat's latest reply; a failed make starts the window
 # too), and never while that chat's map is being made.
+# Once a chat has a map (its auto map, or else the newest map made from one of its replies), every new
+# reply in it refreshes that map, whether or not the reply qualifies, so what the reply finished is
+# ticked and what it changed is redrawn each turn. These refreshes wait AUTO_MAP_REFRESH_EVERY, not
+# AUTO_MAP_EVERY, with the same hold: the latest reply of a burst is the one made.
 AUTO_MAP_ITEMS = 3
 AUTO_MAP_LINKED = 2
 AUTO_MAP_EVERY = 600
+AUTO_MAP_REFRESH_EVERY = 60
 AUTO_MAP_MIN_CHARS = 120  # shorter than this is a short answer, whatever it says
 AUTO_MAP_SETTLE = 20  # seconds after a reply is written, so its question cards are on disk
 AUTO_MAP_FILE = os.path.join(os.path.dirname(ROOT), "automaps.json")
@@ -2167,6 +2254,26 @@ def auto_map_rule(text, questions):
 
 def automap_name(sid):
     return "chat-" + sid[:8].lower()
+
+
+def chat_map(sid):
+    """(name, map) of the map a chat's new replies refresh: its auto map, else the newest map made
+    from one of its replies; (auto map's name, None) when it has none."""
+    name = automap_name(sid)
+    m = read_map(name)
+    if m:
+        return name, m
+    best = (name, None)
+    try:
+        names = [f[:-5] for f in os.listdir(MAPS_DIR) if f.startswith("r-") and f.endswith(".json")]
+    except OSError:
+        names = []
+    for n in names:
+        if MAP_NAME.fullmatch(n):
+            x = read_map(n)
+            if x and x["chat"] == sid and (best[1] is None or (x["updated"], n) > (best[1]["updated"], best[0])):
+                best = (n, x)
+    return best
 
 
 def automap_state():
@@ -2270,16 +2377,20 @@ class AutoMapper:
                 self.seen.add(held)
                 self._save()
             reason, n = auto_map_rule(reply_text(e, sid) or e["script"], reply_questions(e, sid))
+            name, previous = chat_map(sid)
+            if previous and not reason:
+                reason = "a new reply in a chat with a map"
             if not reason:
                 if self.held.pop(sid, None):
                     self.seen.add(e["id"])
                     self._save()
                 continue
             last = chats.get(sid) or {}
-            if now - (last.get("at") or 0) < AUTO_MAP_EVERY:
+            every = AUTO_MAP_REFRESH_EVERY if previous else AUTO_MAP_EVERY
+            if now - (last.get("at") or 0) < every:
                 if self.held.get(sid) != e["id"]:
                     print(f"auto map: chat {sid[:8]} qualifies ({reason}) but was mapped under "
-                          f"{AUTO_MAP_EVERY // 60} min ago: held until then", file=sys.stderr)
+                          f"{every} s ago: held until then", file=sys.stderr)
                     self.held[sid] = e["id"]
                     self.seen.discard(e["id"])  # looked at again each pass; made when the window ends
                     self._save()
@@ -2287,11 +2398,9 @@ class AutoMapper:
                 continue
             self.held.pop(sid, None)
             self.seen.add(e["id"])  # made once: only a busy answer below puts it back
-            name = automap_name(sid)
-            previous = read_map(name)
             print(f"auto map: chat {sid[:8]} reason={reason} items={n} -> maps/{name}.json"
                   f"{' (refresh)' if previous else ''}", file=sys.stderr)
-            code, out = self.make(e, name, "chat:" + sid, previous=previous, auto=True)
+            code, out = self.make(e, name, "chat:" + sid, previous=previous, auto=previous["auto"] if previous else True)
             if code != 200:
                 print(f"auto map: chat {sid[:8]} not made: {code} {out.get('error', '')}", file=sys.stderr)
                 done.append((sid, "running" if code in (409, 429) else "failed"))
@@ -4904,18 +5013,30 @@ function mkTick(){const now=Date.now();let any=false;
   for(const [id,mk] of making)if(mk.t0){any=true;const s=Math.round((now-mk.t0)/1000);
     document.querySelectorAll(`[data-mkt="${CSS.escape(id)}"]`).forEach(b=>{b.textContent=s>=1?` · ${s}s`:'…'})}
   if(any)setTimeout(mkTick,500)}
-function openMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));
-  if(location.hash.slice(1).split('&').includes('map='+name))  // already in the link: drop it, so setting it fires hashchange
+// A map always opens in a tab of its own, at this page's #map= link (the key is already in this
+// browser's storage, so the link carries none). Only if the browser blocks the tab does it open here.
+function mapURL(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map=')&&!x.startsWith('k='));
+  return location.pathname+location.search+'#'+p.concat('map='+name).join('&')}
+function openMap(name){const w=window.open(mapURL(name),'_blank');if(w){w.opener=null;return}
+  const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));
+  if(p.length!==location.hash.slice(1).split('&').filter(Boolean).length)  // a #map= link already: drop it, so setting it fires hashchange
     history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''));
-  location.hash=p.concat('map='+name).join('&')}  // the dive opens a #map= link when it changes
+  location.hash=p.concat('map='+name).join('&')}
 async function makeMap(id,remake){const cur=making.get(id);if(cur&&cur.t0)return;
+  // the map's tab opens now, while the click still counts, and goes to the map once it is made
+  let tab=null;try{tab=window.open('','_blank');if(tab){tab.opener=null;const d=tab.document;d.title='Making a map…';
+    d.body.style.cssText='margin:0;padding:40px;background:#0f1420;color:#c8d1e0;font:16px -apple-system,system-ui,sans-serif';
+    d.body.textContent='Making a map of this reply. It opens here when it is ready.'}}catch(_){}
   making.set(id,{t0:Date.now()});mkSay('Making a map of this reply. This takes a little while.');render();mkTick();
   let err='';
   try{const r=await post('/api/map/make',JSON.stringify({entry:id,remake:!!remake}),{'Content-Type':'application/json'});
     if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e&&j&&typeof j.name==='string')e.map=e.map&&e.map.name===j.name?e.map:{name:j.name,closed:0,items:j.items|0};
-      mkSay('The map is ready.');last='';render();if(j&&typeof j.name==='string')openMap(j.name);return}
+      last='';render();
+      if(j&&typeof j.name==='string'){if(tab&&!tab.closed)tab.location.href=mapURL(j.name);else openMap(j.name)}
+      mkSay('The map is ready: it opened in a new tab.');return}
     err=await reason(r,'Couldn’t make a map of this reply.')}
   catch(_){err='Couldn’t reach your Mac.'}
+  try{if(tab)tab.close()}catch(_){}
   making.set(id,{err});mkSay(err);render()}
 // A finished question card (its dot shows a check or star, every question is answered, or it was
 // answered in the chat) folds to one line of answers; tapping it opens the cards again for this session.

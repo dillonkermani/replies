@@ -93,8 +93,9 @@ A map is a mind map you, Claude, or a script write as a JSON file, opened full s
 view with no voice. Put it in the data folder's `maps` folder, as `maps/<name>.json`, where the
 name is lowercase letters, digits and dashes (up to 40). The data folder holds `heard.json` and
 `r/`: it is the Data folder setting, or the plugin's own folder. Once a map is there, a **Maps**
-button in the header lists it. A link opens one directly: add `map=<name>` to the link's `#` part,
-as in `…/#k=<key>&map=<name>`.
+button in the header lists it. A map picked from the page (the Maps list, a reply's **Open map** or
+**Map ready**, or a finished **Make map**) always opens in a new tab, so the replies page stays where
+it was; only if the browser blocks new tabs does it open on the page. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
 
 ```json
 {
@@ -115,7 +116,19 @@ as in `…/#k=<key>&map=<name>`.
 `tone` (`go`, `wait`, `decide`, `stop` or `info`) colours a group. Every item field but `id` and
 `title` is optional. `action` is the next step, and `after` lists the ids of items that must be done
 first. Unknown fields are ignored. Only `http` and `https` links are kept. A map is read fresh each
-time it opens, up to 500 KB and 200 items.
+time it opens, up to 500 KB and 200 items (every layer counted).
+
+**Layers.** An item can hold a map of its own parts in `inside`: `{"summary": "...", "groups": [...]}`,
+with the same group and item shape, up to 3 layers deep. Use it for a system, a flow or a piece of
+work with parts: its components, the steps data passes through, its sub-tasks. Item ids are unique
+across every layer. On the map such an item has a dashed orbit round its node, filled by its closed
+parts, and its card has **Step inside**: the layer then draws itself in from its own centre, as a map
+does on opening, with the trail in the title. **‹ Up** (U, Backspace, or Esc from the overview) goes
+back out to the item you came from. Ticks, answers and notes work the same on every layer.
+
+**Live.** An open map checks the Mac every few seconds. When the map file is rewritten (a refresh
+from a new reply, or by hand) it redraws in place, on the same layer and the same item, and says so;
+new ticks and answers just repaint. It waits while you are typing in a card.
 
 **How it's laid out.** Every map is a radial constellation. The goal sits in the centre, each group
 is a sector around it with its own node, and the items stand on one ring, in group order, with their
@@ -133,7 +146,7 @@ and is never started for you. Hovering an item names it and what it does.
 Click an item and the ring turns it to 3 o'clock, its card wipes in beside it, its chain lights up
 (what it waits on in gold, what it holds up in cyan, a dot travelling each link) and the rest of the
 map steps back. The card has the next step as the headline, then the details, what it waits for and
-what it blocks, and its decisions. Tick it **Done** there or with Space; ticks are saved beside the
+what it blocks, its decisions, and **Respond**. Tick it **Done** there or with Space; ticks are saved beside the
 map, in `maps/<name>.checks.json`, so rewriting the map keeps them. A closed item fills and draws a
 check; ticking one off sends a point of light along its links. Click a group's node, or anywhere in
 its sector inside the ring, for the group's card: its items and its closed count. The filter box
@@ -144,9 +157,10 @@ Keys: ← → go round the ring, `[` and `]` step through the groups, **N** open
 moves to the next decision, O shows the whole map and Esc closes the card, then the map.
 
 **Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item
-is closed when it is ticked done, when every question on it has an answer (queued or sent), or when
-its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved).
-Opening or reading an item never closes it, and neither does a group's tone (`go` means ready to go).
+is closed when it is ticked done, when every question on it has an answer (queued or sent), when
+its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved), or
+when every part `inside` it is closed. Opening or reading an item never closes it, a Respond note
+doesn't, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
 The **Maps** list shows each map's closed / total with a small ring before you open it. On the map,
 each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
 item with some of its questions answered shows that share as a ring round its node.
@@ -196,18 +210,27 @@ in shared rows, with the recommended one marked and Other as the last column (st
 a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
 and Enter moves on to the next decision still open.
 
+**Respond.** Every item's card, with or without questions, ends with a box for a note of your own:
+**Reply**, **Ask** (a question for Claude about the item) or **Verify** (something for Claude to check
+and report back on). It queues like an answer, one per item, and goes out with the others; **Send
+now** in the card sends everything queued (⌘/Ctrl+Enter in the box does the same). In the chat it reads
+as "Gateway — please verify, and say what you found:" with your words under it. A sent note stays
+listed on the card, with what the chat did with it, and the box clears for the next one.
+
 #### Make map
 
 Click a finished reply to open it, and the opened card has a **Make map** button beside its other
 actions. It sends the reply (its text from the chat, its brief and any questions it left open) to the
 same model that writes the spoken summary, with the instructions in `scripts/make-map-prompt.txt`, and
-opens the result after a few seconds. Items are grouped by what to do, each with one next step;
+opens it in a new tab: the tab opens at the click, says the map is being made, and shows the map a few
+seconds later (if the browser blocks the tab, the map opens on the page instead). Items are grouped by what to do, each with one next step;
 questions with options are added only where the reply leaves you a choice. The map is saved as
 `maps/r-<reply id>.json`, its `chat` is the chat the reply came from, so decisions you send go back
 there. After that the opened card shows **Open map** with the map's closed ring and count instead,
 and **Remake**, which writes it again and keeps your ticks and answers for the items that are still
 in it. If the model answers late or with something that isn't a map, nothing is saved and the card
-says why.
+says why. An item the reply says is finished is ticked done as if by hand (so it can be unticked), on
+any layer, and the model adds `inside` layers where the reply explains a system or a flow in parts.
 
 #### Auto maps
 
@@ -228,11 +251,14 @@ don't count. A reply shorter than 120 characters qualifies only on 3 or more que
 questions and plain explanations never qualify.
 
 Each chat has one map, `maps/chat-<first 8 characters of its id>.json`, marked **Auto** in the Maps
-list. A later qualifying reply refreshes it under the same name: the old map goes to the model so the
-same work keeps its ids, an item that loses its status keeps the old one, and your ticks and answers
-stay. It runs at most once per chat every 10 minutes: a reply that qualifies sooner waits, and is
-mapped when the 10 minutes are up if it is still the chat's latest reply. A failed make starts the 10
-minutes too. It never runs while that chat's map is being made, and only for replies that arrive while
+list. Once a chat has a map (its auto map, or else the newest map made from one of its replies with
+Make map), **every** new reply in it refreshes that map, whether or not the reply qualifies, so what
+the reply finished is ticked and what it changed is redrawn each turn. The old map goes to the model,
+with what is ticked or badged finished marked, so the same work keeps its ids, done stays done, an item that
+loses its status keeps the old one, and your ticks and answers stay. A refresh runs at most once a
+minute per chat, a first auto map at most once every 10 minutes: a reply that comes sooner waits, and
+is mapped when the time is up if it is still the chat's latest reply. A failed make starts the same
+wait (a minute for a refresh, 10 minutes for a first map). It never runs while that chat's map is being made, and only for replies that arrive while
 it is on. The reply that made or refreshed it shows a small **Map ready** chip that opens it. Each auto
 make costs one headless Claude call, so the server log records it (chat, reason, item count).
 

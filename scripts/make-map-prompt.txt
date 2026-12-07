@@ -5,7 +5,10 @@ Sometimes a <previous_map> follows: the map this one replaces, made from an earl
 chat. Then update it rather than start again: keep each item that is still the same piece of work
 under its old id, keep each of its questions that is still open under its old question id (answers
 are kept by those ids), change its badge, action or group only where the new reply says so, add what is
-new, and drop only what the new reply says is gone. An item the new reply doesn't mention stays.
+new, and drop only what the new reply says is gone. An item the new reply doesn't mention stays. An item
+marked "done": true in the previous map is finished: keep it done. Every item the new reply says is now
+finished (merged, shipped, fixed, answered, verified, or nothing left to do) gets "done": true and moves to
+"Done, for reference"; update every other field the new reply changes, in every layer.
 
 Return ONLY one JSON object, no prose and no code fence:
 {"title": "...", "summary": "...", "groups": [{"id": "...", "title": "...", "tone": "...", "body": "...", "items": [...]}]}
@@ -18,7 +21,14 @@ Return ONLY one JSON object, no prose and no code fence:
   "action" is exactly one next step, starting with a verb. For a done item it is what is left to
   check, or "Nothing to do". Optional: "body" (one or two sentences), "points" (up to 4 short facts),
   "badge" (one or two words of status), "links" ([{"label", "url"}], only URLs written in the reply),
-  "after" (ids of items the reply says must be done first). Item ids are unique across the map.
+  "after" (ids of items the reply says must be done first), "done" (true only when the reply says the
+  item is finished), "inside" (see layers below). Item ids are unique across the map, every layer included.
+- Layers: when an item is a system, a flow or a piece of work the reply explains in parts (components,
+  services, the steps data passes through, sub-tasks), give it "inside": {"summary": "...", "groups": [...]}
+  with the same group and item shape, so the reader can step inside it and see its parts on their own map.
+  Use the groups that fit the parts (for a system, group by layer or stage, tone "info", and link the parts
+  with "after" in the order data or work flows through them). Up to 3 layers deep, at most 8 parts in one
+  layer, only parts the reply names; most items have no "inside".
 - "questions" go on an item only where the reply leaves the reader a real choice: an open question,
   alternatives it lays out, or a decision it asks for. Each:
   {"id": "q1", "header": "at most 12 characters", "question": "...", "multi": false,
@@ -29,5 +39,5 @@ Return ONLY one JSON object, no prose and no code fence:
 - Accuracy comes first. Every title, action, fact, number, name, link, pro and con must be stated in
   the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
   reasons: leave a list empty when the reply gives none. If the reply is unsure, keep the doubt.
-- At most 6 groups and 25 items; fewer is better. Plain words, no filler. Never include secrets,
+- At most 6 groups and 25 items on the top layer; fewer is better. Plain words, no filler. Never include secrets,
   keys, tokens or personal data. No other fields.
