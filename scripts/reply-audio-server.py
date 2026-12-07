@@ -1507,6 +1507,13 @@ MAP_SAY = "_say"
 MAP_SAY_KINDS = ("Reply", "Ask", "Verify")
 MAP_SAY_Q = {"id": MAP_SAY, "header": "", "question": "", "multi": False,
              "options": [{"label": k, "recommended": False, "gist": "", "pros": [], "cons": []} for k in MAP_SAY_KINDS]}
+# Close it out: every item without decisions offers a few ways to finish it (the map's own, or these),
+# picked like a decision and sent as a request to dispatch a subagent for it. Kept as the answer to this
+# reserved question; it never closes an item: the work does, and the next refresh marks it done.
+MAP_CLOSE = "_close"
+MAP_MAX_CLOSE = 4
+MAP_CLOSE_DEFAULT = (("Do it now", ""), ("Check it's done", "Verify it, and say what you found"),
+                     ("Not needed", "Drop it from the plan"))
 _maps_lock = threading.Lock()
 
 
@@ -1546,7 +1553,7 @@ def _map_questions(v):
         if not isinstance(q, dict):
             continue
         qid, text = _map_text(q.get("id"), 40), _map_text(q.get("question"), 1000)
-        if not qid or qid in seen or not text or qid == MAP_SAY:  # the Respond note's id is reserved
+        if not qid or qid in seen or not text or qid in (MAP_SAY, MAP_CLOSE):  # reserved ids
             continue
         seen.add(qid)
         opts, labels = [], set()
@@ -1563,6 +1570,25 @@ def _map_questions(v):
         out.append({"id": qid, "header": _map_text(q.get("header"), 40), "question": text,
                     "multi": q.get("multi") is True, "options": opts})
     return out
+
+
+def _map_close(v, action):
+    """An item's ways to close it out: up to MAP_MAX_CLOSE, each label unique, or (if the map gives
+    none) do its next step now, check it's done, or drop it."""
+    out, labels = [], set()
+    for o in _map_list(v):
+        label = _map_text(o.get("label"), 120) if isinstance(o, dict) else ""
+        if label and label not in labels:
+            labels.add(label)
+            out.append({"label": label, "recommended": o.get("recommended") is True, "gist": _map_text(o.get("gist"), 300)})
+        if len(out) == MAP_MAX_CLOSE:
+            break
+    return out or [{"label": k, "recommended": not i, "gist": g or action[:300]} for i, (k, g) in enumerate(MAP_CLOSE_DEFAULT)]
+
+
+def _close_q(it):
+    return {"id": MAP_CLOSE, "header": "Close it out", "question": "", "multi": False,
+            "options": [dict(o, pros=[], cons=[]) for o in it["close"]]}
 
 
 def _clean_groups(raw, ids, depth):
@@ -1591,6 +1617,8 @@ def _clean_groups(raw, ids, depth):
             questions = _map_questions(it.get("questions"))
             if questions:  # only on items that have them, so a map without decisions reads as before
                 items[-1]["questions"] = questions
+            else:  # deciding closes an item with decisions; any other item has ways to close it out
+                items[-1]["close"] = _map_close(it.get("close"), items[-1]["action"])
             inside = it.get("inside")
             if isinstance(inside, dict) and depth < MAP_MAX_DEPTH:
                 parts = _clean_groups(inside.get("groups"), ids, depth + 1)
@@ -1732,14 +1760,18 @@ def get_map(name):
 def _map_question(m, item_id, qid):
     for it in _all_items(m["groups"]):
         if it["id"] == item_id:
+            if qid == MAP_CLOSE:
+                return _close_q(it) if it.get("close") else None
             return MAP_SAY_Q if qid == MAP_SAY else next((q for q in it.get("questions") or [] if q["id"] == qid), None)
     return None
 
 
 def _question_order(m):
-    """Every answerable (item, question) in map order: an item's decisions, then its Respond note."""
+    """Every answerable (item, question) in map order: an item's decisions or its close-out, then its
+    Respond note."""
     return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
-        (it, q) for it in _all_items(m["groups"]) for q in (it.get("questions") or []) + [MAP_SAY_Q])}
+        (it, q) for it in _all_items(m["groups"])
+        for q in (it.get("questions") or []) + ([_close_q(it)] if it.get("close") else []) + [MAP_SAY_Q])}
 
 
 def _map_answers(name, m):
@@ -1843,6 +1875,10 @@ def _answer_lines(n, it, q, a, room=None):
     """One answer as it reads in the chat. `room` shortens the question to fit one message."""
     if q["id"] == MAP_SAY:
         return [f"{n}. {it['title']} — {MAP_SAY_HEAD[a['choice'][0]]}:", f"   {a['other']}"]
+    if q["id"] == MAP_CLOSE:
+        o = next((o for o in q["options"] if a["choice"] and o["label"] == a["choice"][0]), None)
+        how = f'{o["label"]} ({o["gist"]})' if o and o["gist"] else o["label"] if o else f'"{a["other"]}"'
+        return [f"{n}. {it['title']} — close it out: {how}"] + ([f"   Note: {a['note']}"] if a["note"] else [])
     question = clean_response(q["question"])  # as it is measured: runs of spaces count once
     question = question if room is None or len(question) <= room else question[:max(0, room - 1)].rstrip() + "…"
     pick = " + ".join(a["choice"])
@@ -1853,6 +1889,9 @@ def _answer_lines(n, it, q, a, room=None):
 
 
 MAP_SEND_FOOT = "Act on these in order; anything needing my confirmation, ask."
+MAP_SEND_FOOT_CLOSE = ("Act on these in order. For each close-out, dispatch a subagent to do it (independent ones in "
+                       "parallel) and report what each found; answer my questions, check what I asked you to verify; "
+                       "anything needing my confirmation, ask.")
 MAP_SEND_FOOT_SAY = ("Act on these in order: answer my questions, check what I asked you to verify and say what you "
                      "found; anything needing my confirmation, ask.")
 
@@ -1862,9 +1901,11 @@ def map_messages(m, queued):
     one line: usually one message, more only when the answers are long. [(text, [answers])]."""
     items = {it["id"]: it for it in _all_items(m["groups"])}
     total, title = len(queued), m["title"]
-    says = sum(a["q"] == MAP_SAY for a in queued)
-    what = "Notes" if says == total else "Decisions and notes" if says else "Decisions"
-    foot = MAP_SEND_FOOT_SAY if says else MAP_SEND_FOOT
+    says, closes = sum(a["q"] == MAP_SAY for a in queued), sum(a["q"] == MAP_CLOSE for a in queued)
+    kinds = [k for k, c in (("decisions", total - says - closes), ("close-outs", closes), ("notes", says)) if c]
+    kinds = kinds or ["decisions"]
+    what = (", ".join(kinds[:-1]) + " and " + kinds[-1] if len(kinds) > 1 else kinds[0]).capitalize()
+    foot = MAP_SEND_FOOT_CLOSE if closes else MAP_SEND_FOOT_SAY if says else MAP_SEND_FOOT
     head = lambda a, b, k, kk: f'{what} from the map "{title}" ({total}):' if kk == 1 \
         else f'{what} {a}–{b} of {total} from the map "{title}" (part {k} of {kk}):'
     width = lambda lines: len(clean_response("\n".join(lines)))

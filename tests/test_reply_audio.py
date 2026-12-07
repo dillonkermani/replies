@@ -1873,7 +1873,10 @@ class MapRoutes(unittest.TestCase):
         self.assertEqual(beans["points"], ["Soak first"])
         self.assertEqual(beans["after"], ["water"])  # only ids that exist, never itself
         self.assertEqual(water, {"id": "water", "title": "Fix the hose", "subtitle": "", "badge": "", "action": "Buy a washer",
-                                 "body": "", "points": [], "links": [], "after": []})
+                                 "body": "", "points": [], "links": [], "after": [],
+                                 "close": [{"label": "Do it now", "recommended": True, "gist": "Buy a washer"},
+                                           {"label": "Check it's done", "recommended": False, "gist": "Verify it, and say what you found"},
+                                           {"label": "Not needed", "recommended": False, "gist": "Drop it from the plan"}]})
 
     def test_ticks_persist_in_one_atomic_write(self):
         self.assertEqual(self.check("garden", "water", True), (200, {"checked": ["water"]}))
@@ -2070,6 +2073,44 @@ class MapDecisions(unittest.TestCase):
             self.send()
         self.assertEqual(self.sent[1][1].splitlines()[:3], ['Notes from the map "Shed build" (1):',
                                                              "1. Paint colour — my question:", "   Is sage too dark?"])
+
+    def test_every_item_without_decisions_can_be_closed_out_and_sent_for_a_helper_to_do(self):
+        m = json.loads(json.dumps(self.MAP))
+        m["groups"][0]["items"] += [
+            {"id": "door", "title": "Hang the door", "action": "Fit the hinges", "close": [
+                {"label": "Hang it now", "recommended": True, "gist": "Fit the hinges today"}, {"label": "Hang it now"},
+                {"label": "Ask Sam to hang it"}, {"label": ""}, {"label": "Wait for dry wood"}, {"label": "Skip"}, {"label": "Sixth"}]},
+            {"id": "tap", "title": "Fit a tap", "action": "Buy a tap", "questions": [
+                {"id": "_close", "question": "A map can't take this id", "options": [{"label": "Yes"}]}]}]
+        self.put("shed", m)
+        items = {it["id"]: it for it in self.get_map("shed")[1]["groups"][0]["items"]}
+        self.assertNotIn("close", items["roof"], "deciding is how an item with decisions closes")
+        self.assertEqual([o["label"] for o in items["door"]["close"]],
+                         ["Hang it now", "Ask Sam to hang it", "Wait for dry wood", "Skip"], "the map's own ways, unique, at most four")
+        self.assertEqual(items["plain"]["close"][0], {"label": "Do it now", "recommended": True, "gist": ""})
+        self.assertEqual(items["tap"]["close"][0], {"label": "Do it now", "recommended": True, "gist": "Buy a tap"},
+                         "with none given: do the next step now, check it's done, or drop it")
+        self.assertEqual([o["label"] for o in items["tap"]["close"]], [k for k, _ in server.MAP_CLOSE_DEFAULT])
+        self.assertNotIn("questions", items["tap"], "the close-out's id is reserved")
+        for bad in ({"choice": ["Hang it now", "Skip"]}, {"choice": ["Burn it"]}, {"choice": ["Skip"], "other": "and this"}):
+            self.assertEqual(self.answer(dict({"item": "door", "q": "_close"}, **bad))[0], 400, bad)
+        self.assertEqual(self.answer({"item": "roof", "q": "_close", "choice": ["Do it now"]})[0], 400, "not on an item with decisions")
+        self.assertEqual(self.answer({"item": "door", "q": "_close", "choice": ["Hang it now"], "note": "use the brass hinges"})[0], 200)
+        self.assertEqual(self.answer({"item": "tap", "q": "_close", "other": "Reuse the old tap"})[0], 200)
+        self.answer({"item": "plain", "q": "_say", "other": "Why is this here?"})
+        mm = server.read_map("shed")
+        self.assertEqual(server.map_closed(mm, [], server._map_answers("shed", mm)), set(), "a close-out never closes its item: the work does")
+        with self.fake_queue():
+            self.assertEqual(self.send()[0], 200)
+        self.assertEqual(self.sent[0][1], "\n".join([
+            'Close-outs and notes from the map "Shed build" (3):',
+            "1. No decisions here — my reply:",
+            "   Why is this here?",
+            "2. Hang the door — close it out: Hang it now (Fit the hinges today)",
+            "   Note: use the brass hinges",
+            '3. Fit a tap — close it out: "Reuse the old tap"',
+            server.MAP_SEND_FOOT_CLOSE]))
+        self.assertIn("dispatch a subagent", server.MAP_SEND_FOOT_CLOSE)
 
     def test_layers_nest_parts_with_ids_unique_across_them_and_parts_close_their_holder(self):
         deep = lambda d: {"groups": [{"id": "g", "items": [dict({"id": f"l{d}", "title": f"Layer {d}"}, **({"inside": deep(d + 1)} if d < 6 else {}))]}]}

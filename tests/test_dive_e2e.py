@@ -1242,6 +1242,72 @@ class DiveEndToEnd(unittest.TestCase):
             time.sleep(.05)
         self.assertEqual(self.answers(), want)
 
+    def test_every_card_without_decisions_closes_out_and_dispatches_a_helper(self):
+        """A card with no decisions offers ways to close it out (the map's own, or do it now, check it's done,
+        or drop it); picking one queues it like a decision, and Dispatch now sends it to the chat to hand to
+        a helper agent. Picking never closes the item."""
+        name, maps = "stack-close", os.path.join(self.data, "maps")
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Release train", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "now", "title": "Do now", "tone": "go", "items": [
+                    {"id": "ship", "title": "Ship it", "action": "Merge the change"},
+                    {"id": "notes", "title": "Write release notes", "action": "Draft the notes", "close": [
+                        {"label": "Draft them now", "recommended": True, "gist": "From the merged PRs"},
+                        {"label": "Hand to Sam", "gist": "Sam owns the changelog"}]}]},
+                {"id": "dec", "title": "Decide", "tone": "decide", "items": [
+                    {"id": "pick", "title": "Pick a date", "questions": [
+                        {"id": "q1", "question": "When?", "options": [{"label": "Monday"}, {"label": "Friday"}]}]}]}]}, fh)
+        before = {n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n}
+
+        def cleanup():
+            for suffix in (".json", ".checks.json", ".answers.json"):
+                try:
+                    os.remove(os.path.join(maps, name + suffix))
+                except FileNotFoundError:
+                    pass
+            for n in os.listdir(os.path.join(self.data, "r")):
+                if ".resp-" in n and n not in before:
+                    os.remove(os.path.join(self.data, "r", n))
+        self.addCleanup(cleanup)
+        ctx, page = self.map_page(f"/#map={name}")
+        self.click_ref(page, "pick")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        self.assertEqual(page.locator(".dv-mclose").count(), 0, "deciding is how a decision closes")
+        # a Do-now card with no ways given: do its next step now, check it's done, or drop it
+        self.click_ref(page, "ship")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mclose")
+        self.assertEqual(page.locator(".dv-mclose .dv-mqb .l").all_inner_texts(), ["Do it now", "Check it's done", "Not needed"])
+        self.assertEqual(page.inner_text(".dv-mclose .dv-mqb >> nth=0 >> .g"), "Merge the change")
+        self.assertEqual(page.locator(".dv-mclose .dv-mqb >> nth=0 >> .r").count(), 1, "doing it is recommended")
+        self.assertTrue(page.is_disabled(".dv-mqgo"), "nothing picked yet")
+        page.click(".dv-mclose .dv-mqb >> nth=0")
+        wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='Queued'", 3000)
+        with urllib.request.urlopen(f"{self.base}/api/map?name={name}") as r:
+            got = [(a["item"], a["q"], a["choice"]) for a in json.loads(r.read())["answers"]]
+        self.assertEqual(got, [("ship", "_close", ["Do it now"])])
+        self.assertEqual(page.evaluate("__dive.map().closed"), [], "picking never closes it: the work does")
+        # the map's own ways, picked by key
+        self.click_ref(page, "notes")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mclose")
+        self.assertEqual(page.locator(".dv-mclose .dv-mqb .l").all_inner_texts(), ["Draft them now", "Hand to Sam"])
+        page.keyboard.press("Digit2")
+        wait_js(page, "document.querySelector('.dv-mclose .dv-mqb[data-oi=\"1\"]').getAttribute('aria-pressed')==='true'", 3000)
+        wait_js(page, "!document.querySelector('.dv-mqgo').disabled", 3000)
+        self.assertEqual(page.inner_text(".dv-mqgo"), "Dispatch now (2)", "everything queued goes together")
+        page.click(".dv-mqgo")
+        wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='✓ Dispatched'", 5000)
+        resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before]
+        self.assertEqual(len(resps), 1)
+        with open(os.path.join(self.data, "r", resps[0])) as fh:
+            r = json.load(fh)
+        self.assertEqual(r["session_id"], SID)
+        self.assertTrue(r["text"].startswith('Close-outs from the map "Release train" (2): 1. Ship it — close it out: Do it now (Merge the change) '
+                                             '2. Write release notes — close it out: Hand to Sam (Sam owns the changelog)'), r["text"])
+        self.assertIn("dispatch a subagent", r["text"])
+        self.assertTrue(page.is_disabled(".dv-mqgo"))
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_layers_respond_notes_and_live_updates(self):
         """An item with parts steps inside to its own map and back up; every card takes a Reply, Ask or
         Verify note that goes to the chat; and a map rewritten on the Mac redraws in the open page,
@@ -1292,7 +1358,7 @@ class DiveEndToEnd(unittest.TestCase):
         # Respond: a Verify note on a part, queued on the Mac, sent from the card
         self.click_ref(page, "gateway")
         page.wait_for_selector(".dv-mp:not([hidden]) .dv-msay")
-        self.assertEqual(page.locator(".dv-mq").count(), 0, "a note isn't a decision")
+        self.assertEqual(page.locator(".dv-mq:not(.dv-mclose)").count(), 0, "a note isn't a decision")
         page.click(".dv-msk button[data-k='Verify']")
         page.click(".dv-msayt")
         page.keyboard.type("Confirm the key check runs before the service")

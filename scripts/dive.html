@@ -310,6 +310,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpin[hidden],.dv-msent[hidden]{display:none}
 .dv-mpnx[hidden]{display:none}
 .dv-mp .dv-mqs{margin-top:4px;gap:0}
+.dv-mp .dv-mclose[hidden]{display:none}
+.dv-mp .dv-mqgo{border-color:var(--m-up,#E0A458);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}.dv-mp .dv-mqgo:disabled{opacity:.5;cursor:default}
 .dv-mp .dv-mq,.dv-mp .dv-msay{padding:14px 0 0;margin-top:14px;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--m-line,#262d36)}
 .dv-mp .dv-mq.dv-qf .dv-mqc{box-shadow:0 0 0 1px var(--dv-tone,var(--m-up,#E0A458))}
 .dv-mp .dv-mqc{margin:0;padding:0;background:none;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute,#9AA4B2);border-radius:3px}
@@ -858,7 +860,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
         questions:arr(it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:str(x.header),question:x.question,multi:x.multi===true,
           options:arr(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:str(o.gist),
             pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string')}))})),
-        inside:partsOf(it).length?it.inside:null};
+        inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it)};
       const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size,parts:partsOf(it).length});
       n.text=[item.title,item.subtitle,item.badge,item.action,item.body,...item.points,...item.links.map(l=>str(l.label)),gn.title,
         ...item.questions.flatMap(x=>[x.header,x.question,...x.options.map(o=>o.label)]),...deep(it)].join('\n').toLowerCase();
@@ -991,8 +993,8 @@ function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
   if(a==='first'||a==='last'){if(R.ring.length)rFocus(R.ring[a==='first'?0:R.ring.length-1]);return}
   if(a==='ok'){if(M.panel)nextDecision(1,true);else if(R.fgroup&&R.fgroup.rv.length)rFocus(R.fgroup.rv[0]);else{const h=M.hook&&M.hook.n;rFocus(h&&h.vis?h:R.ring[0])}return}
   if(a==='space'){if(M.panel)toggleDone(M.panel);return}
-  if(/^[1-5]$/.test(a)){const p=M.panel;if(!p||!p.it.questions.length)return;
-    const ae=document.activeElement,sec=ae&&ae.closest&&ae.closest('.dv-mq'),qi=sec?+sec.dataset.qi:clamp(M.qf,0,p.it.questions.length-1),x=p.it.questions[qi];
+  if(/^[1-5]$/.test(a)){const p=M.panel,pq=p?qsOf(p):[];if(!p||!pq.length||!p.it.questions.length&&p.done)return;
+    const ae=document.activeElement,sec=ae&&ae.closest&&ae.closest('.dv-mq'),qi=sec?+sec.dataset.qi:clamp(M.qf,0,pq.length-1),x=pq[qi];
     if(x&&+a-1===x.options.length){const ta=qSec(qi)&&qSec(qi).querySelector('.dv-mqt');if(ta){M.qf=qi;ta.focus()}return}   // the key after the last option: Other
     qPick(p,qi,+a-1)}}
 function mapClick(n){if(G.phase==='map')openItem(n)}
@@ -1157,12 +1159,19 @@ function decState(n){const M=G.map,qs=n.it.questions;if(!qs.length)return null;l
   return{k:'sent',t:'Sent'}}
 // Respond: every item's card takes one note (Reply, Ask or Verify), kept and sent as the answer to this
 // question, which only the page and the server know; it never closes the item
+// Close it out: an item without decisions has a few ways to finish it, picked like a decision; sending one asks
+// the chat to dispatch a helper agent to do it. It never closes the item: the work does, at the next refresh.
+const CLOSE_ID='_close';
+function closeQ(it){const c=arrv(it&&it.close).filter(o=>o&&typeof o.label==='string');
+  return c.length?{id:CLOSE_ID,header:'Close it out',question:'',multi:false,close:true,
+    options:c.slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),pros:[],cons:[]}))}:null}
+const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
 const SAY={id:'_say',header:'Note',question:'',multi:false,options:['Reply','Ask','Verify'].map(l=>({label:l,rec:false,gist:'',pros:[],cons:[]}))};
 const SAY_PH={Reply:'Reply about this item…',Ask:'Ask Claude something about this item…',Verify:'What should Claude check? e.g. that it reached test'};
 // an answer's item and question, on any layer: n is its node when it is on the layer shown
 function ansRef(a){const M=G.map,it=M.every.get(a.item);if(!it)return null;
-  const x=a.q===SAY.id?SAY:arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
-function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);return i};
+  const x=a.q===SAY.id?SAY:a.q===CLOSE_ID?closeQ(it):arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
+function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);return i};
   return [...M.ans.values()].filter(a=>M.every.has(a.item)&&qi(a)>=0).sort((a,b)=>M.ord.get(a.item)-M.ord.get(b.item)||qi(a)-qi(b))}
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.q===SAY.id?`“${a.other}”`:a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
@@ -1175,8 +1184,8 @@ function setAnswers(list,chat){const M=G.map;
 async function reloadAnswers(){const M=G&&G.map,me=G;if(!M)return;const seq=M.seq;
   try{const j=await getJSON('/api/map?name='+encodeURIComponent(M.name));await M.chain;
     if(G===me&&seq===M.seq&&j&&Array.isArray(j.answers))setAnswers(j.answers,j.chat)}catch(_){}}
-function buildQs(n){const M=G.map,qs=n.it.questions;M.qpanel=n;MP.qs.hidden=!qs.length;
-  MP.qs.replaceChildren(...qs.map((x,qi)=>{const sec=mk('section','dv-mq');sec.dataset.qi=qi;sec.setAttribute('aria-label',(x.header||'Decision')+': '+x.question);
+function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
+  MP.qs.replaceChildren(...qs.map((x,qi)=>{const sec=mk('section','dv-mq'+(x.close?' dv-mclose':''));sec.dataset.qi=qi;sec.setAttribute('aria-label',x.close?'Close it out':(x.header||'Decision')+': '+x.question);
     const h=mk('div','dv-mqh');h.append(mk('span','dv-mqc',x.header||'Decision'),mk('span','dv-mqst',''));
     // the options side by side, Other last: one grid row each for the label, the gist, every pro and every con,
     // so pro 1 of each option lines up across, then pro 2, and so on (a phone stacks them)
@@ -1189,17 +1198,22 @@ function buildQs(n){const M=G.map,qs=n.it.questions;M.qpanel=n;MP.qs.hidden=!qs.
       o.cons.forEach((t,i)=>{const l=mk('span',i?'c':'c c0');l.append(mk('b','','− '),t);b.append(row(l,3+mp+i))});
       og.append(b)});
     const lo=mk('label','dv-mqf dv-mqoth'),oh=mk('span','oh');
-    if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l','Other: write your own'));else oh.append(mk('span','l','Your answer'));
+    if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l',x.close?'Another way: say what to do':'Other: write your own'));else oh.append(mk('span','l','Your answer'));
     const ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(oh,ta);og.append(lo);
     const ln=mk('label','dv-mqf','Note (optional)'),ni=mk('input','dv-mqn');ni.type='text';ni.maxLength=2000;ni.autocomplete='off';ln.append(ni);
-    const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx','Clear answer');cl.type='button';acts.append(cl,mk('span','dv-mqhint',''));
-    sec.append(h,mk('p','dv-mqq',x.question),og,ln,acts);return sec}));
+    const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx',x.close?'Clear':'Clear answer');cl.type='button';
+    if(x.close){const go=mk('button','dv-mqgo','Dispatch now');go.type='button';acts.append(go)}
+    acts.append(cl,mk('span','dv-mqhint',''));
+    sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],og,ln,acts);return sec}));
   syncQs(true)}
 // the panel follows the answers, leaving alone a field that is being typed in
 function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;const ae=document.activeElement;
-  MP.qs.querySelectorAll('.dv-mq').forEach(sec=>{const qi=+sec.dataset.qi,x=n.it.questions[qi],a=M.ans.get(ansKey(n.ref,x.id));
+  MP.qs.querySelectorAll('.dv-mq').forEach(sec=>{const qi=+sec.dataset.qi,x=qsOf(n)[qi],a=M.ans.get(ansKey(n.ref,x.id));
     sec.querySelectorAll('.dv-mqb').forEach(b=>b.setAttribute('aria-pressed',String(!!a&&a.choice.includes(x.options[+b.dataset.oi].label))));
-    const st=sec.querySelector('.dv-mqst');st.textContent=a?a.sent?'✓ Sent':'Queued':'';st.className='dv-mqst'+(a?a.sent?' s':' q':'');
+    const st=sec.querySelector('.dv-mqst');st.textContent=a?a.sent?(x.close?'✓ Dispatched':'✓ Sent'):'Queued':'';st.className='dv-mqst'+(a?a.sent?' s':' q':'');
+    if(x.close){sec.hidden=!!n.done&&!a;const go=sec.querySelector('.dv-mqgo'),k=queuedAns().length;go.disabled=!a||!!a.sent||!M.chat||!!M.sending;
+      go.textContent=M.sending?'Sending…':a&&!a.sent&&k>1?`Dispatch now (${k})`:'Dispatch now';
+      go.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':'Sends it to the chat, which dispatches a helper agent to do it'+(k>1?'; everything else queued goes too':'')}
     const ta=sec.querySelector('.dv-mqt'),ni=sec.querySelector('.dv-mqn');
     if(fresh||ae!==ta&&!M.pend.has(ta))ta.value=a?a.other:'';
     if(fresh||ae!==ni&&!M.pend.has(ni))ni.value=a?a.note:'';
@@ -1221,7 +1235,7 @@ function saySave(){const M=G.map,n=M.panel;if(!n)return;const a=M.ans.get(ansKey
   if(a&&!a.sent&&a.other===t.trim()&&a.choice[0]===M.sayKind)return;
   qSave(n,SAY,{choice:[M.sayKind],other:t,note:''})}
 function qSec(qi){return MP.qs.querySelector(`.dv-mq[data-qi="${qi}"]`)}
-function qPick(n,qi,oi){const M=G.map,x=n.it.questions[qi],o=x&&x.options[oi];if(!o)return;M.qf=qi;
+function qPick(n,qi,oi){const M=G.map,x=qsOf(n)[qi],o=x&&x.options[oi];if(!o)return;M.qf=qi;
   const a=M.ans.get(ansKey(n.ref,x.id)),sec=qSec(qi),ta=sec&&sec.querySelector('.dv-mqt'),ni=sec&&sec.querySelector('.dv-mqn');
   for(const f of [ta,ni])if(f){clearTimeout(M.pend.get(f));M.pend.delete(f)}
   let other=ta?ta.value:a?a.other:'',choice;const note=ni?ni.value:a?a.note:'';
@@ -1230,7 +1244,7 @@ function qPick(n,qi,oi){const M=G.map,x=n.it.questions[qi],o=x&&x.options[oi];if
   hz(10);qSave(n,x,choice.length||other.trim()?{choice,other,note}:null)}
 function qField(f){const M=G.map,n=M.panel;clearTimeout(M.pend.get(f));M.pend.delete(f);if(!n||M.qpanel!==n||!f.isConnected)return;
   if(f===SAYP.ta){saySave();return}
-  const sec=f.closest('.dv-mq'),x=n.it.questions[+sec.dataset.qi],a=M.ans.get(ansKey(n.ref,x.id));
+  const sec=f.closest('.dv-mq'),x=qsOf(n)[+sec.dataset.qi],a=M.ans.get(ansKey(n.ref,x.id));
   const other=sec.querySelector('.dv-mqt').value,note=sec.querySelector('.dv-mqn').value,mine=f.classList.contains('dv-mqt');
   let choice=a?a.choice.slice():[];if(mine&&!x.multi&&other.trim())choice=[];   // one answer: your own replaces the option
   if(!choice.length&&!other.trim()){if(a&&mine)qSave(n,x,null);else if(note.trim())sec.querySelector('.dv-mqhint').textContent='Pick an answer or write your own: the note goes with it.';return}
@@ -1250,7 +1264,9 @@ function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
     toast(j&&j.error||'Couldn’t save that on your Mac');M.seq++;await reloadAnswers()})}
 MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.closest('.dv-mq');if(!n||!sec||M.fill||M.qpanel!==n)return;const qi=+sec.dataset.qi;M.qf=qi;
   const b=ev.target.closest('.dv-mqb');if(b){G.inputTs.push(ev.timeStamp);qPick(n,qi,+b.dataset.oi);return}
-  if(ev.target.closest('.dv-mqx')){G.inputTs.push(ev.timeStamp);const x=n.it.questions[qi];
+  const go=ev.target.closest('.dv-mqgo');if(go){G.inputTs.push(ev.timeStamp);sendAll().then(r=>{if(!r)return;const hint=sec.querySelector('.dv-mqhint');if(hint)hint.textContent=r.msg;
+    toast(r.ok?'Sent: the chat dispatches a helper for it':'Not sent: still queued')});return}
+  if(ev.target.closest('.dv-mqx')){G.inputTs.push(ev.timeStamp);const x=qsOf(n)[qi];
     for(const f of sec.querySelectorAll('.dv-mqt,.dv-mqn')){clearTimeout(M.pend.get(f));M.pend.delete(f);f.value=''}
     qSave(n,x,null);const nb=sec.querySelector('.dv-mqb,.dv-mqt');if(nb)nb.focus({preventScroll:true});return}
   syncQs()});
@@ -1288,7 +1304,7 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
   QD.c.textContent=M.chat?`They go to ${M.chat.title?`“${M.chat.title}”`:'the chat that made this map'}${M.chat.open?'':', which is closed: it reopens to take them if it can'}.`
     :'This map doesn’t name a chat, so answers can’t be sent from here. They stay queued.';
   QD.l.replaceChildren(...qd.map(a=>{const r=ansRef(a);if(!r)return mk('li');const {it,x}=r,li=mk('li'),k=ansKey(a.item,a.q),t=strv(it.title)||it.id,
-      what=x===SAY?(a.choice[0]||'Reply'):(x.header?x.header+': ':'')+x.question;
+      what=x===SAY?(a.choice[0]||'Reply'):x.close?'Close it out':(x.header?x.header+': ':'')+x.question;
     li.append(mk('b','',t),mk('i','',what),mk('span','a',ansText(a)));if(a.note)li.append(mk('span','n','Note: '+a.note));
     const acts=mk('div','acts'),e=mk('button','','Edit'),rm=mk('button','','Remove');e.type=rm.type='button';e.dataset.edit=rm.dataset.rm=k;
     e.setAttribute('aria-label',`Edit on its card: ${t}, ${x===SAY?what:x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY?what:x.header||x.question}`);
