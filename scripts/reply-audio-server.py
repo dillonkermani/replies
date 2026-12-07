@@ -5009,16 +5009,16 @@ function mkTick(){const now=Date.now();let any=false;
   for(const [id,mk] of making)if(mk.t0){any=true;const s=Math.round((now-mk.t0)/1000);
     document.querySelectorAll(`[data-mkt="${CSS.escape(id)}"]`).forEach(b=>{b.textContent=s>=1?` · ${s}s`:'…'})}
   if(any)setTimeout(mkTick,500)}
-function openMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));
-  if(location.hash.slice(1).split('&').includes('map='+name))  // already in the link: drop it, so setting it fires hashchange
-    history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''));
-  location.hash=p.concat('map='+name).join('&')}  // the dive opens a #map= link when it changes
+// A map always opens in a tab of its own, at this page's #map= link (the key is already in this
+// browser's storage, so the link carries none). False if the browser blocked the tab.
+function openMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map=')&&!x.startsWith('k='));
+  const w=window.open(location.pathname+location.search+'#'+p.concat('map='+name).join('&'),'_blank');if(w)w.opener=null;return!!w}
 async function makeMap(id,remake){const cur=making.get(id);if(cur&&cur.t0)return;
   making.set(id,{t0:Date.now()});mkSay('Making a map of this reply. This takes a little while.');render();mkTick();
   let err='';
   try{const r=await post('/api/map/make',JSON.stringify({entry:id,remake:!!remake}),{'Content-Type':'application/json'});
     if(r.ok){const j=await r.json();making.delete(id);const e=data.entries.find(x=>x.id===id);if(e&&j&&typeof j.name==='string')e.map=e.map&&e.map.name===j.name?e.map:{name:j.name,closed:0,items:j.items|0};
-      mkSay('The map is ready.');last='';render();if(j&&typeof j.name==='string')openMap(j.name);return}
+      last='';render();mkSay(j&&typeof j.name==='string'&&openMap(j.name)?'The map is ready: it opened in a new tab.':'The map is ready: Open map opens it in a new tab.');return}
     err=await reason(r,'Couldn’t make a map of this reply.')}
   catch(_){err='Couldn’t reach your Mac.'}
   making.set(id,{err});mkSay(err);render()}

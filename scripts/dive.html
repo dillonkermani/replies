@@ -1341,7 +1341,9 @@ async function refreshMaps(){if(!MAPS)return;let list=[];
 function setMapsList(open){if(!MAPS)return;MAPS.p.hidden=!open;MAPS.b.setAttribute('aria-expanded',String(open))}
 if(MAPS){MAPS.b.addEventListener('click',async ev=>{const open=MAPS.p.hidden;setMapsList(open);if(!open)return;await refreshMaps();
     if(ev.detail===0){const f=MAPS.l.querySelector('[data-map]');if(f)f.focus()}});
-  MAPS.l.addEventListener('click',ev=>{const x=ev.target.closest('[data-map]');if(!x)return;setMapsList(false);launchMap(x.dataset.map,MAPS.b)});
+  MAPS.l.addEventListener('click',ev=>{const x=ev.target.closest('[data-map]');if(!x)return;setMapsList(false);   // in a tab of its own
+    const p=location.hash.slice(1).split('&').filter(y=>y&&!y.startsWith('map=')&&!y.startsWith('k=')),
+      w=window.open(location.pathname+location.search+'#'+p.concat('map='+x.dataset.map).join('&'),'_blank');if(w)w.opener=null});
   MAPS.p.addEventListener('keydown',ev=>{const items=[...MAPS.l.querySelectorAll('[data-map]')],i=items.indexOf(document.activeElement);
     if(ev.key==='Escape'){ev.stopPropagation();setMapsList(false);MAPS.b.focus()}
     else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=items[clamp(i+(ev.key==='ArrowDown'?1:-1),0,items.length-1)];if(n)n.focus()}});

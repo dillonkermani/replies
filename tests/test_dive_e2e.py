@@ -1003,12 +1003,14 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(row.count(), 1)
         self.assertIn("Kitchen refit", row.inner_text())
         self.assertRegex(row.inner_text(), r"\d / 7 closed")
-        row.click()
-        self.wait_map(page)
-        self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
-        page.keyboard.press("Escape")
-        page.wait_for_selector("#dive", state="hidden")
-        wait_js(page, "!document.fullscreenElement", 3000)
+        tabs = self.watch_tabs(ctx)
+        row.click()   # a map opens in a tab of its own; the dashboard stays as it was
+        tab = self.tab(page, tabs, 1)
+        self.assertEqual(tab.evaluate("location.hash"), f"#map={MAP_NAME}")
+        self.assertEqual(tab.inner_text(".dv-title"), "Kitchen refit")
+        self.assertTrue(page.locator("#dive").is_hidden())
+        self.assertEqual(page.evaluate("location.hash"), "")
+        tab.close()
         # a map that isn't there says so
         page.evaluate("location.hash='#map=no-such-map'")
         self.wait_map(page)
@@ -1051,6 +1053,7 @@ class DiveEndToEnd(unittest.TestCase):
         make.wait_for(timeout=3000)
         self.assertEqual(make.inner_text().strip(), "Make map")
         self.assertEqual(make.get_attribute("aria-label"), "Make a map of this reply")
+        tabs = self.watch_tabs(ctx)
         # by keyboard: it's a real button
         make.focus()
         page.keyboard.press("Enter")
@@ -1061,13 +1064,14 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("Making map", busy.inner_text())
         self.assertIn("Making a map", page.evaluate("document.querySelector('.vh[role=status]').textContent"))
         self.assertFalse(os.path.exists(made), "nothing is saved before the model answers")
-        wait_js(page, "!document.getElementById('dive').hidden", 15000)
-        self.wait_map(page)
-        self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
-        self.assertEqual(page.evaluate("location.hash"), f"#map={name}")
-        m = page.evaluate("__dive.map()")
+        tab = self.tab(page, tabs, 1, 300)   # made, it opens in a tab of its own
+        self.assertEqual(tab.inner_text(".dv-title"), "Parts catalog cache")
+        self.assertEqual(tab.evaluate("location.hash"), f"#map={name}")
+        self.assertTrue(page.locator("#dive").is_hidden(), "the dashboard stays as it was")
+        self.assertIn("opened in a new tab", page.evaluate("document.querySelector('.vh[role=status]').textContent"))
+        m = tab.evaluate("__dive.map()")
         self.assertEqual((len(m["items"]), [e[:2] for e in m["edges"]]), (3, [["migrate", "qa"]]), "three items, one `after` link")
-        self.assertEqual(page.evaluate("__dive.map().dec"), {"evict": "1 decision"})
+        self.assertEqual(tab.evaluate("__dive.map().dec"), {"evict": "1 decision"})
         with open(made) as fh:
             saved = json.load(fh)
         self.assertEqual(saved["chat"], SID, "the reply's own chat, never the model's")
@@ -1076,8 +1080,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn(" ".join(SCRIPT_WORDS), sent)  # its spoken text: the test chat's transcript has no reply in it
         self.assertIn("Run the migration on test", sent)  # its brief
         self.assertIn("How should stale entries leave the cache?", sent)  # its open question
-        page.keyboard.press("Escape")
-        page.wait_for_selector("#dive", state="hidden")
+        tab.close()
         # now it has a map: the opened card offers Open map with its closed ring, and Remake; the row stays clean
         page.wait_for_selector(f'.brief[data-b="{RID}"] [data-openmap="{RID}"]')
         page.wait_for_selector(f'.brief[data-b="{RID}"] [data-mkmap="{RID}"][data-remake="1"]')
@@ -1088,10 +1091,9 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(opener.locator("svg.mkring").count(), 1)
         self.assertEqual(page.locator(f'.card[data-brief="{RID}"] [data-openmap], .card[data-brief="{RID}"] [data-mkmap]').count(), 0)
         opener.click()
-        self.wait_map(page)
-        self.assertEqual(page.inner_text(".dv-title"), "Parts catalog cache")
-        page.keyboard.press("Escape")
-        page.wait_for_selector("#dive", state="hidden")
+        tab = self.tab(page, tabs, 2)
+        self.assertEqual(tab.inner_text(".dv-title"), "Parts catalog cache")
+        self.assertTrue(page.locator("#dive").is_hidden())
         self.assertEqual(self.errors, [])
         ctx.close()
 
@@ -1113,11 +1115,13 @@ class DiveEndToEnd(unittest.TestCase):
         opener.wait_for(timeout=3000)
         self.assertIn("0 / 7", opener.inner_text())
         self.assertEqual(page.locator(f'.brief[data-b="{RID}"] [data-mkmap]').count(), 0)
+        tabs = self.watch_tabs(ctx)
         chip.click()
-        self.wait_map(page)
-        self.assertEqual(page.inner_text(".dv-title"), "Kitchen, made for you")
-        self.assertEqual(page.evaluate("location.hash"), f"#map={name}")
-        page.keyboard.press("Escape")
+        tab = self.tab(page, tabs, 1)
+        self.assertEqual(tab.inner_text(".dv-title"), "Kitchen, made for you")
+        self.assertEqual(tab.evaluate("location.hash"), f"#map={name}")
+        self.assertTrue(page.locator("#dive").is_hidden())
+        tab.close()
         page.wait_for_selector("#dive", state="hidden")
         page.click(".dv-mb")
         row = page.locator(f'.dv-ml [data-map="{name}"]')
@@ -1845,8 +1849,9 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("3 / 6 closed", row, "read from the map file and its saved ticks and answers, before it's opened")
         self.assertEqual(page.get_attribute(f'.dv-ml [data-map="{MIX_NAME}"]', "aria-label"), "Closing mix: 3 of 6 closed")
         self.assertEqual(page.locator(f'.dv-ml [data-map="{MIX_NAME}"] svg.dv-mlr circle').count(), 2, "a ring, filled part way")
+        tabs = self.watch_tabs(ctx)
         page.click(f'.dv-ml [data-map="{MIX_NAME}"]')
-        self.wait_map(page)
+        page = self.tab(page, tabs, 1)   # the map's own tab, from here on (listed() too)
         self.settle(page)
         m = page.evaluate("__dive.map()")
         self.assertEqual(sorted(m["closed"]), ["a", "b", "c"])
@@ -1885,6 +1890,28 @@ class DiveEndToEnd(unittest.TestCase):
         ctx.close()
 
     # ---- helpers ----
+    def watch_tabs(self, ctx):
+        """The tabs the page opens from now on, each with its errors collected."""
+        tabs = []
+
+        def on(p):
+            p.on("pageerror", lambda e: self.errors.append(str(e)))
+            tabs.append(p)
+        ctx.on("page", on)
+        return tabs
+
+    def tab(self, page, tabs, n, tries=100):
+        """The n-th tab opened, once its map is up. Waits on `page`, so Playwright's events keep flowing."""
+        for _ in range(tries):
+            if len(tabs) >= n:
+                break
+            page.wait_for_timeout(50)
+        self.assertGreaterEqual(len(tabs), n, "the map opens in a new tab")
+        t = tabs[n - 1]
+        t.wait_for_load_state()
+        self.wait_map(t)
+        return t
+
     def drag(self, page):
         page.mouse.move(640, 330)
         page.mouse.down()
