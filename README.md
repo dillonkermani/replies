@@ -23,6 +23,8 @@ claude plugin install replies --marketplace dillonkermani/replies
 Then restart Claude Code and run `/replies-setup`. It checks your Mac, asks before installing
 anything (ffmpeg, whisper.cpp, tmux), connects your phone, and ends with a spoken test reply.
 After that, `/replies` opens the page on the chat you're in.
+`/replies:play-latest` plays the chat's newest spoken reply on the page you have open (or opens
+the page on that chat and plays it there).
 
 **Get updates automatically:** run `/plugin`, open **Marketplaces**, pick **replies** and choose
 **Enable auto-update**. A running page switches to a new version by itself.

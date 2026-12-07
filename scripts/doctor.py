@@ -8,6 +8,8 @@ only decides what to ask the person and in what order.
   doctor.py test             make one spoken test reply through the real pipeline; JSON result
   doctor.py links            JSON: the local and phone links, each carrying the key
   doctor.py open [CHAT8]     start the page if needed, open it in the browser (on a chat), JSON links
+  doctor.py play CHAT8       play that chat's newest spoken reply on the page showing on screen
+                             (or open the page on the chat and play it there); JSON with the state
   doctor.py cli              add `replies` (terminal panel, for SSH) and `replies-server` to ~/.local/bin
 
 Skills run it as REPLIES_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py".
@@ -255,6 +257,71 @@ def test():
     return {"ok": False, "error": f"timed out; see {os.path.join(DATA, 'reply-audio.log')}"}
 
 
+def chat_arg():
+    chat = sys.argv[2] if len(sys.argv) > 2 else ""
+    return chat if chat.isalnum() and len(chat) == 8 else ""
+
+
+def chat_links(chat):
+    """links(), opening on one chat when given its first 8 characters."""
+    out = links()
+    if chat:
+        out = {k: (v.replace("/#k=", f"/c/{chat}#k=") if "#k=" in v else (v + f"c/{chat}" if v else v))
+               for k, v in out.items()}
+    return out
+
+
+def api(method, path, body=None, timeout=5):
+    """One call to the local page server as the page would make it: (status, JSON or {})."""
+    headers = {"X-Replies": "1", "X-Replies-Key": setup.read_key()}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", data=data, method=method, headers=headers)
+    try:
+        with NO_PROXY.open(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"{}")
+        except ValueError:
+            return e.code, {}
+    except (OSError, ValueError):
+        return 0, {}
+
+
+def wait_play(rid, seconds):
+    """The request's state once a page has taken it, or 'waiting' if none did in time."""
+    deadline = time.time() + seconds
+    while True:
+        _, j = api("GET", f"/api/play?id={rid}")
+        state = j.get("state") or "gone"
+        if state not in ("waiting", "claimed") or time.time() >= deadline:
+            return state
+        time.sleep(0.4)
+
+
+def play(chat):
+    """Play a chat's newest spoken reply. A page already on screen takes it on its next poll
+    (every 2.5 s); with none, the page opens on the chat and plays it there."""
+    if not chat:
+        return {"ok": False, "error": "No chat id. Run this from inside a Claude Code chat."}
+    os.makedirs(os.path.join(DATA, "r"), exist_ok=True)
+    if not setup.start_server():
+        return {"ok": False, "error": "The replies page couldn't start. Run /replies-setup."}
+    code, j = api("POST", "/api/play", {"chat": chat})
+    if code != 200:
+        return {"ok": False, "error": j.get("error") or f"The page server answered {code or 'nothing'}."}
+    out = {"title": j.get("title") or "", "opened": False, "local": chat_links(chat)["local"]}
+    state = wait_play(j["id"], 8)  # a poll (2.5 s), plus 3 s for a page nobody has clicked
+    if state == "waiting":  # no page on screen: open one on this chat, which takes the request as it loads
+        subprocess.run(["open", out["local"]], capture_output=True)
+        out["opened"] = True
+        state = wait_play(j["id"], 20)
+    return dict(out, ok=state in ("playing", "queued"), state=state)
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "check":
@@ -272,14 +339,12 @@ def main():
     elif cmd == "open":
         os.makedirs(os.path.join(DATA, "r"), exist_ok=True)
         up = setup.start_server()
-        out = links()
-        chat = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2].isalnum() and len(sys.argv[2]) == 8 else ""
-        if chat:
-            out = {k: (v.replace("/#k=", f"/c/{chat}#k=") if "#k=" in v else (v + f"c/{chat}" if v else v))
-                   for k, v in out.items()}
+        out = chat_links(chat_arg())
         if up and out["local"]:
             subprocess.run(["open", out["local"]], capture_output=True)
         print(json.dumps(dict(out, running=up)))
+    elif cmd == "play":
+        print(json.dumps(play(chat_arg())))
     elif cmd == "test":
         print(json.dumps(test()))
     else:

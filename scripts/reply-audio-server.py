@@ -3241,6 +3241,81 @@ def set_voice_on(on):
     return 200, {"on": on}
 
 
+# /replies:play-latest. A chat asks for its newest spoken reply (POST /api/play); the feed carries the
+# request, and the first page showing on a screen claims it (hidden tabs don't poll) and plays it.
+# Memory only: a request nobody claims within PLAY_TTL is dropped, so a page opened later never starts
+# talking by itself.
+PLAY_TTL = 60
+PLAY_STATES = ("playing", "queued", "blocked")
+SHORT_CHAT = re.compile(r"^[0-9a-f]{8}$")
+_play_lock = threading.Lock()
+_play = {"id": 0, "chat": "", "entry": "", "title": "", "at": 0.0, "state": ""}
+
+
+def latest_reply(chat):
+    """The chat's newest reply that has, or is still making, a spoken clip; None if it has none."""
+    for e in entries_and_chats()["entries"]:  # newest first
+        if (e.get("chat") or "")[:8] != chat or e.get("kind") != "reply" or e.get("legacy"):
+            continue
+        if e.get("audio") or e.get("status") in ("rendering", "summarizing", "voicing"):
+            return e
+    return None
+
+
+def request_play(chat):
+    if not isinstance(chat, str) or not SHORT_CHAT.match(chat):
+        return 400, {"error": "Bad request."}
+    e = latest_reply(chat)
+    if not e:
+        return 404, {"error": "This chat has no spoken reply yet."}
+    with _play_lock:
+        _play.update(id=_play["id"] + 1, chat=chat, entry=e["id"], title=e.get("title") or "",
+                     at=time.time(), state="waiting")
+        return 200, {"id": _play["id"], "entry": e["id"], "title": _play["title"],
+                     "ready": e.get("status") == "ready"}
+
+
+def _play_live():
+    return _play["state"] != "waiting" or time.time() - _play["at"] < PLAY_TTL
+
+
+def play_pending():
+    """The unclaimed request the page feed carries, or None."""
+    with _play_lock:
+        if _play["state"] == "waiting" and _play_live():
+            return {"id": _play["id"], "chat": _play["chat"], "entry": _play["entry"]}
+    return None
+
+
+def _play_id(rid):
+    return isinstance(rid, int) and not isinstance(rid, bool)
+
+
+def claim_play(rid):
+    with _play_lock:
+        if not _play_id(rid) or rid != _play["id"] or _play["state"] != "waiting" or not _play_live():
+            return 409, {"error": "Another page took it, or it expired."}
+        _play["state"] = "claimed"
+        return 200, {"entry": _play["entry"], "chat": _play["chat"]}
+
+
+def play_result(rid, state):
+    if state not in PLAY_STATES:
+        return 400, {"error": "Bad request."}
+    with _play_lock:
+        if not _play_id(rid) or rid != _play["id"] or _play["state"] != "claimed":
+            return 409, {"error": "Not claimed by this page."}
+        _play["state"] = state
+        return 200, {"ok": True}
+
+
+def play_status(rid):
+    with _play_lock:
+        if rid != _play["id"]:
+            return {"state": "gone"}
+        return {"state": _play["state"] if _play_live() else "expired", "title": _play["title"]}
+
+
 def entries_and_chats():
     names = os.listdir(ROOT)
     responses, by_chat = {}, {}
@@ -3448,7 +3523,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send_page()
             return
         if path == "/api/entries":
-            self._send(200, "application/json", json.dumps(entries_and_chats()).encode())
+            feed, ask = entries_and_chats(), play_pending()
+            if ask:
+                feed["play"] = ask
+            self._send(200, "application/json", json.dumps(feed).encode())
+            return
+        if path == "/api/play":
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            rid = (query.get("id") or [""])[0]
+            out = play_status(int(rid)) if rid.isdigit() else {"state": "gone"}
+            self._send(200, "application/json", json.dumps(out).encode())
             return
         if path == "/api/heard":
             self._send(200, "application/json", heard_json().encode())
@@ -3552,7 +3636,8 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send", "/api/map/make") \
+                      "/api/map/answer", "/api/map/send", "/api/map/make",
+                      "/api/play", "/api/play/claim", "/api/play/result") \
                 or path in TODO_POSTS:
             try:
                 req = json.loads(body)
@@ -3589,6 +3674,12 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = set_voice_on(req.get("on"))
             elif path == "/api/automap":
                 code, out = set_automap_on(req.get("on"))
+            elif path == "/api/play":
+                code, out = request_play(req.get("chat"))
+            elif path == "/api/play/claim":
+                code, out = claim_play(req.get("id"))
+            elif path == "/api/play/result":
+                code, out = play_result(req.get("id"), req.get("state"))
             elif path in TODO_POSTS:
                 code, out = todo_post(path, req)
             elif path == "/api/respond":
@@ -5221,7 +5312,25 @@ async function poll(ms){try{const r=await fetch('/api/entries',{cache:'no-store'
   if(r.status===304){autoPump();return true}
   if(!r.ok)return false;const t=await r.text();
   if(t!==last&&!pull){last=t;lastTag=r.headers.get('ETag')||'';data=JSON.parse(t);resolveWanted();render();
-    autoKnown=autoNote(data.entries,autoKnown,autoWait,autoOn);autoPump()}return true}catch(_){return false}}
+    autoKnown=autoNote(data.entries,autoKnown,autoWait,autoOn);autoPump();playAsked()}return true}catch(_){return false}}
+// /replies:play-latest. The feed carries a chat's request for its newest reply; this page claims it
+// (only one page wins, and hidden tabs don't poll), opens that chat and plays the clip, or queues it
+// if it's still being voiced. The browser refuses sound in a page nobody has clicked yet, so such a
+// page waits a feed poll first and lets a clicked one take it; if it still wins, that's reported back
+// as blocked, and the play button is right there.
+let playSeen=0;
+async function playAsked(){const q=data.play;if(!q||q.id===playSeen)return;playSeen=q.id;
+  if(navigator.userActivation&&!navigator.userActivation.hasBeenActive){await new Promise(r=>setTimeout(r,3000));
+    if(!data.play||data.play.id!==q.id)return}  // a clicked page took it meanwhile
+  const ch=data.chats.find(c=>c.short===q.chat),e=data.entries.find(x=>x.id===q.entry);if(!ch||!e)return;
+  const send=(path,body)=>post(path,JSON.stringify(body),{'Content-Type':'application/json'});
+  try{if(!(await send('/api/play/claim',{id:q.id})).ok)return}catch(_){return}
+  filter='all';view=ch.id;want=ch.short;const p=chatPath(ch);if(location.pathname!==p)history.pushState(null,'',p);render();
+  const label=e.title||'Reply';queue=[];let state='playing';
+  if(e.status==='ready'&&e.audio){if(cur&&cur.key===e.id)cur=null;setWant(null);
+    try{await play(e.id,e.audio,label)}catch(_){state='blocked'}}
+  else{setWant({key:e.id,label});tryWant();state='queued'}
+  send('/api/play/result',{id:q.id,state}).catch(()=>{})}
 window.addEventListener('popstate',()=>{want=fromPath();view=want?'?'+want:'';agent=fromAgent();resolveWanted();
   const f=data.chats.find(c=>c.id===filter);if(f&&f.agent!==agent)filter='all';render()});
 async function play(key,file,label){if(cur&&cur.key===key){audio.paused?audio.play():audio.pause();return}
