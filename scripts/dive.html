@@ -1382,7 +1382,8 @@ addEventListener('keydown',ev=>{
   if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
     else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
-  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up')))return;  // map-only keys pass through in a reply dive, as before
+  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link')))return;  // map-only keys pass through in a reply dive, as before
+  if(/^Key/.test(ev.code)&&(ev.metaKey||ev.ctrlKey))return;  // ⌘/Ctrl+letter stays the browser's (copy, the address bar, find)
   if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
   if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
   ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a==='best'&&ev.shiftKey?'bestback':a,ev.timeStamp)},true);
