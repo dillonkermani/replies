@@ -22,7 +22,9 @@ It prints `{"ok", "state", "title", "opened", "local"}` (or `{"ok": false, "erro
 
 2. Reply in one line, by `state`:
    - `playing`: "Playing “<title>”." Add "on the page I just opened" if `opened` is true.
-   - `queued`: "“<title>” is still being voiced; it plays as soon as it's ready."
+   - `queued`: "“<title>” is still being voiced; it plays as soon as it's ready." If `opened` is true,
+     add that the browser may hold the sound on a page nobody has clicked, so a click on its play
+     button starts it, and give the `local` link.
    - `blocked`: the browser held the sound because nobody has clicked that page yet. Say so, and
      give the `local` link: one click on its play button starts it. The page that took it may be
      the phone, so say it's on whichever page is showing the chat.

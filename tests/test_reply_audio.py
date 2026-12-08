@@ -2818,7 +2818,8 @@ class PlayLatest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = os.path.join(tmp.name, "r")
         os.makedirs(self.root)
-        for p in (mock.patch.object(server, "ROOT", self.root), mock.patch.object(server, "REQUIRE_KEY", False)):
+        for p in (mock.patch.object(server, "ROOT", self.root), mock.patch.object(server, "REQUIRE_KEY", False),
+                  mock.patch.dict(server._play, {"state": ""})):  # no request left over from another test
             p.start()
             self.addCleanup(p.stop)
         httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -2889,6 +2890,9 @@ class PlayLatest(unittest.TestCase):
             self.assertEqual(self.call("/api/entries", None, {"X-Replies-Key": key})[1]["play"]["id"], out["id"])
 
     def test_the_feed_carries_it_one_page_claims_it_and_reports_back(self):
+        p = mock.patch.dict(server._play, {"id": 0})
+        p.start()
+        self.addCleanup(p.stop)
         self.entry("20990101-000001-aaaaaa", self.SID, 1, status="ready", audio="a.mp3")
         rid = self.call("/api/play", {"chat": self.SID[:8]})[1]["id"]
         self.assertEqual(self.call("/api/entries")[1]["play"],
@@ -2911,6 +2915,21 @@ class PlayLatest(unittest.TestCase):
         self.assertEqual(self.call("/api/play/claim", {"id": old})[0], 409)
         self.assertEqual(self.call(f"/api/play?id={old}")[1]["state"], "gone")
         self.assertEqual(self.call("/api/play/claim", {"id": new})[0], 200)
+
+    def test_a_page_can_report_a_clip_that_would_not_load(self):
+        self.entry("20990101-000001-aaaaaa", self.SID, 1, status="ready", audio="20990101-000001-aaaaaa.mp3")
+        rid = self.call("/api/play", {"chat": self.SID[:8]})[1]["id"]
+        self.assertEqual(self.call("/api/play/claim", {"id": rid})[0], 200)
+        self.assertEqual(self.call("/api/play/result", {"id": rid, "state": "failed"})[0], 200)
+        self.assertEqual(self.call(f"/api/play?id={rid}")[1]["state"], "failed")
+
+    def test_a_restarted_server_does_not_reuse_an_id_open_pages_have_seen(self):
+        self.entry("20990101-000001-aaaaaa", self.SID, 1, status="ready", audio="20990101-000001-aaaaaa.mp3")
+        seen = self.call("/api/play", {"chat": self.SID[:8]})[1]["id"]
+        restarted = load("reply-audio-server")  # a plugin update re-execs the server: module state starts over
+        with mock.patch.object(restarted, "ROOT", self.root), \
+                mock.patch.object(restarted.time, "time", return_value=server.time.time() + 1):
+            self.assertNotEqual(restarted.request_play(self.SID[:8])[1]["id"], seen)
 
     def test_an_unclaimed_request_expires_so_a_later_page_stays_quiet(self):
         self.entry("20990101-000001-aaaaaa", self.SID, 1, status="ready", audio="a.mp3")
@@ -2937,19 +2956,20 @@ let buttons=[],clips={},audioMode='ok',fetchMode='ok',claimOk=true;const posted=
 const document={hidden:false,querySelectorAll:()=>buttons};
 const navigator={userActivation:{hasBeenActive:true}};
 const location={pathname:'/'},history={pushState:(s,t,p)=>{location.pathname=p}};
-const chatPath=c=>'/c/'+c.short,render=()=>{};
+const render=()=>{};
 const clipUrl=f=>clips[f]||'',fetchClip=async f=>fetchMode==='ok'?(clips[f]='blob:'+f):'';
-const audio={src:'',paused:true,addEventListener(){},play(){return audioMode==='ok'?Promise.resolve():Promise.reject(new Error('NotAllowedError'))}};
+const audio={src:'',paused:true,addEventListener(){},play(){return audioMode==='ok'?Promise.resolve():Promise.reject(Object.assign(new Error(audioMode),{name:audioMode}))}};
 const post=async(path,body)=>{posted.push([path,JSON.parse(body)]);return{ok:path!=='/api/play/claim'||claimOk}};
 """
 
     def run_page(self, entry, setup=""):
         page = server.PAGE
         cut = lambda a, b: page[page.index(a):page.index(b)]
-        code = (self.BROWSER + cut("function setWant(w)", "function chosenSet(")
+        path = page[page.index("const slugify="):page.index("\n", page.index("const chatPath="))] + "\n"
+        code = (self.BROWSER + path + cut("function setWant(w)", "function chosenSet(")
                 + cut("async function play(key,file,label)", "// Only a button whose")
                 + cut("let playSeen=0;", "window.addEventListener('popstate'"))
-        data = {"chats": [{"id": "chat-full-id", "short": "abcdef12"}], "entries": [dict(entry, id=self.ENTRY)],
+        data = {"chats": [{"id": "chat-full-id", "short": "abcdef12", "title": "Fix the build!"}], "entries": [dict(entry, id=self.ENTRY)],
                 "play": {"id": 7, "chat": "abcdef12", "entry": self.ENTRY}}
         js = ("(async()=>{" + code + f"\ndata={json.dumps(data)};" + setup + "\nawait playAsked();"
               "process.stdout.write(JSON.stringify({posted,view,filter,path:location.pathname,"
@@ -2964,7 +2984,7 @@ const post=async(path,body)=>{posted.push([path,JSON.parse(body)]);return{ok:pat
         out = self.run_page(self.READY)
         self.assertEqual(out["posted"], [["/api/play/claim", {"id": 7}], ["/api/play/result", {"id": 7, "state": "playing"}]])
         self.assertEqual((out["view"], out["filter"], out["path"], out["cur"], out["queue"]),
-                         ("chat-full-id", "all", "/c/abcdef12", self.ENTRY, []))
+                         ("chat-full-id", "all", "/c/fix-the-build-abcdef12", self.ENTRY, []))
 
     def test_a_page_that_loses_the_claim_does_nothing(self):
         out = self.run_page(self.READY, "claimOk=false;")
@@ -2972,8 +2992,10 @@ const post=async(path,body)=>{posted.push([path,JSON.parse(body)]);return{ok:pat
         self.assertEqual((out["view"], out["cur"], out["path"]), ("", None, "/"))
 
     def test_sound_the_browser_refuses_is_reported_as_blocked(self):
-        out = self.run_page(self.READY, "audioMode='blocked';")
+        out = self.run_page(self.READY, "audioMode='NotAllowedError';")
         self.assertEqual(out["posted"][-1], ["/api/play/result", {"id": 7, "state": "blocked"}])
+        out = self.run_page(self.READY, "audioMode='NotSupportedError';")  # a broken clip, not the browser's sound rule
+        self.assertEqual(out["posted"][-1], ["/api/play/result", {"id": 7, "state": "failed"}])
 
     def test_a_clip_that_will_not_load_is_reported_as_failed(self):
         out = self.run_page(self.READY, "fetchMode='down';")

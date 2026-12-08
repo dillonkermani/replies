@@ -3260,7 +3260,7 @@ def latest_reply(chat):
         if (e.get("chat") or "")[:8] != chat or e.get("kind") != "reply" or e.get("legacy"):
             continue
         # Not by its "audio" key: every reply gets one up front and keeps it when voicing fails.
-        if e.get("status") in ("ready", "rendering", "summarizing", "voicing"):
+        if e.get("status") in ("ready", "rendering", "voicing"):
             return e
     return None
 
@@ -5331,7 +5331,8 @@ async function playAsked(){const q=data.play;if(!q||q.id===playSeen)return;playS
   filter='all';view=ch.id;want=ch.short;const p=chatPath(ch);if(location.pathname!==p)history.pushState(null,'',p);render();
   const label=e.title||'Reply';queue=[];let state='playing';
   if(e.status==='ready'&&e.audio){if(cur&&cur.key===e.id)cur=null;setWant(null);
-    try{await play(e.id,e.audio,label);if(!cur||cur.key!==e.id)state='failed'}catch(_){state='blocked'}}  // play() returns early when the clip won't load
+    try{await play(e.id,e.audio,label);if(!cur||cur.key!==e.id)state='failed'}  // play() returns early when the clip won't load
+    catch(err){state=err&&err.name==='NotAllowedError'?'blocked':'failed'}}
   else{setWant({key:e.id,label});tryWant();state='queued'}
   send('/api/play/result',{id:q.id,state}).catch(()=>{})}
 window.addEventListener('popstate',()=>{want=fromPath();view=want?'?'+want:'';agent=fromAgent();resolveWanted();
