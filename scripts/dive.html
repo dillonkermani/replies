@@ -79,7 +79,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-o .k{display:inline-block;min-width:3vmin;padding:.1vmin .7vmin;margin-right:.9vmin;border-radius:.6vmin;background:var(--m-tint,#ffffff1c);font-size:max(12px,2vmin);font-weight:800;text-align:center}
 .dv-o .l{font-size:max(15px,2.8vmin);font-weight:700}
 .dv-o .d{display:block;margin-top:.6vmin;font-size:max(12px,2.1vmin);line-height:1.3;color:var(--m-body,#c8d1e0)}
-.dv-o.rec::after{content:"Recommended";position:absolute;top:.9vmin;right:1.2vmin;font-size:max(10px,1.5vmin);font-weight:800;letter-spacing:.08em;color:var(--dv-dec)}
+.dv-o .t{display:block;margin-top:.3vmin;font-size:max(12px,1.9vmin);line-height:1.3;color:var(--m-mute,#a3aec1)}
+.dv-o .t b{font-weight:700}.dv-o .t b.p{color:var(--m-green,#4fd18b)}.dv-o .t b.c{color:var(--m-red,#ff7a7a)}
 .dv-o.lane{border-color:var(--dv-acc);box-shadow:0 0 0 1px var(--dv-acc)}
 .dv-o.on{background:color-mix(in srgb,var(--dv-dec) 22%,var(--m-btn,#1a2130));border-color:var(--dv-dec)}
 .dv-o.ro{cursor:default;opacity:.55}.dv-o.ro.on{opacity:1}
@@ -402,6 +403,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqb .g{margin:3px 0 0 22px;font-size:13px;color:var(--m-body,#C9D1D9);line-height:1.45}
 .dv-mp .dv-mqb .p,.dv-mp .dv-mqb .c{margin:2px 0 0 22px;font-size:12.5px;color:var(--m-mute,#9AA4B2);line-height:1.45}
 .dv-mp .dv-mqb .c0{margin-top:5px}
+.dv-mp .dv-mqb .w{display:block;margin:3px 0 0 22px;font-size:12.5px;color:var(--m-body,#C9D1D9);line-height:1.45}.dv-mp .dv-mqb .w b{font-weight:600}
+.dv-mp .dv-mqb .none{font-style:italic}
+.dv-mqlean{margin:8px 0 0;font-size:12.5px;line-height:1.4;color:var(--m-mute,#9AA4B2)}.dv-mqlean b{color:var(--m-ink,#ECECEC);font-weight:600}
 .dv-mp .dv-mqb .p b{color:var(--m-green,#83C167);font-weight:600}.dv-mp .dv-mqb .c b{color:var(--m-red,#d9776d);font-weight:600}
 .dv-mp .dv-mqoth{display:block;margin:0;padding:9px 12px 10px;border-radius:8px;border:1px dashed var(--m-line,#2a313b)}
 .dv-mp .dv-mqoth .oh{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--m-ink,#ECECEC)}
@@ -800,7 +804,8 @@ function build(e,script,brief,checked,buf,qsets){
     (b.items||[]).forEach((it,ii)=>{const key=bi+'.'+ii;if(ii>9||checked.includes(key))return;
       gates.push({kind:'todo',key,head:'TO-DO',text:it,opts:[{label:'Done',d:'Tick it off on the brief'},{label:'Still open',d:'Leave it for later'}],multi:false,ro:false,ans:[],sel:[]})})});
   for(const qs of qsets){const live=typeof pickable==='function'&&pickable(qs);
-    (qs.questions||[]).forEach((qq,qi)=>{const opts=(qq.options||[]).slice(0,4).map(o=>({label:plainL(o.label),d:o.gist||o.description||'',rec:/\(Recommended\)/i.test(o.label)}));
+    (qs.questions||[]).forEach((qq,qi)=>{const opts=(qq.options||[]).slice(0,4).map(o=>({label:plainL(o.label),d:o.gist||o.description||'',rec:/\(Recommended\)/i.test(o.label),
+        when:typeof o.when==='string'?o.when:'',pros:arrv(o.pros).filter(p=>typeof p==='string'),cons:arrv(o.cons).filter(p=>typeof p==='string')}));
       if(!opts.length)return;let ans=[];
       if(!live&&typeof chosenSet==='function'){const set=chosenSet(qq,qs.answers).set;ans=(qq.options||[]).map((o,i)=>set.has(o.label)?i:-1).filter(i=>i>=0)}
       gates.push({kind:'q',entry:qs,qi,head:qq.header||'QUESTION',text:qq.question||qq.summary||'',opts,multi:!!qq.multiSelect,ro:!live,ans,sel:ans.slice(),audio:qq.audio})})}
@@ -917,8 +922,12 @@ function openGate(g,user){if(G.gate&&G.gate!==g)closeGate(true);G.gate=g;g.at=pe
   H.gate.hidden=false;dv.classList.add('dv-gating');
   H.gk.textContent=(g.kind==='todo'?'TO-DO':String(g.head).toUpperCase())+(g.ro?' · ANSWERED IN THE CHAT':g.kind==='q'?' · YOUR CALL':'');
   H.gq.textContent=g.text;H.gopts.style.setProperty('--n',g.opts.length);
-  H.gopts.innerHTML=g.opts.map((o,i)=>`<button type="button" class="dv-o ${o.rec?'rec':''} ${g.ro?'ro':''}" data-i="${i}" ${g.ro?'aria-disabled="true"':''}><span class="k">${i+1}</span><span class="l">${escH(o.label)}</span>${o.d?`<span class="d">${escH(o.d)}</span>`:''}</button>`).join('');
-  H.ghint.textContent=g.ro?'Already answered in the chat. Enter or Space closes.':g.multi?'Pick any that apply (1–4 or click), then Enter. S skips for now.':'Press 1–4 or click an option, or ← → then Enter. S skips for now.';
+  // each option's trade-offs as the question states them, every option alike; the lean goes in the hint, after them all
+  const tr=o=>(o.when?`<span class="t"><b>Pick if</b> ${escH(o.when)}</span>`:'')+(o.pros||[]).map(t=>`<span class="t"><b class="p">+</b> ${escH(t)}</span>`).join('')
+    +(o.cons||[]).map(t=>`<span class="t"><b class="c">−</b> ${escH(t)}</span>`).join('');
+  H.gopts.innerHTML=g.opts.map((o,i)=>`<button type="button" class="dv-o ${g.ro?'ro':''}" data-i="${i}" ${g.ro?'aria-disabled="true"':''}><span class="k">${i+1}</span><span class="l">${escH(o.label)}</span>${o.d?`<span class="d">${escH(o.d)}</span>`:''}${tr(o)}</button>`).join('');
+  const recs=g.opts.filter(o=>o.rec).map(o=>o.label),lean=g.ro?'':recs.length?`Claude leans ${recs.join(' + ')}; weigh the trade-offs first. `:'';
+  H.ghint.textContent=lean+(g.ro?'Already answered in the chat. Enter or Space closes.':g.multi?'Pick any that apply (1–4 or click), then Enter. S skips for now.':'Press 1–4 or click an option, or ← → then Enter. S skips for now.');
   paintGate(g);computeSafe();announce();
   if(!user&&g.audio&&G.ac&&G.phase!=='narr'){const me=G;(G.qbuf[g.audio]||decodeClip(g.audio,me)).then(b=>{if(!b||G!==me||G.gate!==g)return;
     const s=G.ac.createBufferSource();s.buffer=b;s.connect(voiceOut());s.start();G.qsrc=s}).catch(()=>{})}
@@ -1042,7 +1051,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
         points:arr(it.points).filter(p=>p&&typeof p==='string'),links:arr(it.links).filter(l=>l&&typeof l.url==='string'),after:arr(it.after).filter(a=>typeof a==='string'),
         questions:arr(it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:str(x.header),question:x.question,multi:x.multi===true,
           options:arr(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:str(o.gist),
-            pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string')}))})),
+            pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string'),when:str(o.when)}))})),
         inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it),
         who:Object.fromEntries(['did','doing','will','decides'].map(k=>[k,str(it.who&&it.who[k]).trim()]).filter(([,v])=>v))};
       const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size,parts:partsOf(it).length});
@@ -1439,7 +1448,8 @@ function decState(n){const M=G.map,qs=n.it.questions;if(!qs.length)return null;l
 const CLOSE_ID='_close';
 function closeQ(it){const c=arrv(it&&it.close).filter(o=>o&&typeof o.label==='string');
   return c.length?{id:CLOSE_ID,header:'Close it out',question:'',multi:false,close:true,
-    options:c.slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),pros:[],cons:[]}))}:null}
+    options:c.slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),
+      pros:arrv(o.pros).filter(p=>typeof p==='string'),cons:arrv(o.cons).filter(p=>typeof p==='string'),when:strv(o.when)}))}:null}
 const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
 const SAY={id:'_say',header:'Note',question:'',multi:false,options:['Reply','Ask','Verify'].map(l=>({label:l,rec:false,gist:'',pros:[],cons:[]}))};
 const SAY_PH={Reply:'Reply about this item…',Ask:'Ask Claude something about this item…',Verify:'What should Claude check? e.g. that it reached test'};
@@ -1468,12 +1478,18 @@ function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
     // so pro 1 of each option lines up across, then pro 2, and so on (a phone stacks them)
     const og=mk('div','dv-mqo'),mp=Math.max(0,...x.options.map(o=>o.pros.length)),mc=Math.max(0,...x.options.map(o=>o.cons.length)),row=(e,r)=>{e.style.gridRow=String(r);return e};
     og.setAttribute('role','group');og.setAttribute('aria-label',x.multi?'Options, pick any':'Options, pick one');
-    og.style.setProperty('--n',String(x.options.length+1));og.style.setProperty('--r',String(2+mp+mc));
-    x.options.forEach((o,oi)=>{const b=mk('button','dv-mqb'+(o.rec?' rec':''));b.type='button';b.dataset.oi=oi;b.setAttribute('aria-pressed','false');
-      const hd=mk('span','oh');hd.append(mk('span','k',String(oi+1)),mk('span','l',o.label));if(o.rec)hd.append(mk('span','r','Recommended'));b.append(row(hd,1),row(mk('span','g',o.gist),2));
-      o.pros.forEach((t,i)=>{const l=mk('span','p');l.append(mk('b','','+ '),t);b.append(row(l,3+i))});
-      o.cons.forEach((t,i)=>{const l=mk('span',i?'c':'c c0');l.append(mk('b','','− '),t);b.append(row(l,3+mp+i))});
+    og.style.setProperty('--n',String(x.options.length+1));og.style.setProperty('--r',String(3+mp+mc));
+    // every option laid out alike, as the reply states it: when to pick it, its pros, its cons (or that none
+    // were given); the lean comes after all of them, so the pick is made on the trade-offs, not on a badge
+    x.options.forEach((o,oi)=>{const b=mk('button','dv-mqb');b.type='button';b.dataset.oi=oi;b.setAttribute('aria-pressed','false');
+      const hd=mk('span','oh');hd.append(mk('span','k',String(oi+1)),mk('span','l',o.label));b.append(row(hd,1),row(mk('span','g',o.gist),2));
+      if(o.when){const w=mk('span','w');w.append(mk('b','','Pick if '),o.when);b.append(row(w,3))}
+      o.pros.forEach((t,i)=>{const l=mk('span','p');l.append(mk('b','','+ '),t);b.append(row(l,4+i))});
+      o.cons.forEach((t,i)=>{const l=mk('span',i?'c':'c c0');l.append(mk('b','','− '),t);b.append(row(l,4+mp+i))});
+      if(!o.when&&!o.pros.length&&!o.cons.length&&!x.close)b.append(row(mk('span','p none','No trade-offs given'),4));
       og.append(b)});
+    const recs=x.options.filter(o=>o.rec).map(o=>o.label),lean=mk('p','dv-mqlean');
+    if(recs.length){lean.append('Claude leans ',mk('b','',recs.join(' + ')),'. Weigh the trade-offs above first.')}else lean.textContent='No lean given: your call.';
     const lo=mk('label','dv-mqf dv-mqoth'),oh=mk('span','oh');
     if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l',x.close?'Another way: say what to do':'Other: write your own'));else oh.append(mk('span','l','Your answer'));
     const ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(oh,ta);og.append(lo);
@@ -1481,7 +1497,7 @@ function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
     const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx',x.close?'Clear':'Clear answer');cl.type='button';
     if(x.close){const go=mk('button','dv-mqgo','Dispatch now');go.type='button';acts.append(go)}
     acts.append(cl,mk('span','dv-mqhint',''));
-    sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],og,ln,acts);return sec}));
+    sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],og,lean,ln,acts);return sec}));
   syncQs(true)}
 // the panel follows the answers, leaving alone a field that is being typed in; with several questions one is in
 // hand at a time and the rest fold to a line, under a bar that fills as they are answered
@@ -2015,7 +2031,7 @@ function drawCard(x,n){const W=WID[n.kind],MW=W-2*PAD,d=n.data||{},A=rgb(T.acc),
   case 'hub':tag('Decisions',D);lines(n.body,17,560,TX,2);break;
   case 'todo':case 'q':tag(n.tag,D);lines(n.title,20,650,TX,4,1.3);break;
   case 'opt':{rr(x,PAD,y,26,26,7);x.fillStyle='#ffffff17';x.fill();font(800,15);x.fillStyle=TX;x.textAlign='center';x.fillText(String(n.oi+1),PAD+13,y+5);x.textAlign='left';
-      if(n.rec){font(800,11.5);x.fillStyle=D;x.textAlign='right';x.fillText('RECOMMENDED',W-PAD,y+7);x.textAlign='left'}y+=36;
+      if(n.rec){font(800,11.5);x.fillStyle=D;x.textAlign='right';x.fillText('CLAUDE LEANS',W-PAD,y+7);x.textAlign='left'}y+=36;
       lines(n.title,18,720,TX,2,1.25);if(n.body){y+=2;lines(n.body,15,420,MU,3,1.32)}break}
   default:tag(n.kind==='brief'?n.tag:'Points',A,n.stamp);if(n.title){lines(n.title,20,720,TX,2);y+=4}bullets(d.items,17,5,2)}
   return y+PAD-4}

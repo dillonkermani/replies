@@ -20,6 +20,11 @@ finished (merged, shipped, fixed, answered, verified, or nothing left to do) get
 Return ONLY one JSON object, no prose and no code fence:
 {"title": "...", "summary": "...", "groups": [{"id": "...", "title": "...", "tone": "...", "body": "...", "items": [...]}]}
 
+- Titles are read cold: on a phone, between other chats, by someone who may not remember this one. Every
+  title (the map's, each item's) must say what the card is about on its own: name the thing and what is
+  happening to it or being decided ("Pick how stale cache entries expire", not "Eviction"; "Login fix
+  waiting on review", not "PR 412"). Plain words; no bare ids, codes, file names or abbreviations unless
+  the words around them say what they are.
 - title: at most 8 words, what the map is about. summary: one sentence, where things stand now.
 - Group by what the reader does, only the groups the reply has content for, in this order and tone:
   "Do now" (go), "Decide" (decide), "Waiting on others" (wait), "Blocked or not doing" (stop),
@@ -43,19 +48,25 @@ Return ONLY one JSON object, no prose and no code fence:
   layer, only parts the reply names; most items have no "inside".
 - "questions" go on an item only where the reply leaves the reader a real choice: an open question,
   alternatives it lays out, or a decision it asks for. Each:
-  {"id": "q1", "header": "at most 12 characters", "question": "...", "multi": false,
-   "options": [{"label": "at most 5 words", "recommended": true, "gist": "...", "pros": [], "cons": []}]}
-  with 2 to 4 options. Mark "recommended" only on the option the reply recommends; "multi" is true
-  only when several options can be picked together. Every open question in <questions> becomes one,
+  {"id": "q1", "header": "at most 12 characters, a plain word or two naming the topic, no abbreviation", "question": "...", "multi": false,
+   "options": [{"label": "at most 5 words", "recommended": true, "gist": "...", "pros": [], "cons": [], "when": "..."}]}
+  with 2 to 4 options. "question" is the question itself, ending in a question mark, then (if the reply
+  gives it) one sentence on what turns on it. Each option's "pros" and "cons" are its trade-offs as the
+  reply states them, and "when" is the condition the reply gives for picking it (or empty): the reader
+  decides from these, so give every option the same care, not just the recommended one. Mark
+  "recommended" only on the option the reply recommends; "multi" is true only when several options can
+  be picked together. Every open question in <questions> becomes one,
   with its options. Never turn a step the reply has already settled into a question.
 - "close" goes on every item without "questions" that isn't done: 1 to 3 ways the reader could close it
-  out now, each {"label": "at most 5 words", "gist": "one short sentence", "recommended": true}. The first
+  out now, each {"label": "at most 5 words", "gist": "one short sentence", "recommended": true}, plus
+  "pros", "cons" and "when" (as for a question's options) where the reply gives them. The first
   is doing its "action", marked recommended; add others only where the reply gives them (another route it
   names, hold until something it names, hand it to someone, check it is done, or drop it when the reply
   calls it optional). Each is a task a helper agent could be sent to do. When updating a previous map,
   keep an unchanged item's "close" labels word for word.
-- Accuracy comes first. Every title, action, fact, number, name, link, pro and con must be stated in
-  the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
-  reasons: leave a list empty when the reply gives none. If the reply is unsure, keep the doubt.
+- Accuracy comes first. Every title, action, fact, number, name, link, pro, con and "when" must be stated
+  in the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
+  reasons, and never soften a con or inflate a pro: leave a list empty when the reply gives none (the page
+  then says no trade-offs were given, which is honest). If the reply is unsure, keep the doubt.
 - At most 6 groups and 25 items on the top layer; fewer is better. Plain words, no filler. Never include secrets,
   keys, tokens or personal data. No other fields.

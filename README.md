@@ -8,6 +8,7 @@ Answer by typing or talking, from your Mac or your phone.
 
 - **Listen instead of read:** each reply is rewritten as a 30 to 90 second spoken summary, voiced on your Mac.
 - **Answer from anywhere:** tap an option on a question card, type, or tap the mic and talk. Your answer is typed into the chat for you.
+- **Decide for yourself:** every question card leads with the question, links the evidence it cites, and lays out each option's trade-offs (when to pick it, pros, cons) as the source gives them, with none made up. Claude's lean comes last, after all the options.
 - **Phone access** over your own [Tailscale](https://tailscale.com) network. Nothing is put on the public internet.
 - **A to-do list** above the feed that Claude can keep up to date from your chats. A long list scrolls inside its card, so the replies still show on the first screen.
 - **Dive:** hold a reply's play button until it locks, then let go. The reply opens full screen as a map you can put on a projector: its points in the order they're spoken, then its open to-dos and questions with their options branching off. The voice walks the map, and you can step, jump, explore and decide on it.
@@ -213,14 +214,14 @@ on the answers:
       {"id": "q1", "header": "Roof?", "question": "Which roof should the shed get?", "multi": false,
        "options": [
          {"label": "Felt", "recommended": true, "gist": "Cheap and quick",
-          "pros": ["Lowest cost"], "cons": ["Lasts about ten years"]},
+          "pros": ["Lowest cost"], "cons": ["Lasts about ten years"], "when": "it must be up this week"},
          {"label": "Metal", "gist": "Loud in the rain"}]}]}]}]
 }
 ```
 
 Each question needs an `id` (unique in its item) and the `question`; `header` is a short chip, `multi`
 lets several options be picked, and up to four `options` are shown (up to six questions an item), each with an optional `gist`,
-`pros` and `cons`. A free-text **Other** answer is always offered, and every answer can carry a short
+`pros`, `cons` and `when` (the condition for picking it, shown as "Pick if"). A free-text **Other** answer is always offered, and every answer can carry a short
 note. Picking an option or typing an answer queues it at once; the item's card shows "2 decisions",
 "1 answered · queued" or "Sent". **Send (N)** in the toolbar opens the queue, where each answer can be
 edited (it jumps to its card) or removed, and **Send all** types them into the map's chat as one
@@ -228,7 +229,8 @@ message, so it starts on them while you carry on. The chat is read from the map 
 never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`, queued or sent, so a
 reload or a rewritten map keeps them. A map without `chat`, or with a chat that has closed for good,
 keeps its answers queued and says so. In the card the options stand side by side, their pros and cons
-in shared rows, with the recommended one marked and Other as the last column (stacked on a phone). On
+in shared rows, with Other as the last column (stacked on a phone). An option with no trade-offs says
+so. The recommended one is not marked on the option: a line after them all gives Claude's lean. On
 a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
 and Enter moves on to the next decision still open.
 
@@ -245,7 +247,7 @@ the reply names, hand it on, check it's done, drop it). When the map gives none,
 (its next step; **Follow it up** for a waiting item, **Unblock it** for a blocked one), **Check it's
 done** and **Not needed**. Reference items (tone `info`, such as done work or a system's parts) get
 none unless the map gives them. You can also write your own. In a hand-written map an item takes
-`"close": [{"label", "gist", "recommended"}]`, up to four. `_close` is a reserved question id. If a
+`"close": [{"label", "gist", "recommended"}]`, up to four, each with optional `pros`, `cons` and `when`. `_close` is a reserved question id. If a
 refresh rewords a pick's label, the pick is kept as your own words. A pick queues
 like an answer. **Dispatch now** sends it, with everything else queued, to the chat, which dispatches a
 helper agent (a subagent) for each close-out and reports back. Picking never closes the item: the work

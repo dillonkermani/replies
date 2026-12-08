@@ -830,6 +830,39 @@ class VoiceSwitch(unittest.TestCase):
         self.assertEqual(q["summary"], "Which way?")
         self.assertEqual([o["gist"] for o in q["options"]], ["Go left.", "Go right."])
         self.assertNotIn("audio", q)
+        self.assertEqual([(o["pros"], o["cons"], o["when"]) for o in q["options"]], [([], [], "")] * 2,
+                         "no trade-offs are made up for a description that doesn't give them")
+
+    def question_entry(self, options):
+        server.set_voice_on(False)
+        hook.on_questions({"session_id": "s1", "tool_use_id": "t1", "tool_input": {"questions": [{
+            "header": "Test rows", "question": "Should a test and its results live on separate rows?", "options": options}]}})
+        (name,) = os.listdir(self.out)
+        return name[:-5], lambda: json.load(open(os.path.join(self.out, name)))["questions"][0]
+
+    def test_a_grill_style_option_is_laid_out_word_for_word(self):
+        _, q = self.question_entry([
+            {"label": "Split them (Recommended)", "description": "Pro: history survives every build. Con: two tables to keep in step. Pick if: you ship more than once."},
+            {"label": "Keep one row", "description": "Fastest today. Pro: nothing to migrate. Con: 1.0.3 results are overwritten."}])
+        a, b = q()["options"]
+        self.assertEqual((a["pros"], a["cons"], a["when"]),
+                         (["history survives every build"], ["two tables to keep in step"], "you ship more than once"))
+        self.assertEqual((b["pros"], b["cons"], b["when"]), (["nothing to migrate"], ["1.0.3 results are overwritten"], ""))
+
+    def test_the_summary_model_fills_trade_offs_only_where_the_description_has_no_labels(self):
+        rid, q = self.question_entry([
+            {"label": "Split them", "description": "Pro: history survives. Con: two tables."},
+            {"label": "Keep one row", "description": "Nothing to migrate, but old results are overwritten."}])
+        said = {"questions": [{"summary": "Should tests and results be split?", "options": [
+            {"label": "Split them", "gist": "g", "pros": ["made up"], "cons": [], "when": "made up"},
+            {"label": "Keep one row", "gist": "g", "pros": ["Nothing to migrate"], "cons": ["Old results are overwritten", 7], "when": ""}]}]}
+        ask = lambda prompt, text: json.dumps(said) if prompt == hook.QUESTIONS_PROMPT else "word " * 30
+        with mock.patch.object(hook, "ask_claude", side_effect=ask), mock.patch.object(hook, "render"):
+            hook.render_questions(rid)
+        a, b = q()["options"]
+        self.assertEqual((a["pros"], a["cons"], a["when"]), (["history survives"], ["two tables"], ""),
+                         "a labelled description is taken word for word, never the model's restatement")
+        self.assertEqual((b["pros"], b["cons"]), (["Nothing to migrate"], ["Old results are overwritten"]))
 
     def test_the_page_reads_and_posts_the_switch_on_an_allowed_route(self):
         handler = open(os.path.join(SCRIPTS, "reply-audio-server.py"), encoding="utf-8").read()
@@ -2001,7 +2034,8 @@ class MapDecisions(unittest.TestCase):
     MAP = {"title": "Shed build", "chat": CHAT, "groups": [{"id": "g", "title": "Choices", "items": [
         {"id": "roof", "title": "Pick the roof", "questions": [
             {"id": "q1", "header": "Roof?", "question": "Which roof should the shed get?", "multi": False, "options": [
-                {"label": "Felt", "recommended": True, "gist": "Cheap and quick", "pros": ["Lowest cost", 3, ""], "cons": ["Lasts ten years"]},
+                {"label": "Felt", "recommended": True, "gist": "Cheap and quick", "pros": ["Lowest cost", 3, ""], "cons": ["Lasts ten years"],
+                 "when": "the shed must be up this week"},
                 {"label": "Metal", "gist": "Loud in rain"}, {"label": "Felt", "gist": "a duplicate label"},
                 {"label": "Slate"}, {"label": "Tile"}, {"label": "Fifth"}]},
             {"id": "q1", "question": "a duplicate id"}, {"id": "", "question": "no id"}, {"id": "q9"}]},
@@ -2055,7 +2089,7 @@ class MapDecisions(unittest.TestCase):
         (q1,) = roof["questions"]  # duplicate ids, a missing id and a missing question are dropped
         self.assertEqual([o["label"] for o in q1["options"]], ["Felt", "Metal", "Slate", "Tile"])  # unique labels, at most four
         self.assertEqual(q1["options"][0], {"label": "Felt", "recommended": True, "gist": "Cheap and quick",
-                                            "pros": ["Lowest cost"], "cons": ["Lasts ten years"]})
+                                            "pros": ["Lowest cost"], "cons": ["Lasts ten years"], "when": "the shed must be up this week"})
         self.assertEqual((q1["header"], q1["multi"], q1["options"][1]["recommended"]), ("Roof?", False, False))
         self.assertEqual([q["multi"] for q in paint["questions"]], [False, True])
         self.assertEqual(m["answers"], [])
@@ -2130,7 +2164,8 @@ class MapDecisions(unittest.TestCase):
         m["groups"].append({"id": "ref", "title": "Reference", "tone": "info", "items": [{"id": "old", "title": "Old shed", "action": "Nothing"}]})
         m["groups"][0]["items"] += [
             {"id": "door", "title": "Hang the door", "action": "Fit the hinges", "close": [
-                {"label": "Hang it now", "recommended": True, "gist": "Fit the hinges today"}, {"label": "Hang it now"},
+                {"label": "Hang it now", "recommended": True, "gist": "Fit the hinges today", "pros": ["Done today"],
+                 "cons": ["Wood may still swell"], "when": "the wood is dry"}, {"label": "Hang it now"},
                 {"label": "Ask Sam to hang it"}, {"label": ""}, {"label": "Wait for dry wood"}, {"label": "Skip"}, {"label": "Sixth"}]},
             {"id": "tap", "title": "Fit a tap", "action": "Buy a tap", "questions": [
                 {"id": "_close", "question": "A map can't take this id", "options": [{"label": "Yes"}]}]}]
@@ -2141,6 +2176,9 @@ class MapDecisions(unittest.TestCase):
         self.assertNotIn("close", items["roof"], "deciding is how an item with decisions closes")
         self.assertEqual([o["label"] for o in items["door"]["close"]],
                          ["Hang it now", "Ask Sam to hang it", "Wait for dry wood", "Skip"], "the map's own ways, unique, at most four")
+        first = items["door"]["close"][0]
+        self.assertEqual((first["pros"], first["cons"], first["when"]), (["Done today"], ["Wood may still swell"], "the wood is dry"),
+                         "a way to close it out keeps the trade-offs the reply gives")
         self.assertEqual(items["plain"]["close"][0], {"label": "Do it now", "recommended": True, "gist": ""})
         self.assertEqual(items["tap"]["close"][0], {"label": "Do it now", "recommended": True, "gist": "Buy a tap"},
                          "with none given: do the next step now, check it's done, or drop it")
