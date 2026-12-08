@@ -573,8 +573,23 @@ class DiveEndToEnd(unittest.TestCase):
         page.mouse.up()
         return mid, armed
 
+    # The flash probe reads the canvas back and walks its pixels on the page's main thread 30 times a
+    # second (4-10 ms a call, ~20 ms at p95 on a loaded machine). That is test-only work inside the
+    # frames being timed, so the run is made twice: timed without the probe, and probed without timing.
     def test_full_run_on_the_map(self):
-        ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};")
+        self.full_run(probe=False)
+
+    def test_full_run_stays_under_the_flash_limit(self):
+        self.full_run(probe=True)
+
+    def full_run(self, probe):
+        # the run ticks a to-do on the server; untick it so each run starts from the same reply
+        self.addCleanup(lambda: urllib.request.urlopen(urllib.request.Request(
+            f"{self.base}/api/brief/check", headers={"X-Replies": "1", "Content-Type": "application/json"},
+            data=json.dumps({"id": RID, "key": "1.0", "done": False}).encode())).read())
+        init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});"
+        ctx, page = self.page(init=init + (f"window.__diveProbe={json.dumps(PROBE)};" if probe else ""))
+        self.addCleanup(ctx.close)  # a failed run must not leave its dive running beside the next one
         sent = []
 
         def respond(route):  # would type into a real chat: capture the payload instead
@@ -716,17 +731,20 @@ class DiveEndToEnd(unittest.TestCase):
 
         # 6. the numbers
         st = page.evaluate("__dive.stats()")
-        self.report(st)
-        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
-            print("  software renderer under 30 fps: frame timing reported, not enforced")
+        if probe:
+            self.check_photosensitive(page.evaluate("__dive.luma()"))
         else:
-            self.check_frames(st)
-            self.check_input(st)
-        self.assertTrue(st["capLag"], "caption timing should be measured")
-        for lag in st["capLag"]:
-            self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
-            self.assertLessEqual(lag, CAPTION_LATE_MS)
-        self.check_photosensitive(page.evaluate("__dive.luma()"))
+            self.assertEqual(page.evaluate("__dive.luma()")["frames"], [], "the timed run has no probe in its frames")
+            self.report(st)
+            if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+                print("  software renderer under 30 fps: frame timing reported, not enforced")
+            else:
+                self.check_frames(st)
+                self.check_input(st)
+            self.assertTrue(st["capLag"], "caption timing should be measured")
+            for lag in st["capLag"]:
+                self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
+                self.assertLessEqual(lag, CAPTION_LATE_MS)
         self.assertEqual(st["flashes"], [])
         self.assertEqual(self.errors, [])
 
@@ -738,7 +756,6 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         wait_js(page, "!document.fullscreenElement", 3000)
-        ctx.close()
 
     def test_reduced_motion_and_a_short_tap(self):
         ctx, page = self.page(reduced_motion="reduce")
