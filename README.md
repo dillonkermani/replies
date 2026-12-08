@@ -173,7 +173,7 @@ moves to the next decision, O shows the whole map and Esc closes the card, then 
 is closed when it is ticked done, when every question on it has an answer (queued or sent), when
 its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved), or
 when every part `inside` it is closed. Opening or reading an item never closes it, a Respond note
-doesn't, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
+doesn't, nor does picking a way to close it out, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
 The **Maps** list shows each map's closed / total with a small ring before you open it. On the map,
 each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
 item with some of its questions answered shows that share as a ring round its node.
@@ -229,6 +229,19 @@ and report back on). It queues like an answer, one per item, and goes out with t
 now** in the card sends everything queued (⌘/Ctrl+Enter in the box does the same). In the chat it reads
 as "Gateway — please verify, and say what you found:" with your words under it. A sent note stays
 listed on the card, with what the chat did with it, and the box clears for the next one.
+
+**Close it out.** Every item without questions, the Do-now ones above all, has a few ways to finish it,
+picked like a decision. They are the map's own, written from the reply (do its next step, another route
+the reply names, hand it on, check it's done, drop it). When the map gives none, they are **Do it now**
+(its next step; **Follow it up** for a waiting item, **Unblock it** for a blocked one), **Check it's
+done** and **Not needed**. Reference items (tone `info`, such as done work or a system's parts) get
+none unless the map gives them. You can also write your own. In a hand-written map an item takes
+`"close": [{"label", "gist", "recommended"}]`, up to four. `_close` is a reserved question id. If a
+refresh rewords a pick's label, the pick is kept as your own words. A pick queues
+like an answer. **Dispatch now** sends it, with everything else queued, to the chat, which dispatches a
+helper agent (a subagent) for each close-out and reports back. Picking never closes the item: the work
+does, and the chat's next reply marks it done when the map refreshes. An item with questions closes by
+deciding them, so it has no close-out.
 
 #### Make map
 
