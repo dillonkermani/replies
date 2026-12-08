@@ -1082,7 +1082,8 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
 // Learn more: the card explained by Claude, which reads the chat's project (read-only) and the reply the
 // map came from. One request per card at a time; the answer is kept per card (and on the Mac, beside the map)
 // a card the map's refresh rewords (or whose options change) drops what was explained for the old wording
-const lsig=n=>JSON.stringify([n.it.title,n.it.subtitle,n.it.badge,n.it.action,n.it.body,n.it.points,n.it.questions,n.it.closeQ,n.deps.map(p=>p.ref),n.outs.map(p=>p.ref)]);
+const lsig=n=>JSON.stringify([n.it.title,n.it.subtitle,n.it.badge,n.it.action,n.it.body,n.it.points,n.it.links,n.it.questions,n.it.closeQ,n.group.title,n.parts,
+  n.deps.map(p=>p.it.title),n.outs.map(p=>p.it.title)]);
 const lrnOf=n=>{const M=G.map,L=M.lrn||(M.lrn={}),s=lsig(n);let x=L[n.ref];
   if(!x||x.sig!==s){x=L[n.ref]={sig:s,open:false,busy:x?x.busy:false,err:'',data:null,at:''}}return x};
 function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),open=L.open&&!!L.data,refocus=document.activeElement&&document.activeElement.classList.contains('dv-mlag');
@@ -1111,7 +1112,7 @@ async function learn(n,again){const M=G&&G.map,me=G;if(!M)return;const L=lrnOf(n
   let r=null,j=null;try{r=await post('/api/map/learn',JSON.stringify({name:M.name,id:n.ref,again:!!again}),{'Content-Type':'application/json'});j=await r.json()}catch(_){}
   if(G!==me)return;L.busy=false;const cur=M.panel&&M.panel.ref===n.ref?M.panel:null,now=cur?lrnOf(cur):M.lrn[n.ref];
   if(now)now.busy=false;
-  if(now!==L||L.sig!==sig){if(cur)paintLearn(cur);return}   // the card changed while it was being explained: that answer is stale
+  if(now!==L||L.sig!==sig){if(cur){if(now&&now.open&&!now.data)learn(cur,false);else paintLearn(cur)}return}   // the card changed while it was explained: that answer is stale, so an open card asks again
   if(r&&r.ok&&j&&j.learn){L.data=j.learn;L.at=j.at||''}else{L.err=(j&&j.error)||'Couldn’t reach your Mac.';if(!L.data)L.open=false}
   if(cur)paintLearn(cur)}
 MP.lb.addEventListener('click',()=>{const M=G&&G.map;if(M&&M.panel)learn(M.panel,false)});

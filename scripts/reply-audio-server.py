@@ -2353,7 +2353,18 @@ LEARN_DENY = [f"Read(//**/{p})" for p in (
     ".env*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*", ".netrc", ".npmrc",
     ".pypirc", "*credentials*", ".git-credentials", "*secret*", "*.keychain*", "*.tfvars", "kubeconfig*")] + [
     f"Read({p})" for p in ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.kube/**", "~/.docker/**", "~/.config/**",
-                           "~/.claude/projects/**")]
+                           "~/.claude/projects/**", "~/.claude.json", "~/.claude/settings*.json", "~/.*_history",
+                           "~/Library/**")]
+
+
+def _learn_folder(chat):
+    """The folder the model may read for a chat: where the chat works, if it's a real project. Never the
+    home folder, or one above it (a chat started in ~ would open all of it), so those get no tools."""
+    folder = resume_cwd(chat) if chat else ""
+    if not folder or not os.path.isdir(folder):
+        return ""
+    real, home = os.path.realpath(folder), os.path.realpath(os.path.expanduser("~"))
+    return "" if home == real or home.startswith(real.rstrip(os.sep) + os.sep) or real == os.sep else folder
 _learning = set()
 _learning_lock = threading.Lock()
 
@@ -2516,8 +2527,7 @@ def learn_map(name, item_id, again=False):
                 prompt = fh.read()
         except OSError:
             return 500, {"error": "The Learn more prompt is missing from this install."}
-        folder = resume_cwd(m["chat"]) if m.get("chat") else ""
-        folder = folder if folder and os.path.isdir(folder) else ""
+        folder = _learn_folder(m.get("chat"))
         parts = [f"<map>\n{json.dumps({'title': m.get('title', ''), 'summary': m.get('summary', '')}, ensure_ascii=False)}\n</map>",
                  f"<card>\n{json.dumps(card, ensure_ascii=False)}\n</card>"]
         text = _map_reply(name, m)
@@ -2539,6 +2549,8 @@ def learn_map(name, item_id, again=False):
             keep = sorted(saved, key=lambda k: str(saved[k].get("at") or ""), reverse=True)[:LEARN_MAX_SAVED - 1]
             saved = {k: saved[k] for k in keep}
             saved[item_id] = {"sig": sig, "at": at, "learn": learn}
+            while len(saved) > 1 and len(json.dumps(saved).encode()) > MAP_MAX_BYTES:  # oldest go first
+                saved.pop(keep.pop())
             write_json(os.path.join(MAPS_DIR, name + ".learn.json"), saved)
         return 200, {"learn": learn, "at": at, "fresh": True}
     finally:

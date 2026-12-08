@@ -2281,6 +2281,36 @@ class MapDecisions(unittest.TestCase):
         with open(os.path.join(self.maps, "shed.learn.json")) as fh:
             self.assertEqual(sorted(json.load(fh)), ["paint", "plain"], "an item the map dropped loses its explanation")
 
+    def test_learn_more_never_opens_the_home_folder_and_keeps_only_the_newest_explanations(self):
+        """A chat started in ~ (or above it) is explained without tools; a map keeps its newest explanations."""
+        import time
+        home = os.path.realpath(os.path.join(self.home, "me"))
+        os.makedirs(os.path.join(home, "proj"))
+        proj = os.path.join(self.home, "projects", "-me")
+        os.makedirs(proj)
+        self.put("shed", self.MAP)
+        calls = []
+
+        def run(args, **kw):
+            calls.append((args, kw))
+            return mock.Mock(returncode=0, stdout=json.dumps({"what": f"Answer {len(calls)}"}), stderr="")
+        learn = lambda item: self.call("/api/map/learn", {"name": "shed", "id": item})
+        with mock.patch.dict(os.environ, {"HOME": home}), mock.patch.dict(server._cwds, clear=True), \
+                mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            for cwd, tools in ((home, ""), (os.path.dirname(home), ""), ("/", ""), (os.path.join(home, "proj"), "Read,Grep,Glob")):
+                with open(os.path.join(proj, self.CHAT + ".jsonl"), "w") as fh:
+                    fh.write(json.dumps({"type": "user", "cwd": cwd}) + "\n")
+                server._cwds.clear()
+                self.assertEqual(self.call("/api/map/learn", {"name": "shed", "id": "plain", "again": True})[0], 200)
+                args = calls[-1][0]
+                self.assertEqual(args[args.index("--tools") + 1], tools, cwd)
+            with mock.patch.object(server, "LEARN_MAX_SAVED", 2):
+                for item in ("roof", "paint"):
+                    time.sleep(1.1)  # explanations are timed to the second
+                    self.assertEqual(learn(item)[0], 200)
+        with open(os.path.join(self.maps, "shed.learn.json")) as fh:
+            self.assertEqual(sorted(json.load(fh)), ["paint", "roof"], "the oldest goes first")
+
     def test_layers_nest_parts_with_ids_unique_across_them_and_parts_close_their_holder(self):
         deep = lambda d: {"groups": [{"id": "g", "items": [dict({"id": f"l{d}", "title": f"Layer {d}"}, **({"inside": deep(d + 1)} if d < 6 else {}))]}]}
         m = {"title": "Layers", "chat": self.CHAT, "groups": [{"id": "top", "title": "Top", "items": [
