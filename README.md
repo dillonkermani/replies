@@ -9,7 +9,7 @@ Answer by typing or talking, from your Mac or your phone.
 - **Listen instead of read:** each reply is rewritten as a 30 to 90 second spoken summary, voiced on your Mac.
 - **Answer from anywhere:** tap an option on a question card, type, or tap the mic and talk. Your answer is typed into the chat for you.
 - **Phone access** over your own [Tailscale](https://tailscale.com) network. Nothing is put on the public internet.
-- **A to-do list** above the feed that Claude can keep up to date from your chats.
+- **A to-do list** above the feed that Claude can keep up to date from your chats. A long list scrolls inside its card, so the replies still show on the first screen.
 - **Dive:** hold a reply's play button until it locks, then let go. The reply opens full screen as a map you can put on a projector: its points in the order they're spoken, then its open to-dos and questions with their options branching off. The voice walks the map, and you can step, jump, explore and decide on it.
 
 ## Install

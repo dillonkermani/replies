@@ -4528,6 +4528,8 @@ body.chatv #todo{display:none}
 .td .tbar i{display:block;height:100%;background:var(--ok);transition:width .3s ease}
 .td .cnt{margin-left:auto;color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
 .tdb{padding:0 14px 10px}
+/* a long list scrolls inside its card, so the replies below still show on the first screen */
+.tdm{max-height:min(34vh,380px);overflow-y:auto;overscroll-behavior:contain;margin-right:-6px;padding-right:6px}
 .tdn{color:var(--muted);font-size:12px;margin:0 0 4px}
 .tds{margin-top:6px}
 .tds>summary{list-style:none;cursor:pointer;font-size:12px;font-weight:650;text-transform:uppercase;
