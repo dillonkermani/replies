@@ -2215,9 +2215,14 @@ class MapDecisions(unittest.TestCase):
             args, kw = calls[0]
             self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
             self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
-            deny = json.loads(args[args.index("--settings") + 1])["permissions"]["deny"]
-            self.assertIn("Read(**/.env*)", deny)
-            self.assertIn("Read(~/.ssh/**)", deny)
+            self.assertIn("--restricted", args, "file tools confined to the chat's folder")
+            self.assertNotIn("--allowedTools", args, "a bare allow rule would open reads outside the folder")
+            perms = json.loads(args[args.index("--settings") + 1])["permissions"]
+            self.assertTrue(perms["blockReadsOutsideWorkingDirectories"])
+            self.assertIn("Read(//**/.env*)", perms["deny"], "anchored at the root, so it holds in any folder")
+            self.assertIn("Read(~/.ssh/**)", perms["deny"])
+            self.assertIn(f"Read(/{os.path.dirname(server.ROOT)}/**)", perms["deny"], "never this plugin's own data or key")
+            self.assertFalse([d for d in perms["deny"] if not d.startswith("Read(")], "Grep and Glob rules are never matched")
             self.assertEqual(kw["cwd"], work, "it reads the folder the chat works in")
             card = json.loads(kw["input"].split("<card>")[1].split("</card>")[0])
             self.assertEqual(card["blocks"], ["No decisions here"])
@@ -2242,6 +2247,19 @@ class MapDecisions(unittest.TestCase):
             self.assertEqual(args[args.index("--tools") + 1], "", "no project folder, no tools")
             self.assertNotIn("--permission-mode", args)
             self.assertIn("<project>none", kw["input"])
+
+            with open(os.path.join(self.maps, "shed.learn.json")) as fh:
+                saved = json.load(fh)
+            saved["roof"]["learn"]["how"] = "not a list"
+            saved["roof"]["learn"]["options"].append({"label": "Thatch"})
+            server.write_json(os.path.join(self.maps, "shed.learn.json"), saved)
+            code, kept = learn({"id": "roof"})
+            self.assertEqual((code, kept["fresh"], kept["learn"]["how"]), (200, False, []), "a saved answer is cleaned again")
+            self.assertEqual([o["label"] for o in kept["learn"]["options"]], ["Felt", "Metal"])
+            with mock.patch.object(server, "_learning", {"shed/paint"}):
+                self.assertEqual(learn({"id": "paint"})[0], 409, "one at a time per card")
+            with mock.patch.object(server, "_learning", {"a/b", "c/d"}):
+                self.assertEqual(learn({"id": "paint"})[0], 429, "two at a time in all")
 
             n = len(calls)
             for body in ({"id": "nope"}, {"id": 3}, {"id": "roof", "again": "yes"}):

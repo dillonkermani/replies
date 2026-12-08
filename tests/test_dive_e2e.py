@@ -1446,6 +1446,24 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "document.querySelector('.dv-mlst').textContent==='Explaining again…'", 3000)
         wait_js(page, "document.querySelector('.dv-mlst').textContent===''", 15000)
         self.assertEqual(asked(), 2, "Explain again asks afresh")
+        page.focus(".dv-mlag")
+        page.keyboard.press("Enter")
+        wait_js(page, "document.querySelector('.dv-mlst').textContent==='Explaining again…'", 3000)
+        wait_js(page, "document.querySelector('.dv-mlst').textContent===''", 15000)
+        self.assertEqual(asked(), 3, "Enter on Explain again asks again")
+        self.assertTrue(page.evaluate("document.activeElement.classList.contains('dv-mlag')"), "focus stays on Explain again")
+        # the chat's next reply rewords the card: the open page drops what was explained for the old wording
+        with open(os.path.join(maps, name + ".json")) as fh:
+            m = json.load(fh)
+        m["groups"][0]["items"][1]["action"] = "Draft the notes from the merged PRs"
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump(m, fh)
+        wait_js(page, "document.querySelector('.dv-mlo').hidden&&document.querySelector('.dv-mlbl').textContent==='Learn more'", 15000)
+        self.assertEqual(text(".dv-mpn span"), ["Draft the notes from the merged PRs"])
+        n = asked()
+        page.click(".dv-mlb")
+        page.wait_for_selector(".dv-mlo:not([hidden]) h3", timeout=15000)
+        self.assertEqual(asked(), n + 1, "the reworded card is explained afresh")
         ctx.close()
     def test_layers_respond_notes_and_live_updates(self):
         """An item with parts steps inside to its own map and back up; every card takes a Reply, Ask or

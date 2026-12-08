@@ -2345,10 +2345,15 @@ LEARN_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "le
 LEARN_TIMEOUT = 300
 LEARN_MAX = 2  # explanations at once, across all maps; one per card
 LEARN_TOOLS = "Read,Grep,Glob"
-LEARN_DENY = [f"{t}({p})" for t in ("Read", "Grep", "Glob") for p in (
-    "**/.env*", "**/*.pem", "**/*.key", "**/*.p12", "**/*.pfx", "**/id_rsa*", "**/id_ed25519*", "**/id_ecdsa*",
-    "**/.netrc", "**/.npmrc", "**/.pypirc", "**/credentials*", "**/*secret*", "**/*.keychain*",
-    "~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.kube/**", "~/.docker/**", "~/.config/gh/**")]
+LEARN_MAX_SAVED = 15  # explanations kept per map, newest first, so the file stays under MAP_MAX_BYTES
+# Reads are confined to the chat's folder (--restricted and blockReadsOutsideWorkingDirectories); inside it,
+# key, secret and credential files are refused too. `//` anchors a pattern at the filesystem root, so it
+# holds wherever the folder is. Grep and Glob honour Read denies; their own rules are never matched.
+LEARN_DENY = [f"Read(//**/{p})" for p in (
+    ".env*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*", ".netrc", ".npmrc",
+    ".pypirc", "*credentials*", ".git-credentials", "*secret*", "*.keychain*", "*.tfvars", "kubeconfig*")] + [
+    f"Read({p})" for p in ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.kube/**", "~/.docker/**", "~/.config/**",
+                           "~/.claude/projects/**")]
 _learning = set()
 _learning_lock = threading.Lock()
 
@@ -2448,12 +2453,13 @@ def _learn_claude(prompt, user_input, folder):
     env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV and not k.startswith("CMUX_")}
     env["REPLY_AUDIO_CHILD"] = "1"
     tools = LEARN_TOOLS if folder else ""
-    settings = {"disableAllHooks": True, "permissions": {"deny": LEARN_DENY}}
+    deny = LEARN_DENY + [f"Read(/{os.path.dirname(ROOT)}/**)"]  # this plugin's own data and key
+    settings = {"disableAllHooks": True, "permissions": {"blockReadsOutsideWorkingDirectories": True, "deny": deny}}
     args = [CLAUDE, "-p", "--model", map_model(), "--tools", tools, "--strict-mcp-config",
             "--disable-slash-commands", "--no-session-persistence", "--safe-mode",
             "--settings", json.dumps(settings), "--system-prompt", prompt]
-    if folder:
-        args[4:4] = ["--allowedTools", LEARN_TOOLS, "--permission-mode", "dontAsk"]
+    if folder:  # no allow rule: in dontAsk, reads in the working folder run and everything else is refused
+        args[4:4] = ["--restricted", "--permission-mode", "dontAsk"]
     try:
         res = subprocess.run(args, input=user_input, capture_output=True, text=True, timeout=LEARN_TIMEOUT,
                              cwd=folder or os.path.dirname(ROOT), env=env)
@@ -2491,10 +2497,12 @@ def learn_map(name, item_id, again=False):
     if card is None:
         return 400, {"error": "Bad request."}
     sig = hashlib.sha256(json.dumps(card, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]
+    labels = {o["label"] for q in card.get("decisions", []) for o in q["options"]} | {o["label"] for o in card.get("close_out", [])}
     with _maps_lock:
         had = _learn_saved(name).get(item_id)
-    if not again and isinstance(had, dict) and had.get("sig") == sig and isinstance(had.get("learn"), dict):
-        return 200, {"learn": had["learn"], "at": had.get("at"), "fresh": False}
+    kept = clean_learn(had.get("learn"), labels) if isinstance(had, dict) and had.get("sig") == sig else None
+    if not again and kept:
+        return 200, {"learn": kept, "at": had.get("at"), "fresh": False}
     key = name + "/" + item_id
     with _learning_lock:
         if key in _learning:
@@ -2520,7 +2528,6 @@ def learn_map(name, item_id, again=False):
         if out is None:
             return 504 if why == "timeout" else 502, {
                 "error": "Explaining this took too long." if why == "timeout" else "Couldn't reach Claude to explain this."}
-        labels = {o["label"] for q in card.get("decisions", []) for o in q["options"]} | {o["label"] for o in card.get("close_out", [])}
         learn = clean_learn(_map_from_model(out), labels)
         if not learn:
             return 502, {"error": "Claude's answer wasn't a usable explanation. Try again."}
@@ -2528,7 +2535,9 @@ def learn_map(name, item_id, again=False):
         os.makedirs(MAPS_DIR, exist_ok=True)
         with _maps_lock:
             ids, saved = _map_ids(read_map(name) or m), _learn_saved(name)
-            saved = {k: v for k, v in saved.items() if k in ids}  # explanations of items the map dropped go
+            saved = {k: v for k, v in saved.items() if k in ids and k != item_id and isinstance(v, dict)}  # dropped items go
+            keep = sorted(saved, key=lambda k: str(saved[k].get("at") or ""), reverse=True)[:LEARN_MAX_SAVED - 1]
+            saved = {k: saved[k] for k in keep}
             saved[item_id] = {"sig": sig, "at": at, "learn": learn}
             write_json(os.path.join(MAPS_DIR, name + ".learn.json"), saved)
         return 200, {"learn": learn, "at": at, "fresh": True}

@@ -327,6 +327,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mlo .dv-mlsrc{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--m-mute,#9AA4B2)}
 .dv-mlo .dv-mlft{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--m-dim,#6b7686)}
 #dive .dv-mlo .dv-mlag{min-height:36px;padding:3px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;color:var(--m-ink,#ECECEC);font:inherit;font-size:13px;cursor:pointer}
+#dive .dv-mlo .dv-mlag[aria-disabled=true]{opacity:.5;cursor:progress}
 .dv-mpnx[hidden]{display:none}
 .dv-mp .dv-mqs{margin-top:4px;gap:0}
 .dv-mp .dv-mclose[hidden]{display:none}
@@ -1005,10 +1006,10 @@ function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
   if(a==='hide'){setHide(!M.hide);return}
   if(a==='up'){if(M.path.length)goUp();return}
   if(a==='link'){copyMapLink();return}
-  if(a==='learn'){if(M.panel)learn(M.panel,false);return}
   if(M.tour&&!M.panel){if(a==='r'||a==='d'||a==='space'||a==='ok'||a==='next'){if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)}
     else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
   if(M.fill){const f=M.fill;M.fill=null;f()}   // a card waiting to wipe in is filled now, so a key acts on what it shows
+  if(a==='learn'){if(M.panel)learn(M.panel,false);return}
   if(a==='best'||a==='bestback'){nextDecision(a==='best'?1:-1);return}
   if(a==='gnext'||a==='gprev'){const gs=R.groupsV;if(!gs.length)return;const cur=R.focus?R.focus.group:R.fgroup,i=gs.indexOf(cur),d=a==='gnext'?1:-1;
     rFocusGroup(gs[i<0?(d>0?0:gs.length-1):(i+d+gs.length)%gs.length]);return}
@@ -1080,8 +1081,11 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
   H.help.classList.add('gone');G.dirty=true}
 // Learn more: the card explained by Claude, which reads the chat's project (read-only) and the reply the
 // map came from. One request per card at a time; the answer is kept per card (and on the Mac, beside the map)
-const lrnOf=n=>{const M=G.map,L=M.lrn||(M.lrn={});return L[n.ref]||(L[n.ref]={open:false,busy:false,err:'',data:null,at:''})};
-function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),open=L.open&&!!L.data;
+// a card the map's refresh rewords (or whose options change) drops what was explained for the old wording
+const lsig=n=>JSON.stringify([n.it.title,n.it.subtitle,n.it.badge,n.it.action,n.it.body,n.it.points,n.it.questions,n.it.closeQ,n.deps.map(p=>p.ref),n.outs.map(p=>p.ref)]);
+const lrnOf=n=>{const M=G.map,L=M.lrn||(M.lrn={}),s=lsig(n);let x=L[n.ref];
+  if(!x||x.sig!==s){x=L[n.ref]={sig:s,open:false,busy:x?x.busy:false,err:'',data:null,at:''}}return x};
+function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),open=L.open&&!!L.data,refocus=document.activeElement&&document.activeElement.classList.contains('dv-mlag');
   MP.lb.setAttribute('aria-expanded',String(L.open));MP.lb.setAttribute('aria-busy',String(L.busy));
   MP.lb.querySelector('.dv-mlbl').textContent=L.open&&L.data?'Hide the explainer':'Learn more';
   MP.lst.textContent=L.busy?(L.data?'Explaining again…':'Reading the project…'):L.err||(L.data&&!L.open?'Ready':'');
@@ -1098,16 +1102,18 @@ function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),
     out.push(h('The options'),ul)}
   if(d.pick)out.push(h('Claude would pick'),mk('p','dv-mlpk',d.pick));
   if(d.sources.length){const ul=mk('ul','dv-mlsrc');for(const t of d.sources)ul.append(mk('li','',t));out.push(h('Where it looked'),ul)}
-  const ft=mk('div','dv-mlft'),ag=mk('button','dv-mlag','Explain again');ag.type='button';ag.disabled=L.busy;ag.addEventListener('click',()=>learn(n,true));
+  const ft=mk('div','dv-mlft'),ag=mk('button','dv-mlag','Explain again');ag.type='button';ag.setAttribute('aria-disabled',String(L.busy));ag.addEventListener('click',()=>learn(n,true));
   ft.append(ag,mk('span','',L.at?'Explained '+new Date(L.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));out.push(ft);
-  MP.lo.replaceChildren(...out)}
-async function learn(n,again){const M=G&&G.map,me=G;if(!M)return;const L=lrnOf(n);
+  MP.lo.replaceChildren(...out);if(refocus)ag.focus({preventScroll:true})}
+async function learn(n,again){const M=G&&G.map,me=G;if(!M)return;const L=lrnOf(n),sig=L.sig;
   if(!again&&L.data){L.open=!L.open;paintLearn(n);return}
   L.open=true;if(L.busy){paintLearn(n);return}L.busy=true;L.err='';paintLearn(n);
   let r=null,j=null;try{r=await post('/api/map/learn',JSON.stringify({name:M.name,id:n.ref,again:!!again}),{'Content-Type':'application/json'});j=await r.json()}catch(_){}
-  if(G!==me)return;L.busy=false;
+  if(G!==me)return;L.busy=false;const cur=M.panel&&M.panel.ref===n.ref?M.panel:null,now=cur?lrnOf(cur):M.lrn[n.ref];
+  if(now)now.busy=false;
+  if(now!==L||L.sig!==sig){if(cur)paintLearn(cur);return}   // the card changed while it was being explained: that answer is stale
   if(r&&r.ok&&j&&j.learn){L.data=j.learn;L.at=j.at||''}else{L.err=(j&&j.error)||'Couldn’t reach your Mac.';if(!L.data)L.open=false}
-  paintLearn(n)}
+  if(cur)paintLearn(cur)}
 MP.lb.addEventListener('click',()=>{const M=G&&G.map;if(M&&M.panel)learn(M.panel,false)});
 function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt);flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
