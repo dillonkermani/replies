@@ -821,9 +821,11 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertTrue(scrolls, "the list scrolls inside its card")
         self.assertLess(feed, 800, "the replies start on the first screen")
         self.assertLess(card, feed)
+        inside = """(t=>{const r=[...document.querySelectorAll('.tdi')].find(e=>e.textContent.includes(t)).getBoundingClientRect(),
+            b=document.querySelector('.tdm').getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1})"""
+        self.assertFalse(page.evaluate(inside + "('Item 79')"), "the last item starts out of view")
         page.evaluate("document.querySelector('.tdm').scrollTop = 1e6")
-        last = page.locator(".tdi", has_text="Item 79")
-        self.assertTrue(last.is_visible(), "every item can still be reached")
+        self.assertTrue(page.evaluate(inside + "('Item 79')"), "every item can still be reached")
         ctx.close()
 
     def map_page(self, url, init=None):
