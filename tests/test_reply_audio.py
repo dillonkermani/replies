@@ -2164,6 +2164,7 @@ class MapDecisions(unittest.TestCase):
             '3. Fit a tap — close it out: "Reuse the old tap"',
             server.MAP_SEND_FOOT_CLOSE]))
         self.assertIn("dispatch a subagent", server.MAP_SEND_FOOT_CLOSE)
+
         # a refresh rewords the map's ways: a pick is kept, as words, not dropped
         self.answer({"item": "door", "q": "_close", "choice": ["Ask Sam to hang it"]})
         m["groups"][0]["items"][3]["close"] = [{"label": "Hang it today"}, {"label": "Leave it off"}]
@@ -2175,6 +2176,92 @@ class MapDecisions(unittest.TestCase):
         wait["groups"][0]["items"][3].pop("close")
         self.put("shed", wait)
         self.assertEqual(self.get_map("shed")[1]["groups"][0]["items"][3]["close"][0]["label"], "Follow it up")
+
+    def test_learn_more_explains_a_card_from_its_project_read_only_and_keeps_the_answer(self):
+        """POST /api/map/learn: the real handler and cleaner; only the model call (subprocess.run) is replaced."""
+        work = os.path.join(self.home, "work")
+        os.makedirs(work)
+        proj = os.path.join(self.home, "projects", "-work")
+        os.makedirs(proj)
+        with open(os.path.join(proj, self.CHAT + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "user", "cwd": work}) + "\n")
+        server.write_json(os.path.join(self.root, "20991231-235959-abcdef.json"), {
+            "kind": "reply", "created": 1, "session_id": self.CHAT, "script": "The shed roof needs a choice before winter."})
+        m = json.loads(json.dumps(self.MAP))
+        m["groups"][0]["items"][2]["after"] = ["roof"]
+        self.put("shed", m)
+        model = {"what": "The roof keeps the shed dry.", "how": ["Rafters carry it", "", 7], "parts": [{"name": "rafters", "role": "hold it"}, {"why": "no name"}],
+                 "needs": [{"name": "Timber order", "why": "rafters first"}], "unblocks": [{"name": "Paint", "why": "paint goes on last"}],
+                 "ask": "How long the roof should last for its cost.", "pick": "Felt, for now.", "sources": ["shed/plan.md:4"],
+                 "options": [{"label": "Felt", "when": "pick this when cost matters", "cost": "ten years"}, {"label": "Felt", "when": "again"},
+                             {"label": "Thatch", "when": "not an option on the card"}, {"label": "Metal", "when": "you want it to last"}]}
+        calls = []
+        reply = [json.dumps(model)]
+
+        def run(args, **kw):
+            calls.append((args, kw))
+            return mock.Mock(returncode=0, stdout="Here it is:\n" + reply[0], stderr="")
+        learn = lambda body: self.call("/api/map/learn", dict({"name": "shed"}, **body))
+        with mock.patch.dict(server._cwds, clear=True), mock.patch.object(server.subprocess, "run", side_effect=run), \
+                contextlib.redirect_stderr(io.StringIO()):
+            code, out = learn({"id": "roof"})
+            self.assertEqual(code, 200, out)
+            self.assertTrue(out["fresh"])
+            got = out["learn"]
+            self.assertEqual(got["how"], ["Rafters carry it"])
+            self.assertEqual(got["parts"], [{"name": "rafters", "why": "hold it"}], "a part needs a name")
+            self.assertEqual([o["label"] for o in got["options"]], ["Felt", "Metal"], "only the card's own options, once each")
+            self.assertEqual(got["options"][0], {"label": "Felt", "when": "pick this when cost matters", "cost": "ten years"})
+            args, kw = calls[0]
+            self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
+            self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
+            deny = json.loads(args[args.index("--settings") + 1])["permissions"]["deny"]
+            self.assertIn("Read(**/.env*)", deny)
+            self.assertIn("Read(~/.ssh/**)", deny)
+            self.assertEqual(kw["cwd"], work, "it reads the folder the chat works in")
+            card = json.loads(kw["input"].split("<card>")[1].split("</card>")[0])
+            self.assertEqual(card["blocks"], ["No decisions here"])
+            self.assertEqual(card["decisions"][0]["question"], "Which roof should the shed get?")
+            self.assertIn("The shed roof needs a choice before winter.", kw["input"].split("<reply>")[1])
+            self.assertIn(f"<project>{work}</project>", kw["input"])
+
+            code, again = learn({"id": "roof"})
+            self.assertEqual((code, again["fresh"], again["learn"], len(calls)), (200, False, got, 1), "an unchanged card comes back at once")
+            self.assertTrue(learn({"id": "roof", "again": True})[1]["fresh"])
+            self.assertEqual(len(calls), 2, "Explain again asks afresh")
+            m["groups"][0]["items"][0]["questions"][0]["question"] = "Which roof, now that winter is close?"
+            self.put("shed", m)
+            self.assertTrue(learn({"id": "roof"})[1]["fresh"], "a reworded card is explained afresh")
+
+            os.remove(os.path.join(proj, self.CHAT + ".jsonl"))
+            server._cwds.clear()
+            code, plain = learn({"id": "plain"})
+            self.assertEqual(code, 200)
+            self.assertEqual((plain["learn"]["options"], plain["learn"]["ask"], plain["learn"]["pick"]), ([], "", ""), "no options, no choice")
+            args, kw = calls[-1]
+            self.assertEqual(args[args.index("--tools") + 1], "", "no project folder, no tools")
+            self.assertNotIn("--permission-mode", args)
+            self.assertIn("<project>none", kw["input"])
+
+            n = len(calls)
+            for body in ({"id": "nope"}, {"id": 3}, {"id": "roof", "again": "yes"}):
+                self.assertEqual(learn(body)[0], 400, body)
+            self.assertEqual(self.call("/api/map/learn", {"name": "nothing", "id": "roof"})[0], 404)
+            self.assertEqual(len(calls), n, "a bad request never reaches the model")
+            reply[0] = "I couldn't work it out."
+            self.assertEqual(learn({"id": "paint"})[0], 502)
+        with mock.patch.object(server.subprocess, "run", side_effect=subprocess.TimeoutExpired("claude", 1)), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(learn({"id": "paint"})[0], 504)
+        with open(os.path.join(self.maps, "shed.learn.json")) as fh:
+            self.assertEqual(sorted(json.load(fh)), ["plain", "roof"], "only answers that worked are kept")
+        m["groups"][0]["items"] = m["groups"][0]["items"][1:]
+        self.put("shed", m)
+        with mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            reply[0] = json.dumps(model)
+            self.assertEqual(learn({"id": "paint"})[0], 200)
+        with open(os.path.join(self.maps, "shed.learn.json")) as fh:
+            self.assertEqual(sorted(json.load(fh)), ["paint", "plain"], "an item the map dropped loses its explanation")
 
     def test_layers_nest_parts_with_ids_unique_across_them_and_parts_close_their_holder(self):
         deep = lambda d: {"groups": [{"id": "g", "items": [dict({"id": f"l{d}", "title": f"Layer {d}"}, **({"inside": deep(d + 1)} if d < 6 else {}))]}]}

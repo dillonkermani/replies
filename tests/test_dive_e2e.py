@@ -411,6 +411,15 @@ def flash_rate(frames):
     return worst, where, segs, screen
 
 
+LEARNED = {"what": "Release notes tell users what changed in this train.",
+           "how": ["Merged PRs carry a changelog line", "The notes script gathers them"],
+           "parts": [{"name": "scripts/notes.py", "role": "builds the notes from PR titles"}],
+           "needs": [{"name": "Ship it", "why": "notes describe what merged"}],
+           "options": [{"label": "Draft them now", "when": "pick this when the train is merged", "cost": "an hour of writing"},
+                       {"label": "Hand to Sam", "when": "Sam is around", "cost": "waits on Sam"}],
+           "ask": "Who writes the notes, and when.", "pick": "Draft them now: the train is merged.",
+           "sources": ["scripts/notes.py:12"]}
+
 class FlashDetector(unittest.TestCase):
     """The flash analysis on synthetic frames (via pixel_marks): what it must catch and must not."""
 
@@ -504,9 +513,13 @@ class DiveEndToEnd(unittest.TestCase):
         cls.made = os.path.join(cls.tmp, "made-map.json")
         with open(cls.made, "w") as fh:
             json.dump(MADE_MAP, fh)
+        cls.learned = os.path.join(cls.tmp, "learned.json")
+        with open(cls.learned, "w") as fh:
+            json.dump(LEARNED, fh)
         for tool, script in (("tmux", "exit 1\n"),
                              ("claude", 'for a in "$@"; do if [ "$a" = "-p" ]; then cat >"$0.in"; sleep 1; '
-                                        f'cat "{cls.made}"; exit 0; fi; done\nexit 1\n')):
+                                        f'if grep -q "<card>" "$0.in"; then echo x >>"$0.learns"; cat "{cls.learned}"; '
+                                        f'else cat "{cls.made}"; fi; exit 0; fi; done\nexit 1\n')):
             with open(os.path.join(fake, tool), "w") as fh:
                 fh.write("#!/bin/sh\n" + script)
             os.chmod(os.path.join(fake, tool), 0o755)
@@ -1367,6 +1380,73 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+
+    def test_learn_more_explains_a_card_and_when_to_pick_each_option(self):
+        """Learn more on a card asks Claude (here a stand-in) to explain it: what it is, how it works, what
+        it's made of, and when to pick each of its options. The answer is kept beside the map, so the card
+        shows it again at once, even after a reload; Explain again asks afresh."""
+        name, maps = "learn-card", os.path.join(self.data, "maps")
+        learns = os.path.join(self.fake, "claude.learns")
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".learn.json")] + [learns]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+        cleanup()
+        self.addCleanup(cleanup)
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Release train", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "now", "title": "Do now", "tone": "go", "items": [
+                    {"id": "ship", "title": "Ship it", "action": "Merge the change"},
+                    {"id": "notes", "title": "Write release notes", "action": "Draft the notes", "after": ["ship"], "close": [
+                        {"label": "Draft them now", "recommended": True, "gist": "From the merged PRs"},
+                        {"label": "Hand to Sam", "gist": "Sam owns the changelog"}]}]}]}, fh)
+
+        def asked():
+            if not os.path.exists(learns):
+                return 0
+            with open(learns) as fh:
+                return len(fh.readlines())
+        text = lambda sel: page.evaluate(f"[...document.querySelectorAll({json.dumps(sel)})].map(e=>e.textContent)")
+        ctx, page = self.map_page(f"/#map={name}")
+        self.click_ref(page, "notes")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mlb")
+        self.assertEqual(text(".dv-mlbl"), ["Learn more"])
+        self.assertTrue(page.evaluate("!!(document.querySelector('.dv-mlearn').compareDocumentPosition(document.querySelector('.dv-mqs'))&4)"),
+                        "it sits above the options it explains")
+        page.click(".dv-mlb")
+        wait_js(page, "document.querySelector('.dv-mlst').textContent==='Reading the project…'", 3000)
+        page.wait_for_selector(".dv-mlo:not([hidden]) h3", timeout=15000)
+        self.assertEqual(text(".dv-mlo h3"), ["What it is", "How it works", "Made of", "Depends on", "The choice",
+                                              "The options", "Claude would pick", "Where it looked"])
+        self.assertEqual(text(".dv-mlop li b"), ["Draft them now", "Hand to Sam"])
+        self.assertEqual(text(".dv-mlop li:first-child span"),
+                         ["Pick it when the train is merged", "Cost: an hour of writing"])
+        self.assertEqual(text(".dv-mlbl"), ["Hide the explainer"])
+        with open(os.path.join(self.fake, "claude.in")) as fh:
+            sent = fh.read()
+        card = json.loads(sent.split("<card>")[1].split("</card>")[0])
+        self.assertEqual((card["waits_for"], [o["label"] for o in card["close_out"]]), (["Ship it"], ["Draft them now", "Hand to Sam"]))
+        self.assertEqual(asked(), 1)
+        page.click(".dv-mlb")
+        self.assertTrue(page.is_hidden(".dv-mlo"))
+        self.assertEqual((text(".dv-mlbl"), text(".dv-mlst")), (["Learn more"], ["Ready"]))
+        page.keyboard.press("i")
+        page.wait_for_selector(".dv-mlo:not([hidden]) h3")
+        self.assertEqual(asked(), 1, "shown again without asking again")
+        page.reload()
+        self.wait_map(page)
+        self.click_ref(page, "notes")
+        page.click(".dv-mp:not([hidden]) .dv-mlb")
+        page.wait_for_selector(".dv-mlo:not([hidden]) h3", timeout=3000)
+        self.assertEqual(asked(), 1, "kept beside the map: an unchanged card comes back at once")
+        page.click(".dv-mlag")
+        wait_js(page, "document.querySelector('.dv-mlst').textContent==='Explaining again…'", 3000)
+        wait_js(page, "document.querySelector('.dv-mlst').textContent===''", 15000)
+        self.assertEqual(asked(), 2, "Explain again asks afresh")
+        ctx.close()
     def test_layers_respond_notes_and_live_updates(self):
         """An item with parts steps inside to its own map and back up; every card takes a Reply, Ask or
         Verify note that goes to the chat; and a map rewritten on the Mac redraws in the open page,

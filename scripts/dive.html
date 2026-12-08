@@ -308,6 +308,25 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-msk{margin:8px 0 4px}
 .dv-msent{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--m-mute,#a3aec1);overflow-wrap:anywhere}
 .dv-mpin[hidden],.dv-msent[hidden]{display:none}
+#dive .dv-mlb{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;
+  color:var(--m-ink,#ECECEC);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
+#dive .dv-mlb::before{content:"?";flex:none;align-self:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--dv-tone,var(--m-down,#58C4DD));color:var(--dv-tone,var(--m-down,#58C4DD));font-size:11.5px;line-height:16px;text-align:center}
+#dive .dv-mlb[aria-expanded=true]{border-color:var(--dv-tone,var(--m-down,#58C4DD))}
+#dive .dv-mlb[aria-busy=true]{cursor:progress}
+#dive .dv-mlst{margin-left:auto;font-weight:500;font-size:12.5px;color:var(--m-mute,#9AA4B2);text-align:right}
+.dv-mlo{margin:12px 0 0;padding:0 0 2px 12px;border-left:2px solid var(--dv-tone,var(--m-down,#58C4DD))}
+.dv-mlo[hidden]{display:none}
+.dv-mlo h3{margin:14px 0 5px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute,#9AA4B2)}
+.dv-mlo h3:first-child{margin-top:0}
+.dv-mlo p{margin:0 0 6px;font-size:14px;line-height:1.55;color:var(--m-body,#C9D1D9);overflow-wrap:anywhere}
+.dv-mlo ol,.dv-mlo ul{margin:0 0 6px;padding-left:18px;font-size:13.5px;line-height:1.5;color:var(--m-body,#C9D1D9);overflow-wrap:anywhere}.dv-mlo li{margin:3px 0}
+.dv-mlo li b{color:var(--m-ink,#ECECEC);font-weight:600}
+.dv-mlo .dv-mlop{list-style:none;padding:0}.dv-mlo .dv-mlop li{margin:0 0 9px}
+.dv-mlo .dv-mlop span{display:block;margin-left:0;font-size:13px;color:var(--m-mute,#9AA4B2)}
+.dv-mlo .dv-mlpk{padding:8px 10px;border-radius:6px;background:var(--m-tint,#ffffff0d);color:var(--m-ink,#ECECEC)}
+.dv-mlo .dv-mlsrc{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--m-mute,#9AA4B2)}
+.dv-mlo .dv-mlft{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:12px;color:var(--m-dim,#6b7686)}
+#dive .dv-mlo .dv-mlag{min-height:36px;padding:3px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;color:var(--m-ink,#ECECEC);font:inherit;font-size:13px;cursor:pointer}
 .dv-mpnx[hidden]{display:none}
 .dv-mp .dv-mqs{margin-top:4px;gap:0}
 .dv-mp .dv-mclose[hidden]{display:none}
@@ -386,6 +405,10 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-mpa"><span>Waits for</span></div>
    <div class="dv-mpu"><span>Blocks</span></div>
    <ul class="dv-mpl"></ul>
+   <section class="dv-mlearn" aria-label="Learn more">
+    <button type="button" class="dv-mlb" aria-expanded="false" title="How this works, what it's made of, what it depends on, and what each option means (I)"><span class="dv-mlbl">Learn more</span><span class="dv-mlst" role="status"></span></button>
+    <div class="dv-mlo" hidden></div>
+   </section>
    <div class="dv-mpin" hidden><button type="button" class="dv-mpib"></button></div>
    <div class="dv-mqs" hidden></div>
    <section class="dv-msay" aria-label="Respond to this item">
@@ -786,7 +809,7 @@ const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCas
 const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),v:f('.dv-mpv'),w:f('.dv-mpw'),i:f('.dv-mpi'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
   n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
-  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib')}})();
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo')}})();
 const SAYP=(()=>{const el=q('.dv-msay'),f=s=>el.querySelector(s);return{el,st:f('.dv-mqst'),k:f('.dv-msk'),sent:f('.dv-msent'),ta:f('.dv-msayt'),send:f('.dv-msend'),x:f('.dv-msx'),hint:f('.dv-mqhint')}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
@@ -982,6 +1005,7 @@ function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
   if(a==='hide'){setHide(!M.hide);return}
   if(a==='up'){if(M.path.length)goUp();return}
   if(a==='link'){copyMapLink();return}
+  if(a==='learn'){if(M.panel)learn(M.panel,false);return}
   if(M.tour&&!M.panel){if(a==='r'||a==='d'||a==='space'||a==='ok'||a==='next'){if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)}
     else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
   if(M.fill){const f=M.fill;M.fill=null;f()}   // a card waiting to wipe in is filled now, so a key acts on what it shows
@@ -1048,12 +1072,43 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
     const pd=n.parts?partsOf(n.it).filter(shut).length:0;MP.in.hidden=!n.parts;
     if(n.parts)MP.inb.replaceChildren(`Step inside: ${n.parts} part${n.parts===1?'':'s'} ›`,mk('span','',`${pd} / ${n.parts} closed`));
     if(M.qpanel!==n){M.qf=0;buildQs(n)}else syncQs();
-    paintDone(n);paintNext();if(fresh)P.el.scrollTop=0};
+    paintLearn(n);paintDone(n);paintNext();if(fresh)P.el.scrollTop=0};
   if(prev===n&&was){fill(false);return}
   ST.morphs.push({kind:'open',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});
   if(was&&!calm())M.fill=()=>fill(true);else{fill(true);M.fill=null}   // switching cards: the new one fills as the old one has wiped out
   reveal(P.el,true,delay,()=>{if(M.fill){const f=M.fill;M.fill=null;f()}});
   H.help.classList.add('gone');G.dirty=true}
+// Learn more: the card explained by Claude, which reads the chat's project (read-only) and the reply the
+// map came from. One request per card at a time; the answer is kept per card (and on the Mac, beside the map)
+const lrnOf=n=>{const M=G.map,L=M.lrn||(M.lrn={});return L[n.ref]||(L[n.ref]={open:false,busy:false,err:'',data:null,at:''})};
+function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),open=L.open&&!!L.data;
+  MP.lb.setAttribute('aria-expanded',String(L.open));MP.lb.setAttribute('aria-busy',String(L.busy));
+  MP.lb.querySelector('.dv-mlbl').textContent=L.open&&L.data?'Hide the explainer':'Learn more';
+  MP.lst.textContent=L.busy?(L.data?'Explaining again…':'Reading the project…'):L.err||(L.data&&!L.open?'Ready':'');
+  MP.lo.hidden=!open;if(!open){MP.lo.replaceChildren();return}
+  const d=L.data,out=[],h=t=>mk('h3','',t),pairs=(a,cls)=>{const ul=mk('ul',cls||'');for(const x of a){const li=mk('li');li.append(mk('b','',x.name));if(x.why)li.append(' — '+x.why);ul.append(li)}return ul};
+  if(d.what)out.push(h('What it is'),mk('p','',d.what));
+  if(d.how.length){const ol=mk('ol');for(const t of d.how)ol.append(mk('li','',t));out.push(h('How it works'),ol)}
+  if(d.parts.length)out.push(h('Made of'),pairs(d.parts));
+  if(d.needs.length)out.push(h('Depends on'),pairs(d.needs));
+  if(d.unblocks.length)out.push(h('Unblocks'),pairs(d.unblocks));
+  if(d.ask)out.push(h('The choice'),mk('p','',d.ask));
+  if(d.options.length){const ul=mk('ul','dv-mlop');for(const o of d.options){const li=mk('li');li.append(mk('b','',o.label));
+      if(o.when)li.append(mk('span','','Pick it when '+o.when.replace(/^pick (this|it) when\s*/i,'')));if(o.cost)li.append(mk('span','','Cost: '+o.cost));ul.append(li)}
+    out.push(h('The options'),ul)}
+  if(d.pick)out.push(h('Claude would pick'),mk('p','dv-mlpk',d.pick));
+  if(d.sources.length){const ul=mk('ul','dv-mlsrc');for(const t of d.sources)ul.append(mk('li','',t));out.push(h('Where it looked'),ul)}
+  const ft=mk('div','dv-mlft'),ag=mk('button','dv-mlag','Explain again');ag.type='button';ag.disabled=L.busy;ag.addEventListener('click',()=>learn(n,true));
+  ft.append(ag,mk('span','',L.at?'Explained '+new Date(L.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));out.push(ft);
+  MP.lo.replaceChildren(...out)}
+async function learn(n,again){const M=G&&G.map,me=G;if(!M)return;const L=lrnOf(n);
+  if(!again&&L.data){L.open=!L.open;paintLearn(n);return}
+  L.open=true;if(L.busy){paintLearn(n);return}L.busy=true;L.err='';paintLearn(n);
+  let r=null,j=null;try{r=await post('/api/map/learn',JSON.stringify({name:M.name,id:n.ref,again:!!again}),{'Content-Type':'application/json'});j=await r.json()}catch(_){}
+  if(G!==me)return;L.busy=false;
+  if(r&&r.ok&&j&&j.learn){L.data=j.learn;L.at=j.at||''}else{L.err=(j&&j.error)||'Couldn’t reach your Mac.';if(!L.data)L.open=false}
+  paintLearn(n)}
+MP.lb.addEventListener('click',()=>{const M=G&&G.map;if(M&&M.panel)learn(M.panel,false)});
 function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt);flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
@@ -1387,7 +1442,7 @@ addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)}
 const KEYS={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',PageUp:'prev',PageDown:'next',Home:'first',End:'last',
   Space:'space',Enter:'ok',NumpadEnter:'ok',KeyS:'skip',KeyP:'pause',KeyK:'pause',KeyF:'follow',KeyO:'over',Escape:'esc',
   Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',Equal:'zin',NumpadAdd:'zin',Minus:'zout',NumpadSubtract:'zout',
-  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up',KeyL:'link'};
+  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up',KeyL:'link',KeyI:'learn'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
@@ -1398,7 +1453,7 @@ addEventListener('keydown',ev=>{
   if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
     else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
-  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link')))return;  // map-only keys pass through in a reply dive, as before
+  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link'||a==='learn')))return;  // map-only keys pass through in a reply dive, as before
   if(/^Key/.test(ev.code)&&(ev.metaKey||ev.ctrlKey))return;  // ⌘/Ctrl+letter stays the browser's (copy, the address bar, find)
   if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
   if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
