@@ -865,6 +865,13 @@ class DiveEndToEnd(unittest.TestCase):
         page.mouse.move(640, 420)
         page.mouse.move(640, 6)
         wait_js(page, on, 2000)
+        page.wait_for_timeout(2000)                           # used for a while: one click on ⋯ closes them
+        page.click(".dv-tgl")
+        wait_js(page, "!" + on, 1000)
+        page.click(".dv-tgl")                                  # reopened by click: leaving the top tucks them again
+        wait_js(page, on, 1000)
+        page.mouse.move(640, 420)
+        wait_js(page, "!" + on, 3000)
         page.mouse.move(640, 420)
         wait_js(page, "!" + on, 2000)
         page.focus(".dv-tgl")                                  # the handle, by keyboard
@@ -1856,9 +1863,10 @@ class DiveEndToEnd(unittest.TestCase):
             page.wait_for_selector(".dv-sendb:not([hidden])")
             with self.subTest(size=name, check="toolbar"):
                 steps[name] = self.check_toolbar(page)
-                if name == "phone":                           # Send sits in the tools' row: the map keeps clear of it
-                    self.assertGreaterEqual(page.evaluate("__dive.map().safe.t"),
-                                            page.evaluate("document.querySelector('.dv-sendb').getBoundingClientRect().bottom"))
+                if name == "phone":                           # Send sits in the tools' row: the card under the title and the map keep clear of it
+                    send = page.evaluate("document.querySelector('.dv-sendb').getBoundingClientRect().bottom")
+                    self.assertGreaterEqual(page.evaluate("document.querySelector('.dv-hook').getBoundingClientRect().top"), send - .5)
+                    self.assertGreaterEqual(page.evaluate("__dive.map().safe.t"), send)
                 page.keyboard.press("Slash")                  # a folded filter opens over the toolbar, and works
                 page.keyboard.type("worktop")
                 wait_js(page, "__dive.map().find==='worktop'", 3000)

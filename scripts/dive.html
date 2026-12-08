@@ -140,7 +140,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 @media (max-width:700px){#dive.dv-map .dv-tools{left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));max-width:none;top:calc(max(2vmin,env(safe-area-inset-top)) + 46px)}
   #dive.dv-map:not(.dv-tshow) .dv-tools>*{transform:translateY(-8px)}}
 #dive.dv-map.dv-tfit .dv-tools>*{transform:none!important;transition:none!important}   /* measured as laid out, tucked or not */
-@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools>*{transition:none}}
+@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools>*,#dive.dv-map:not(.dv-tshow) .dv-tools>*{transition:none!important}}
 #dive.dv-map.dv-tb1 .dv-find{width:120px}
 #dive.dv-map.dv-tb2 .dv-findw{width:40px;height:40px}
 #dive.dv-map.dv-tb2 .dv-find{position:absolute;right:0;top:0;width:40px;min-width:0;padding:0;cursor:pointer;color:transparent;
@@ -599,7 +599,7 @@ function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classLi
   fitTools()}
 // a map's tools tuck away (the dv-tshow class): in on hover at the top edge, focus inside, the handle, or /;
 // out again a moment after, unless something there is in use (typing, the queue or Tune open, the pointer on them)
-const TT={hover:false,t:0,byHover:false,block:false,edge:0,rk:false};
+const TT={hover:false,t:0,byHover:false,block:false,edge:0,rk:false,at:0};
 const toolsPinned=()=>!!(G&&G.map)&&(TT.hover||H.tools.contains(document.activeElement)||document.activeElement===H.tgl||H.sendb.getAttribute('aria-expanded')==='true'||!T.panel.hidden);
 function paintTgl(){H.tgl.classList.toggle('dv-tdot',!!(G&&G.map)&&(!!H.find.value||H.hideb.getAttribute('aria-pressed')==='true'))}   // a filter or Hide done is on
 function toolsShow(on){clearTimeout(TT.t);dv.classList.toggle('dv-tshow',on);H.tgl.setAttribute('aria-expanded',String(on));
@@ -608,13 +608,14 @@ function toolsLater(ms){clearTimeout(TT.t);TT.t=setTimeout(()=>{if(!dv.classList
 dv.addEventListener('pointermove',ev=>{if(!G||!G.map||ev.pointerType==='touch')return;
   const near=ev.clientY<=(TT.edge||H.top.getBoundingClientRect().bottom)+28||(dv.classList.contains('dv-tshow')&&H.tools.contains(ev.target));
   if(!near)TT.block=false;   // closed with the handle: they come back on the next way in
-  if(near&&!TT.hover&&!TT.block){TT.hover=true;const was=dv.classList.contains('dv-tshow');toolsShow(true);TT.byHover=!was}
+  if(near&&!TT.hover&&!TT.block){TT.hover=true;const was=dv.classList.contains('dv-tshow');toolsShow(true);TT.byHover=!was;TT.at=performance.now()}
   else if(!near&&TT.hover){TT.hover=false;toolsLater(650)}},{passive:true});
 document.documentElement.addEventListener('mouseleave',()=>{if(TT.hover){TT.hover=false;toolsLater(650)}});
 H.tgl.addEventListener('click',ev=>{const shown=dv.classList.contains('dv-tshow');
-  if(shown&&TT.byHover&&ev.pointerType==='mouse'){TT.byHover=false;return}   // the pointer opened them on its way to ⋯: the click keeps them
+  if(shown&&TT.byHover&&ev.pointerType==='mouse'&&performance.now()-TT.at<1500){TT.byHover=false;return}   // the pointer opened them on its way to ⋯: the click keeps them
   TT.byHover=false;toolsShow(!shown);
-  if(shown){if(TT.hover){TT.hover=false;TT.block=true}}else if(ev.pointerType!=='mouse')toolsLater(4500)});
+  if(shown){if(TT.hover){TT.hover=false;TT.block=true}}else if(ev.pointerType==='mouse'){TT.block=false;TT.hover=true}else toolsLater(4500)});
+H.tools.addEventListener('pointerdown',()=>{TT.byHover=false});
 H.tools.addEventListener('focusin',()=>{if(G&&G.map)toolsShow(true)});
 H.tools.addEventListener('focusout',()=>{if(G&&G.map)toolsLater(1200)});
 H.tools.addEventListener('click',ev=>{if(G&&G.map&&ev.pointerType&&ev.pointerType!=='mouse')toolsLater(3000)});   // a tap on a tool: it stays a moment
@@ -1731,10 +1732,11 @@ addEventListener('resize',()=>{if(G){fitTools();layout();mapResize()}});
 function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice().sort((a,b)=>a-b)[r.length>>1];r.length=0;
   if(m>24&&G.dpr>1.01){G.q*=Math.max(.5,Math.min(.85,Math.sqrt(16/m)));ST.q=G.q;layout()}}
 // the free part of the screen: under the top bar, above the caption or the decision panel
-function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let top=H.top.offsetTop+H.top.offsetHeight+m;
+function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row=H.top.offsetTop+H.top.offsetHeight;
   if(G.map&&(dv.classList.contains('dv-tb4')||matchMedia('(max-width:700px)').matches)&&(!H.upb.hidden||!H.sendb.hidden))
-    top=Math.max(top,H.top.offsetTop+H.tools.offsetTop+H.tools.offsetHeight+m);   // Up or Send sits in the tools' row: the map keeps clear of it
-  if(G.map&&!HK.el.hidden){HK.el.style.top=(H.top.offsetTop+H.top.offsetHeight+6)+'px';top=HK.el.offsetTop+HK.el.offsetHeight+m}
+    row=Math.max(row,H.top.offsetTop+H.tools.offsetTop+H.tools.offsetHeight);   // Up or Send sits in the tools' own row: what's below keeps clear of it
+  let top=row+m;
+  if(G.map&&!HK.el.hidden){HK.el.style.top=(row+6)+'px';top=HK.el.offsetTop+HK.el.offsetHeight+m}
   let bot=H.tl.hidden?G.H-m:H.tl.offsetTop-m;
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;
   else if(G.phase==='narr'||G.phase==='load')bot-=Math.min(G.W,G.H)*(.06*T.v.cap*1.18+.04)+m;
