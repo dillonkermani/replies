@@ -606,7 +606,8 @@ function toolsShow(on){clearTimeout(TT.t);dv.classList.toggle('dv-tshow',on);H.t
   H.tgl.setAttribute('aria-label',on?'Hide the map tools':'Show the map tools');paintTgl();fitTitle()}
 function toolsLater(ms){clearTimeout(TT.t);TT.t=setTimeout(()=>{if(!dv.classList.contains('dv-tshow'))return;if(toolsPinned())toolsLater(ms);else toolsShow(false)},ms)}
 dv.addEventListener('pointermove',ev=>{if(!G||!G.map||ev.pointerType==='touch')return;
-  const near=ev.clientY<=(TT.edge||H.top.getBoundingClientRect().bottom)+28||(dv.classList.contains('dv-tshow')&&H.tools.contains(ev.target));
+  const own=dv.classList.contains('dv-tb4')||innerWidth<=700;   // tools on their own row: the zone ends at the title bar, so the card under it stays readable
+  const near=ev.clientY<=(TT.edge||H.top.getBoundingClientRect().bottom)+(own?0:28)||(dv.classList.contains('dv-tshow')&&H.tools.contains(ev.target));
   if(!near)TT.block=false;   // closed with the handle: they come back on the next way in
   if(near&&!TT.hover&&!TT.block){TT.hover=true;const was=dv.classList.contains('dv-tshow');toolsShow(true);TT.byHover=!was;TT.at=performance.now()}
   else if(!near&&TT.hover){TT.hover=false;toolsLater(650)}},{passive:true});
