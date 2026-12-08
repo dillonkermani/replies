@@ -24,8 +24,13 @@ It prints `{"ok", "state", "title", "opened", "local"}` (or `{"ok": false, "erro
    - `playing`: "Playing “<title>”." Add "on the page I just opened" if `opened` is true.
    - `queued`: "“<title>” is still being voiced; it plays as soon as it's ready."
    - `blocked`: the browser held the sound because nobody has clicked that page yet. Say so, and
-     give the `local` link: one click on its play button starts it.
+     give the `local` link: one click on its play button starts it. The page that took it may be
+     the phone, so say it's on whichever page is showing the chat.
+   - `failed`: the page took it but the clip wouldn't load. Give the `local` link.
+   - `claimed`: a page took it and is still loading the clip; say it should start in a moment.
    - `waiting` or `expired`: no page took it. Give the `local` link and suggest opening it.
+   - `gone`: a newer play request replaced it, or the page server stopped answering. Say so and
+     suggest running it again.
    - `error`: say what it says. No spoken reply yet means the chat's replies were all short (about
      60 spoken words or more get audio) or voice is switched off on the page.
 

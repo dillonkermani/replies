@@ -3246,10 +3246,12 @@ def set_voice_on(on):
 # Memory only: a request nobody claims within PLAY_TTL is dropped, so a page opened later never starts
 # talking by itself.
 PLAY_TTL = 60
-PLAY_STATES = ("playing", "queued", "blocked")
+PLAY_STATES = ("playing", "queued", "blocked", "failed")
 SHORT_CHAT = re.compile(r"^[0-9a-f]{8}$")
 _play_lock = threading.Lock()
-_play = {"id": 0, "chat": "", "entry": "", "title": "", "at": 0.0, "state": ""}
+# Ids start from the clock: a page outlives a server restart (plugin updates re-exec it) and skips an
+# id it has already handled, so a restart counting from 1 again would be ignored by every open page.
+_play = {"id": int(time.time() * 1000), "chat": "", "entry": "", "title": "", "at": 0.0, "state": ""}
 
 
 def latest_reply(chat):
@@ -3257,7 +3259,8 @@ def latest_reply(chat):
     for e in entries_and_chats()["entries"]:  # newest first
         if (e.get("chat") or "")[:8] != chat or e.get("kind") != "reply" or e.get("legacy"):
             continue
-        if e.get("audio") or e.get("status") in ("rendering", "summarizing", "voicing"):
+        # Not by its "audio" key: every reply gets one up front and keeps it when voicing fails.
+        if e.get("status") in ("ready", "rendering", "summarizing", "voicing"):
             return e
     return None
 
@@ -3531,7 +3534,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/play":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             rid = (query.get("id") or [""])[0]
-            out = play_status(int(rid)) if rid.isdigit() else {"state": "gone"}
+            out = play_status(int(rid)) if rid.isascii() and rid.isdigit() and len(rid) < 20 else {"state": "gone"}
             self._send(200, "application/json", json.dumps(out).encode())
             return
         if path == "/api/heard":
@@ -4986,7 +4989,7 @@ function setWant(w){if(!w&&!wantPlay)return;wantPlay=w;wantTry=0;if(w&&!wantTick
   if(!w&&wantTick){clearInterval(wantTick);wantTick=0}paintWant()}
 function tryWant(){if(!wantPlay)return;const id=wantPlay.key.split('#')[0],b=[...document.querySelectorAll('.play[data-key]')].find(x=>x.dataset.key===wantPlay.key);
   if(!data.entries.some(e=>e.id===id)||b&&b.disabled){setWant(null);return}  // pruned, or its audio failed
-  if(!b){setWant(null);return}  // its view was left (another chat or filter): nothing on screen would show it
+  if(!b){if(conv&&!conv.ready)return;setWant(null);return}  // its view was left (another chat or filter): nothing on screen would show it; a chat still loading keeps it
   if(!b.dataset.file)return;if(clipUrl(b.dataset.file)){const w=wantPlay;setWant(null);queue=[];play(w.key,b.dataset.file,w.label);return}
   if(Date.now()-wantTry>=2500){wantTry=Date.now();fetchClip(b.dataset.file,true)}}
 function chosenSet(q,answers){const a=answers&&answers[q.question];if(!a)return{set:new Set(),other:''};
@@ -5321,14 +5324,14 @@ async function poll(ms){try{const r=await fetch('/api/entries',{cache:'no-store'
 let playSeen=0;
 async function playAsked(){const q=data.play;if(!q||q.id===playSeen)return;playSeen=q.id;
   if(navigator.userActivation&&!navigator.userActivation.hasBeenActive){await new Promise(r=>setTimeout(r,3000));
-    if(!data.play||data.play.id!==q.id)return}  // a clicked page took it meanwhile
+    if(document.hidden||!data.play||data.play.id!==q.id)return}  // hidden meanwhile, or a clicked page took it
   const ch=data.chats.find(c=>c.short===q.chat),e=data.entries.find(x=>x.id===q.entry);if(!ch||!e)return;
   const send=(path,body)=>post(path,JSON.stringify(body),{'Content-Type':'application/json'});
   try{if(!(await send('/api/play/claim',{id:q.id})).ok)return}catch(_){return}
   filter='all';view=ch.id;want=ch.short;const p=chatPath(ch);if(location.pathname!==p)history.pushState(null,'',p);render();
   const label=e.title||'Reply';queue=[];let state='playing';
   if(e.status==='ready'&&e.audio){if(cur&&cur.key===e.id)cur=null;setWant(null);
-    try{await play(e.id,e.audio,label)}catch(_){state='blocked'}}
+    try{await play(e.id,e.audio,label);if(!cur||cur.key!==e.id)state='failed'}catch(_){state='blocked'}}  // play() returns early when the clip won't load
   else{setWant({key:e.id,label});tryWant();state='queued'}
   send('/api/play/result',{id:q.id,state}).catch(()=>{})}
 window.addEventListener('popstate',()=>{want=fromPath();view=want?'?'+want:'';agent=fromAgent();resolveWanted();
