@@ -140,6 +140,7 @@ MAX_RESPONSE_CHARS = 4000
 PICKUP_SECONDS = 6 * 3600  # how long to watch for a busy chat to read a message it was given
 DELIVERY_POLL = 1.5
 CONFIRM_SECONDS = 10
+ENTER_CHECKS = 10  # looks, 0.2 s apart, for the typed message in the prompt box before pressing Enter
 RESUME_SECONDS = 90
 RETRY_SECONDS = 30  # a Retry is spent on the next delivery attempt, or lapses after this
 NO_TERMINAL = "That chat isn't in tmux, cmux or Rex, so nothing can type into it."
@@ -594,8 +595,11 @@ def type_into(term, message, ok_to_enter=lambda: True):
             typed = cmux("rpc", "surface.send_text", json.dumps(params))
         if typed.returncode != 0:
             return "failed"
-        time.sleep(0.2)
-        if not ok_to_enter():
+        for _ in range(ENTER_CHECKS):  # a long message can still be arriving: Rex sends it in chunks
+            time.sleep(0.2)
+            if ok_to_enter():
+                break
+        else:
             return "held"
         entered = press(term, "Enter")
     except (OSError, subprocess.SubprocessError):
@@ -612,13 +616,35 @@ def press(term, key):
     return cmux("send-key", "--surface", term["surface"], key.lower())
 
 
+BOX_EDGE = re.compile(r"─+(?: [↑↓] \d+ more ─+)?")  # a scrolled box marks what's out of sight (plain text only)
+FOLDED_PASTE = re.compile(r"\[Pastedtext#\d+(?:\+\d+lines)?\]")  # spaces already taken out
+
+
 def box_holds(screen, message):
-    """True when the chat's input box is on screen and starts with the message: what was just
-    typed went into the prompt, not into a question that opened meanwhile."""
-    head = message[:20]
-    return screen is not None and any(
-        ln.strip().startswith("❯") and ln.strip()[1:].strip().startswith(head)
-        for ln in screen.splitlines())
+    """True when the chat's input box is on screen and holds the message: what was just typed
+    went into the prompt, not into a question that opened meanwhile. A message taller than the box
+    scrolls its ❯ line out of sight under "↑ N more", so then what shows must end the message; and
+    Claude folds the first chunk of a long paste into "[Pasted text #N]", which stands for the
+    message's start. Spaces don't count: Rex's vt capture draws runs of them as cursor moves."""
+    if screen is None:
+        return False
+    flat = lambda s: "".join(s.split())
+    want, lines = flat(message), [ln.strip() for ln in screen.splitlines()]
+    if any(ln.startswith("❯") and flat(ln[1:]).startswith(want[:20]) for ln in lines):
+        return True
+    edge = lambda ln: len(ln) > 10 and BOX_EDGE.fullmatch(ln)
+    for i, ln in enumerate(lines):
+        end = next((j for j in range(i + 1, len(lines)) if edge(lines[j])), None) if edge(ln) else None
+        if end is None or end == i + 1:
+            continue
+        text = flat(" ".join(lines[i + 1:end]))
+        if text.startswith("❯"):
+            fold = FOLDED_PASTE.match(text, 1)
+            if fold and want.endswith(text[fold.end():]):
+                return True
+        elif len(text) >= 20 and want.endswith(text):  # scrolled: tmux and Rex dim the "↑ N more" away
+            return True
+    return False
 
 
 def prompt_box(screen, one_line=False):
@@ -913,9 +939,11 @@ def deliver(r):
         prompt_box(read_terminal(term, typed_only=True)) == want if force
         else box_holds(read_terminal(term, typed_only=True), message)))
     if typed == "held":
-        save_resp(r, status="failed", error="The prompt box had other text in it, so this was left "
-                  "there unsent. Check the chat." if force and not asking() else "A question opened in "
-                  "the chat while this was being typed, so it was left in the prompt box unsent. Check the chat.")
+        save_resp(r, status="failed", error="A question opened in the chat while this was being typed, "
+                  "so it was left in the prompt box unsent. Check the chat." if asking() else
+                  "The prompt box had other text in it, so this was left there unsent. Check the chat."
+                  if force else "The chat's prompt box didn't show this message once typed, so it was "
+                  "left there unsent. Check the chat.")
         return
     if typed != "sent":
         save_resp(r, status="failed", error="Couldn't reach the chat's terminal.")
