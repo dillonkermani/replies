@@ -283,16 +283,16 @@ def pct(xs, p):
 
 def worst_window_drop(intervals):
     """Chrome's smoothness metric: the worst 1 s sliding window's share of dropped frames."""
-    worst, t, marks = 0.0, 0.0, []
+    worst, t, marks = 0, 0.0, []
     for d in intervals:
         t += d
         marks.append((t, max(0, round(d / FRAME_MS) - 1)))
     for i, (end, _) in enumerate(marks):
         start = end - 1000
         win = [m for m in marks[:i + 1] if m[0] > start]
-        expected = 1000 / FRAME_MS
-        worst = max(worst, sum(m[1] for m in win) / expected)
-    return worst
+        worst = max(worst, sum(m[1] for m in win))
+    # whole frames over 60: 1000 / FRAME_MS is 59.99999999999999, which made 9 dropped frames 0.15000000000000002
+    return worst / 60
 
 
 def contrast(fg, bg):
@@ -457,6 +457,24 @@ class FlashDetector(unittest.TestCase):
         # every pixel flashes at 5 Hz, phases spread 0.2 s across the screen (0.05 s within a field)
         w = self.W * self.CELL
         self.assertIn(self.run_frames(lambda t, x, y: .5 if int((t - x / w * .2) * 10) % 2 else .04), (4, 5))
+
+
+class FrameWindow(unittest.TestCase):
+    """The worst-second dropped-frame share on synthetic 60 Hz frame intervals."""
+
+    def second_with(self, dropped):
+        # 3 s of 60 Hz frames with `dropped` doubled frames bunched into the middle second
+        return [FRAME_MS] * 60 + [2 * FRAME_MS] * dropped + [FRAME_MS] * (60 - 2 * dropped) + [FRAME_MS] * 60
+
+    def test_counts_whole_frames_against_the_limits(self):
+        self.assertEqual(worst_window_drop([FRAME_MS] * 180), 0)
+        self.assertLessEqual(worst_window_drop(self.second_with(9)), SW_WORST_WINDOW_DROP)  # 9 of 60 is the limit
+        self.assertGreater(worst_window_drop(self.second_with(10)), SW_WORST_WINDOW_DROP)
+        self.assertLessEqual(worst_window_drop(self.second_with(3)), GPU_WORST_WINDOW_DROP)
+        self.assertGreater(worst_window_drop(self.second_with(4)), GPU_WORST_WINDOW_DROP)
+
+    def test_a_long_stall_counts_every_frame_it_skipped(self):
+        self.assertEqual(worst_window_drop([FRAME_MS] * 60 + [11 * FRAME_MS] + [FRAME_MS] * 60), 10 / 60)
 
 
 @unittest.skipIf(sync_playwright is None, "Playwright not installed")
