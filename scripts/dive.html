@@ -139,6 +139,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map.dv-tb4 .dv-tools{left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));max-width:none;top:calc(max(2vmin,env(safe-area-inset-top)) + 46px)}
 @media (max-width:700px){#dive.dv-map .dv-tools{left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));max-width:none;top:calc(max(2vmin,env(safe-area-inset-top)) + 46px)}
   #dive.dv-map:not(.dv-tshow) .dv-tools>*{transform:translateY(-8px)}}
+#dive.dv-map.dv-tfit .dv-tools>*{transform:none!important;transition:none!important}   /* measured as laid out, tucked or not */
 @media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools>*{transition:none}}
 #dive.dv-map.dv-tb1 .dv-find{width:120px}
 #dive.dv-map.dv-tb2 .dv-findw{width:40px;height:40px}
@@ -511,7 +512,7 @@ window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:
       return[n.sx+L*ca,n.sy+L*sa]};
     return{name:M.name,path:[...M.path],find:M.find,hide:M.hide,panel:M.panel?M.panel.ref:null,focus:f?f.ref:null,group:R.fgroup?R.fgroup.ref:null,gcard:!GC.el.hidden,done:[...M.done],
       visible:R.ring.map(n=>n.ref),dec:Object.fromEntries([...M.items].filter(([,n])=>n.dq).map(([k,n])=>[k,n.dq.t])),queued:queuedAns().length,
-      queue:!QD.el.hidden,moved:!!G.moved,toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width},
+      queue:!QD.el.hidden,moved:!!G.moved,toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width},safe:G.safe,
       steps:G.steps.map(n=>n.ref),rank:M.rank.map(n=>n.ref),best:bestList().map(n=>n.ref),crit:M.critList.map(n=>n.ref),
       closed:[...M.items.values()].filter(n=>n.done).map(n=>n.ref),card:!MP.el.hidden,moving:rMoving(),
       hook:M.hook?{q:M.hook.q,n:M.hook.n?M.hook.n.ref:null,why:M.hook.why}:null,tour:M.tour?{i:M.tour.i,n:M.tour.steps.length,k:M.tour.steps[M.tour.i].k,refs:M.tour.steps[M.tour.i].ns.map(n=>n.ref||n.kind)}:null,
@@ -598,22 +599,27 @@ function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classLi
   fitTools()}
 // a map's tools tuck away (the dv-tshow class): in on hover at the top edge, focus inside, the handle, or /;
 // out again a moment after, unless something there is in use (typing, the queue or Tune open, the pointer on them)
-const TT={hover:false,t:0};
-const toolsPinned=()=>!!(G&&G.map)&&(TT.hover||H.tools.contains(document.activeElement)||H.sendb.getAttribute('aria-expanded')==='true'||!T.panel.hidden);
-function paintTgl(){H.tgl.classList.toggle('dv-tdot',!!(G&&G.map)&&!!H.find.value)}   // a filter is on
+const TT={hover:false,t:0,byHover:false,block:false,edge:0,rk:false};
+const toolsPinned=()=>!!(G&&G.map)&&(TT.hover||H.tools.contains(document.activeElement)||document.activeElement===H.tgl||H.sendb.getAttribute('aria-expanded')==='true'||!T.panel.hidden);
+function paintTgl(){H.tgl.classList.toggle('dv-tdot',!!(G&&G.map)&&(!!H.find.value||H.hideb.getAttribute('aria-pressed')==='true'))}   // a filter or Hide done is on
 function toolsShow(on){clearTimeout(TT.t);dv.classList.toggle('dv-tshow',on);H.tgl.setAttribute('aria-expanded',String(on));
   H.tgl.setAttribute('aria-label',on?'Hide the map tools':'Show the map tools');paintTgl();fitTitle()}
 function toolsLater(ms){clearTimeout(TT.t);TT.t=setTimeout(()=>{if(!dv.classList.contains('dv-tshow'))return;if(toolsPinned())toolsLater(ms);else toolsShow(false)},ms)}
 dv.addEventListener('pointermove',ev=>{if(!G||!G.map||ev.pointerType==='touch')return;
-  const near=ev.clientY<=H.top.getBoundingClientRect().bottom+28||(dv.classList.contains('dv-tshow')&&H.tools.contains(ev.target));
-  if(near&&!TT.hover){TT.hover=true;toolsShow(true)}else if(!near&&TT.hover){TT.hover=false;toolsLater(650)}},{passive:true});
+  const near=ev.clientY<=(TT.edge||H.top.getBoundingClientRect().bottom)+28||(dv.classList.contains('dv-tshow')&&H.tools.contains(ev.target));
+  if(!near)TT.block=false;   // closed with the handle: they come back on the next way in
+  if(near&&!TT.hover&&!TT.block){TT.hover=true;const was=dv.classList.contains('dv-tshow');toolsShow(true);TT.byHover=!was}
+  else if(!near&&TT.hover){TT.hover=false;toolsLater(650)}},{passive:true});
 document.documentElement.addEventListener('mouseleave',()=>{if(TT.hover){TT.hover=false;toolsLater(650)}});
-H.tgl.addEventListener('click',ev=>{const on=!dv.classList.contains('dv-tshow');toolsShow(on);if(on&&ev.pointerType!=='mouse')toolsLater(4500)});
+H.tgl.addEventListener('click',ev=>{const shown=dv.classList.contains('dv-tshow');
+  if(shown&&TT.byHover&&ev.pointerType==='mouse'){TT.byHover=false;return}   // the pointer opened them on its way to ⋯: the click keeps them
+  TT.byHover=false;toolsShow(!shown);
+  if(shown){if(TT.hover){TT.hover=false;TT.block=true}}else if(ev.pointerType!=='mouse')toolsLater(4500)});
 H.tools.addEventListener('focusin',()=>{if(G&&G.map)toolsShow(true)});
 H.tools.addEventListener('focusout',()=>{if(G&&G.map)toolsLater(1200)});
 H.tools.addEventListener('click',ev=>{if(G&&G.map&&ev.pointerType&&ev.pointerType!=='mouse')toolsLater(3000)});   // a tap on a tool: it stays a moment
 cv.addEventListener('pointerdown',ev=>{if(G&&G.map&&ev.pointerType!=='mouse'&&dv.classList.contains('dv-tshow')&&!toolsPinned())toolsShow(false)});   // a tap on the map tucks them away
-H.find.addEventListener('input',paintTgl);new MutationObserver(()=>{if(G&&G.map)fitTools()}).observe(H.sendb,{attributes:true,attributeFilter:['hidden']});   // Send comes and goes: refit
+H.find.addEventListener('input',paintTgl);new MutationObserver(paintTgl).observe(H.hideb,{attributes:true,attributeFilter:['aria-pressed']});
 // a map's toolbar, fitted to the window in steps until the title shows ~24 characters, the filter has room, and nothing overflows
 const TB=['dv-tb1','dv-tb2','dv-tb3','dv-tb4'],TB_STEPS=[[],[0],[0,1],[0,1,2],[3],[3,0],[3,0,1],[3,0,1,2]],TMX=document.createElement('canvas').getContext('2d');
 function titleNeed(){const t=H.title.textContent||'',w=x=>TMX.measureText(x).width;TMX.font=getComputedStyle(H.title).font;
@@ -621,12 +627,14 @@ function titleNeed(){const t=H.title.textContent||'',w=x=>TMX.measureText(x).wid
 function fitTools(){const now=()=>TB.filter(c=>dv.classList.contains(c)).join(),was=now();dv.classList.remove(...TB);H.title.style.maxWidth='';
   if(G&&G.map&&!dv.hidden){const need=titleNeed(),gap=parseFloat(getComputedStyle(H.top).columnGap)||0;
     H.tools.style.setProperty('--dv-tr',(H.top.clientWidth-H.tgl.offsetLeft+gap-6)+'px');   // the pill ends a gap before the handle
+    dv.classList.add('dv-tfit');
     for(const st of TB_STEPS){dv.classList.remove(...TB);for(const i of st)dv.classList.add(TB[i]);
       if(H.title.getBoundingClientRect().width>=need-1&&H.top.scrollWidth<=H.top.clientWidth+1&&H.tools.scrollWidth<=H.tools.clientWidth+1
         &&(st.includes(3)||H.tools.getBoundingClientRect().left>=H.title.getBoundingClientRect().left+need+gap-1)   // the pill clears the title's room, or takes its own row
         &&(st.includes(1)||H.find.getBoundingClientRect().width>=119))break}   // an open filter keeps room to type in
-    fitTitle()}
-  if(now()!==was&&G)computeSafe()}
+    dv.classList.remove('dv-tfit');TT.edge=H.top.getBoundingClientRect().bottom;fitTitle()}
+  const rk=!!(G&&G.map)&&(dv.classList.contains('dv-tb4')||matchMedia('(max-width:700px)').matches)&&(!H.upb.hidden||!H.sendb.hidden);
+  if((now()!==was||rk!==TT.rk)&&G){TT.rk=rk;computeSafe()}}
 // the title ends before whatever shows beside it: the open pill, or Up and Send when it's tucked away
 function fitTitle(){if(!G||!G.map||dv.hidden){H.title.style.maxWidth='';return}
   const gap=parseFloat(getComputedStyle(H.top).columnGap)||0,tr=H.tools.getBoundingClientRect();let edge=H.tgl.getBoundingClientRect().left;
@@ -635,7 +643,7 @@ function fitTitle(){if(!G||!G.map||dv.hidden){H.title.style.maxWidth='';return}
     else for(const e of [H.upb,H.sendb])if(!e.hidden)edge=Math.min(edge,tr.left+e.offsetLeft)}
   H.title.style.maxWidth=Math.max(0,edge-gap-H.title.getBoundingClientRect().left)+'px'}
 function stopAudio(g){try{g.player&&g.player.stop()}catch(_){}try{g.qsrc&&g.qsrc.stop()}catch(_){}try{g.ac&&g.ac.close()}catch(_){}}
-function exitDive(){if(!G)return;if(G.map){flushPend();clearInterval(G.map.poll)}const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
+function exitDive(){if(!G)return;clearTimeout(TT.t);TT.hover=TT.byHover=TT.block=false;dv.classList.remove('dv-tshow');H.title.style.maxWidth='';if(G.map){flushPend();clearInterval(G.map.poll)}const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
   dv.hidden=true;document.documentElement.classList.remove('dv-open');stage.style.cssText='';
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
@@ -1724,6 +1732,8 @@ function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice
   if(m>24&&G.dpr>1.01){G.q*=Math.max(.5,Math.min(.85,Math.sqrt(16/m)));ST.q=G.q;layout()}}
 // the free part of the screen: under the top bar, above the caption or the decision panel
 function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let top=H.top.offsetTop+H.top.offsetHeight+m;
+  if(G.map&&(dv.classList.contains('dv-tb4')||matchMedia('(max-width:700px)').matches)&&(!H.upb.hidden||!H.sendb.hidden))
+    top=Math.max(top,H.top.offsetTop+H.tools.offsetTop+H.tools.offsetHeight+m);   // Up or Send sits in the tools' row: the map keeps clear of it
   if(G.map&&!HK.el.hidden){HK.el.style.top=(H.top.offsetTop+H.top.offsetHeight+6)+'px';top=HK.el.offsetTop+HK.el.offsetHeight+m}
   let bot=H.tl.hidden?G.H-m:H.tl.offsetTop-m;
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;

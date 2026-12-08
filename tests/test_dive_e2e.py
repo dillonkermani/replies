@@ -840,18 +840,39 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertTrue(page.locator(".dv-tgl").is_visible())
         self.assertFalse(page.locator(".dv-overb").is_visible())
         self.assertEqual(page.get_attribute(".dv-tgl", "aria-expanded"), "false")
-        safe = page.evaluate("JSON.stringify(__dive.map().safe||null)+JSON.stringify(__dive.map().cam)")
+        steps = page.evaluate("__dive.map().toolbar.steps")
+        self.assertEqual(steps, [], "a laptop window has room for the whole toolbar")
+        page.set_viewport_size({"width": 1300, "height": 720})   # a refit while they're tucked away measures them as laid out
+        page.wait_for_timeout(400)
+        self.assertEqual(page.evaluate("__dive.map().toolbar.steps"), [], "a tucked toolbar fits like a shown one")
+        page.set_viewport_size({"width": 1280, "height": 720})
+        page.wait_for_timeout(400)
+        safe = page.evaluate("JSON.stringify(__dive.map().safe)+JSON.stringify(__dive.map().cam)")
+        self.assertNotEqual(safe.split("{")[0], "null")
         page.mouse.move(640, 6)                                # the top edge
         wait_js(page, on, 2000)
         page.wait_for_timeout(300)
         self.assertTrue(page.locator(".dv-overb").is_visible())
-        self.assertEqual(page.evaluate("JSON.stringify(__dive.map().safe||null)+JSON.stringify(__dive.map().cam)"), safe, "the map stays put")
+        self.assertEqual(page.evaluate("JSON.stringify(__dive.map().safe)+JSON.stringify(__dive.map().cam)"), safe, "the map stays put")
+        page.click(".dv-tgl")                                  # a mouse on ⋯ after the top edge opened them: the click keeps them
+        page.wait_for_timeout(300)
+        self.assertTrue(page.evaluate(on))
+        page.click(".dv-tgl")                                  # a second click closes them, and the top edge leaves them closed
+        wait_js(page, "!" + on, 1000)
+        page.mouse.move(600, 10)
+        page.wait_for_timeout(300)
+        self.assertFalse(page.evaluate(on), "closed by hand: they wait for the pointer to come back")
+        page.mouse.move(640, 420)
+        page.mouse.move(640, 6)
+        wait_js(page, on, 2000)
         page.mouse.move(640, 420)
         wait_js(page, "!" + on, 2000)
         page.focus(".dv-tgl")                                  # the handle, by keyboard
         page.keyboard.press("Enter")
         wait_js(page, on, 1000)
         self.assertEqual(page.get_attribute(".dv-tgl", "aria-expanded"), "true")
+        page.wait_for_timeout(5000)
+        self.assertTrue(page.evaluate(on), "they stay while the handle has focus")
         page.keyboard.press("Tab")                             # into the tools: they stay while one has focus
         page.wait_for_timeout(5000)
         self.assertTrue(page.evaluate(on))
@@ -860,11 +881,9 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Slash")                           # / opens the filter, tools and all
         wait_js(page, on + "&&document.activeElement===document.querySelector('.dv-find')", 2000)
         page.keyboard.type("worktop")
-        page.keyboard.press("Escape")
         page.evaluate("document.activeElement&&document.activeElement.blur()")
         wait_js(page, "!" + on, 3000)
-        if page.evaluate("document.querySelector('.dv-find').value"):
-            self.assertIn("dv-tdot", page.get_attribute(".dv-tgl", "class"), "the handle shows a filter is on")
+        self.assertIn("dv-tdot", page.get_attribute(".dv-tgl", "class"), "the handle shows a filter is on")
         self.assertEqual(self.errors, [])
         ctx.close()
         ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, has_touch=True)
@@ -1837,6 +1856,9 @@ class DiveEndToEnd(unittest.TestCase):
             page.wait_for_selector(".dv-sendb:not([hidden])")
             with self.subTest(size=name, check="toolbar"):
                 steps[name] = self.check_toolbar(page)
+                if name == "phone":                           # Send sits in the tools' row: the map keeps clear of it
+                    self.assertGreaterEqual(page.evaluate("__dive.map().safe.t"),
+                                            page.evaluate("document.querySelector('.dv-sendb').getBoundingClientRect().bottom"))
                 page.keyboard.press("Slash")                  # a folded filter opens over the toolbar, and works
                 page.keyboard.type("worktop")
                 wait_js(page, "__dive.map().find==='worktop'", 3000)
