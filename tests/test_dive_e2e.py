@@ -65,6 +65,7 @@ FIELD_DEG, SCREEN_DEG = 10.0, 40.0  # a projector filling 40 degrees of view (a 
 CONCURRENT_MS = 167          # reversals this close together are one flash: half the period of a 3 Hz flash
 # The photosensitivity check runs with every slider at its brightest, busiest setting, read from the
 # page's own slider table (hues unchanged).
+
 def worst_tune():
     with open(os.path.join(ROOT_DIR, "scripts", "dive.html"), encoding="utf-8") as fh:
         src = fh.read()
@@ -803,6 +804,88 @@ class DiveEndToEnd(unittest.TestCase):
             b = g["box"]
             self.assertTrue(inside(b["x0"], b["y0"]) and inside(b["x1"], b["y1"]), f"group {g['ref']} title off screen: {b}")
         return m
+
+    def test_map_themes_and_text_that_grows_into_free_room(self):
+        px = "(()=>{const c=document.querySelector('.dv-cv'),d=c.getContext('2d').getImageData(2,c.height-2,1,1).data;return [d[0],d[1],d[2]]})()"
+        css = lambda v: page.evaluate(f"getComputedStyle(document.querySelector('{v[0]}')).{v[1]}")
+        ctx, page = self.map_page(f"/#map={MAP_NAME}")
+        ctx.grant_permissions(["clipboard-read", "clipboard-write"], origin=self.base)
+        self.settle(page)
+        m = self.check_ring(page)
+        # Copy link: the map's address, ready to paste into another window (never the key)
+        page.click(".dv-linkb")
+        wait_js(page, "document.querySelector('.dv-toast').textContent.startsWith('Link copied')", 3000)
+        self.assertEqual(page.evaluate("navigator.clipboard.readText()"), f"{self.base}/#map={MAP_NAME}")
+        page.evaluate("navigator.clipboard.writeText('')")
+        page.keyboard.press("KeyL")
+        wait_js(page, "navigator.clipboard.readText().then(t=>window.__clip=t),window.__clip&&window.__clip.endsWith('#map=" + MAP_NAME + "')", 3000)
+        # Classic is the default and keeps the radial look exactly
+        self.assertEqual(m["theme"], "classic")
+        self.assertEqual(page.evaluate(px), [15, 18, 22], "classic canvas #0f1216")
+        self.assertEqual(css((".dv-mp", "backgroundColor")), "rgb(20, 24, 30)")
+        # auto-fit: a 1280x720 window has room, so the text grows past 1x and every label still fits
+        grown, mode = m["uik"], m["mode"]
+        self.assertGreater(grown, 1.05)
+        page.keyboard.press("KeyT")
+        page.wait_for_selector(".dv-mlook", state="visible")
+        self.assertEqual(page.get_attribute(".dv-mlook [data-mt=classic]", "aria-pressed"), "true")
+        self.assertTrue(page.locator(".dv-msch").is_hidden(), "Classic is dark only")
+        self.assertEqual(page.get_attribute(".dv-autot", "aria-pressed"), "true")
+        page.click(".dv-autot")
+        wait_js(page, "__dive.map().uik===1", 3000)
+        self.assertEqual(page.get_attribute(".dv-autot", "aria-pressed"), "false")
+        self.assertEqual(page.evaluate("__dive.map().mode"), mode, "growing never shortens the labels")
+        page.click(".dv-autot")
+        wait_js(page, f"__dive.map().uik==={grown}", 3000)
+        self.assertEqual(round(grown, 2), grown, "a scale on the 0.05 grid, without drift")
+        # Clay and Violet, light or dark: the canvas, the cards and the toolbar all change, and the choice is kept
+        page.click(".dv-mlook [data-mt=clay]")
+        page.click(".dv-msch [data-ms=dark]")
+        wait_js(page, "__dive.map().theme==='clay-dark'", 2000)
+        self.settle(page)
+        self.assertEqual(page.evaluate(px), [18, 17, 16])
+        page.click(".dv-msch [data-ms=light]")
+        wait_js(page, "__dive.map().theme==='clay-light'", 2000)
+        self.settle(page)
+        self.assertEqual(page.evaluate(px), [237, 242, 240])
+        self.assertEqual(css((".dv-mp", "backgroundColor")), "rgb(252, 249, 244)")
+        self.assertEqual(css((".dv-tb", "color")), "rgb(23, 35, 39)")
+        self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.dv-lg i')).backgroundColor") in
+                         ("rgb(23, 113, 62)", "rgb(163, 79, 18)", "rgb(27, 111, 128)", "rgb(47, 109, 176)", "rgb(194, 55, 47)"), True, "the legend takes the theme's tones")
+        page.click(".dv-mlook [data-mt=violet]")
+        wait_js(page, "__dive.map().theme==='violet-light'", 2000)
+        held = []  # the map held back on the next open: it must already be light while it loads
+        page.route(re.compile(r"/api/map\?name="), lambda r: held.append(r))
+        page.reload()
+        wait_js(page, "(d=>!d.hidden&&d.dataset.mth==='violet-light')(document.getElementById('dive'))", 5000)
+        wait_js(page, f"(p=>p.join()==='247,247,248')({px})", 3000)
+        self.assertTrue(held, "the map was still loading")
+        for r in held:
+            try:
+                r.continue_()
+            except Exception:  # a poll from before the reload, already ended
+                pass
+        page.unroute(re.compile(r"/api/map\?name="))
+        self.wait_map(page)
+        self.settle(page)
+        self.assertEqual(page.evaluate("__dive.map().theme"), "violet-light", "kept on this device")
+        self.assertEqual(page.evaluate(px), [247, 247, 248])
+        self.check_ring(page)
+        page.keyboard.press("KeyT")
+        page.click(".dv-mlook [data-mt=classic]")
+        wait_js(page, "__dive.map().theme==='classic'", 2000)
+        self.settle(page)
+        self.assertEqual(page.evaluate(px), [15, 18, 22])
+        self.assertEqual(css((".dv-mp", "backgroundColor")), "rgb(20, 24, 30)")
+        # a phone has no room to spare; a big screen grows further
+        page.set_viewport_size({"width": 390, "height": 844})
+        wait_js(page, "__dive.map().narrow&&__dive.map().uik===1", 3000)
+        page.set_viewport_size({"width": 1920, "height": 1080})
+        wait_js(page, f"!__dive.map().narrow&&__dive.map().uik>{grown}", 3000)
+        self.settle(page)
+        self.check_ring(page)
+        self.assertEqual(self.errors, [])
+        ctx.close()
 
     def test_a_map_opens_from_its_link_and_is_explored_by_mouse_and_keys(self):
         init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};"
