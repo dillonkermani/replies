@@ -30,6 +30,10 @@ POST /api/fs          -> the folders inside {"path"} (default: that same folder)
                          chat's folder browser: {path, parent, home, entries, more}; {"hidden"}
                          true includes dot folders
 POST /api/stt         -> local Whisper transcription of a recorded clip
+GET /api/next?map=<name> -> {at, by, pending, chats: [{title, header, subtitle, why, map, maps, page, open,
+                         busy, back, here}]}: the chats waiting on the operator, best first; `here` marks the
+                         open map's own chat (see "Next chat" below)
+POST /api/next        -> {"map"?}: ask for that list to be ranked again; answers at once with it as it stands
 GET /api/todo?list=<id> -> {id, name, md, mtime, auto, lists} — one todo list (default master)
 GET /api/todos        -> {lists: [{id, name, done, total, auto}], max}
 POST /api/todo/<op>   -> toggle|add|edit|remove|undo|chatnote|auto|create|rename|delete; item ops
@@ -1916,7 +1920,18 @@ def answer_map(name, req):
             order = _question_order(m)
             answers.sort(key=lambda a: order[(a["item"], a["q"])])
         _write_answers(name, answers)
+        decided = not clear and _map_decided(m, _map_checks(name), answers)
+    if decided:
+        NEXT.poke("answered")  # nothing left to decide on this map: what needs the operator next may have changed
     return 200, {"answers": _public_answers(answers)}
+
+
+def _map_decided(m, checked, answers):
+    """True when the map has decisions and none is left open: each item with questions is answered or
+    otherwise closed out."""
+    asked = [it for it in _all_items(m["groups"]) if it.get("questions")]
+    closed = map_closed(m, checked, answers, every=True)
+    return bool(asked) and all(it["id"] in closed for it in asked)
 
 
 MAP_SAY_HEAD = {"Reply": "my reply", "Ask": "my question", "Verify": "please verify, and say what you found"}
@@ -2007,6 +2022,8 @@ def send_map(name):
                 a["sent"] = {"at": time.time(), "rid": out["id"]}
             sent += len(group)
             _write_answers(name, answers)
+    if sent:
+        NEXT.poke("sent")
     if fail:
         left = len(queued) - sent
         said = f"Sent {sent}; then: {fail[1]} " if sent else fail[1] + " "
@@ -2744,6 +2761,430 @@ def automap_loop():
             mapper.tick()
         except Exception as exc:  # one bad look must not stop the thread for good
             print(f"auto map: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+# Next chat: one ranked list, across every chat, of where the operator is needed next, kept in next.json
+# beside the other stores. Its inputs are only what the server already has: each chat's maps (open
+# decisions, answers queued, sent and how delivery went, items ready, items whose `who` names you), its
+# title, whether it is open, busy or stopped on a dialog, its unanswered question cards, and whether a
+# reply came after the last answers sent from one of its maps ("responses came back"). The ranking is
+# deterministic (next_fallback); the rewrite model, through the same headless call Make map uses
+# (map_claude), then ranks the same chats and words each one's header, subtitle and why. The model's
+# answer is kept until the inputs change, so the same state always reads the same way, and it is asked
+# only while a page has read the list lately (NEXT_VIEWED); any failure keeps the fallback. Evaluations
+# run on one thread, one at a time: after a burst of events (answers sent, a map's decisions all
+# answered, a new reply, a map made or refreshed) settles, and on a timer. A request never waits on one.
+NEXT_FILE = os.path.join(os.path.dirname(ROOT), "next.json")
+NEXT_QUIET = 5        # seconds after the latest event, so a burst of events is one evaluation
+NEXT_MAX_WAIT = 30    # but never sit on events longer than this while they keep coming
+NEXT_EVERY = 300      # and once in this long whatever happens: open, busy and idle change unannounced
+NEXT_POLL = 5         # how often the watcher looks for a new reply or a new or refreshed map
+NEXT_VIEWED = 1800    # the model ranks only while a page has read the list this recently
+NEXT_MAX_CHATS = 12
+NEXT_CARD_AGE = 24 * 3600  # an unanswered question card older than this is stale, not waiting
+_NEXT_YOU = re.compile(r"you|me", re.I)  # fullmatch: a `who` that names the reader
+NEXT_PROMPT = """You rank a person's Claude Code chats by which one needs them next. They work across \
+several chats, each with a map of decisions. Their rhythm: answer one chat's decisions and send them, \
+move to another chat's map while the first one works, and come back to the first once its responses \
+came back.
+
+You get a JSON list of chats, each with an id and facts about it: whether it is open, busy (working) or \
+asking (stopped on a question for them), whether its responses came back since they last sent answers, \
+unanswered question cards, and per map: open decisions, answers queued but not sent, sends that failed \
+or are still on their way, items ready to start, items that name them, who is working on what, and the \
+titles of what is open. `facts` is a plain summary and `fallback_rank` a rule-based order.
+
+Rank every chat, most urgent first. Responses that came back, a chat asking them, a failed send and \
+answers left unsent come before plain open decisions; a busy chat whose work is in hand comes after \
+one that is waiting. For each chat write:
+- header: what that chat is working on, from its map titles and open items (at most 60 characters)
+- subtitle: what is waiting on them there, as short facts joined by " · ", e.g. "3 decisions open · \
+answers came back" (at most 80 characters). Use only counts that are in the input.
+- why: one line on why it is at this place in the order (at most 120 characters)
+
+Answer with JSON only: {"chats": [{"id": "c1", "header": "...", "subtitle": "...", "why": "..."}]}, \
+every id exactly once, in your order."""
+
+
+def next_model_on():
+    """REPLIES_NEXT_MODEL=0 keeps the ranking rule-based: no model call at all."""
+    return os.environ.get("REPLIES_NEXT_MODEL", "") != "0"
+
+
+def _next_map(name, m):
+    """One map, summed up for the ranking: what is open on it, in every layer, and its answers."""
+    with _maps_lock:
+        checked, answers = _map_checks(name), _map_answers(name, m)
+    closed = map_closed(m, checked, answers, every=True)
+    answered = {(a["item"], a["q"]) for a in answers}
+    s = {"name": name, "title": m["title"], "summary": m["summary"][:300], "updated": m["updated"], "items": 0, "closed": 0,
+         "decisions": 0, "questions": 0, "ready": 0, "waiting": 0, "hold": 0, "you": 0, "doing": [], "open": []}
+
+    def walk(groups):
+        for g in groups:
+            for it in g["items"]:
+                s["items"] += 1
+                if it["id"] in closed:
+                    s["closed"] += 1
+                    continue  # a closed holder's parts are done with it
+                who = it.get("who") or {}
+                left = [q for q in it.get("questions") or [] if (it["id"], q["id"]) not in answered]
+                mine = any(_NEXT_YOU.fullmatch(who.get(k, "")) for k in ("decides", "will", "doing"))
+                if left:
+                    s["decisions"] += 1
+                    s["questions"] += len(left)
+                elif mine:
+                    s["you"] += 1
+                if not left and g["tone"] in ("go", "wait", "stop"):
+                    s[{"go": "ready", "wait": "waiting", "stop": "hold"}[g["tone"]]] += 1
+                if who.get("doing") and not _NEXT_YOU.fullmatch(who["doing"]) and who["doing"] not in s["doing"]:
+                    s["doing"].append(who["doing"])
+                if (left or mine) and len(s["open"]) < 5:
+                    s["open"].append(it["title"][:80])
+                if it.get("inside"):
+                    walk(it["inside"]["groups"])
+    walk(m["groups"])
+    sent = [a for a in answers if a["sent"]]
+    s["queued"] = sum(not a["sent"] for a in answers)
+    s["sent"] = len(sent)
+    s["last_sent"] = max((a["sent"]["at"] for a in sent if isinstance(a["sent"].get("at"), (int, float))), default=0)
+    s["failed"] = s["pending"] = 0
+    for rid in dict.fromkeys(a["sent"]["rid"] for a in sent):  # each send once, as the respond machinery reports it
+        status = (load(resp_path(rid)) or {}).get("status")
+        if status == "failed":
+            s["failed"] += 1
+        elif status in ("queued", "sending"):
+            s["pending"] += 1
+    return s
+
+
+def next_inputs(now=None):
+    """Every chat with something that may wait on the operator, summed up: its maps, its title, open,
+    busy or asking, its unanswered question cards, and whether a reply came after its last send."""
+    now = time.time() if now is None else now
+    live = open_sessions()
+    by_chat = {}
+    try:
+        names = sorted(f[:-5] for f in os.listdir(MAPS_DIR) if f.endswith(".json") and MAP_NAME.fullmatch(f[:-5]))
+    except OSError:
+        names = []
+    for name in names:
+        m = read_map(name)
+        if m and m["chat"]:
+            by_chat.setdefault(m["chat"], []).append(_next_map(name, m))
+    shorts = {sid[:8]: sid for sid in list(by_chat) + list(live)}
+    replies, cards = {}, {}
+    try:
+        entries = [n for n in os.listdir(ROOT) if ENTRY_JSON.match(n)]
+    except OSError:
+        entries = []
+    for n in entries:
+        e = load(os.path.join(ROOT, n))
+        if not isinstance(e, dict) or e.get("agent") == "pi":  # pi chats can't be messaged from here
+            continue
+        sid = e.get("session_id") if isinstance(e.get("session_id"), str) and SESSION_ID.fullmatch(e["session_id"]) \
+            else shorts.get(e.get("session") if isinstance(e.get("session"), str) else "")
+        created = e.get("created") if type(e.get("created")) in (int, float) else 0
+        if not sid:
+            continue
+        if e.get("kind") == "reply":
+            replies[sid] = max(replies.get(sid, 0), created)
+        elif e.get("kind") == "questions" and now - created < NEXT_CARD_AGE:
+            tid = e.get("tool_use_id") if isinstance(e.get("tool_use_id"), str) else ""
+            if re.fullmatch(r"[A-Za-z0-9_-]{1,100}", tid) and not os.path.exists(os.path.join(ROOT, tid + ".answers.json")):
+                cards[sid] = cards.get(sid, 0) + max(1, len(e.get("questions") or []))
+    sids = set(by_chat) | {sid for sid in cards if sid in live} | {sid for sid, s in live.items() if s.get("status") == "waiting"}
+    out = []
+    for sid in sorted(sids):
+        s = live.get(sid) or {}
+        maps = sorted(by_chat.get(sid, []), key=lambda x: (x["decisions"] + x["queued"] > 0, x["updated"], x["name"]), reverse=True)
+        last_sent = max((x["last_sent"] for x in maps), default=0)
+        out.append({"chat": sid, "title": transcript_title(sid) or s.get("name") or os.path.basename((s.get("cwd") or "").rstrip("/"))
+                    or sid[:8], "open": sid in live, "busy": s.get("status") == "busy", "asking": s.get("status") == "waiting",
+                    "cards": cards.get(sid, 0), "maps": maps, "last_reply": replies.get(sid, 0), "last_sent": last_sent,
+                    "back": bool(last_sent) and replies.get(sid, 0) > last_sent})
+    return out
+
+
+def _next_totals(c):
+    keys = ("decisions", "questions", "queued", "failed", "pending", "ready", "you", "waiting", "hold")
+    return {k: sum(x[k] for x in c["maps"]) for k in keys}
+
+
+def _plural(n, word):
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def next_score(c):
+    """The rule: (score, waiting). Responses that came back, a chat stopped on a question, a failed send and
+    answers left unsent first; then open decisions and question cards; then items that name the operator
+    and items ready to start. A busy chat is working, so it comes after a waiting one; a closed one last.
+    Only a chat where something waits on the operator is listed at all."""
+    t = _next_totals(c)
+    waiting = bool(c["back"] or c["asking"] or t["failed"] or t["queued"] or t["decisions"] or c["cards"] or t["you"]
+                   or t["ready"] and not c["busy"])
+    score = (50 * c["back"] + 40 * c["asking"] + 35 * bool(t["failed"]) + 30 * bool(t["queued"])
+             + 10 * min(t["decisions"], 5) + 10 * min(c["cards"], 5) + 5 * min(t["you"], 5) + 2 * min(t["ready"], 5)
+             - 15 * c["busy"] - 5 * (not c["open"]))
+    return (max(score, 1) if waiting else 0), waiting
+
+
+def _next_facts(c):
+    t, parts = _next_totals(c), []
+    if t["decisions"]:
+        parts.append(_plural(t["decisions"], "decision") + " open")
+    if c["cards"]:
+        parts.append(_plural(c["cards"], "question") + " to answer")
+    if c["back"]:
+        parts.append("answers came back")
+    if c["asking"]:
+        parts.append("asking you now")
+    if t["failed"]:
+        parts.append("a send failed")
+    if t["queued"]:
+        parts.append(_plural(t["queued"], "answer") + " not sent")
+    if t["you"]:
+        parts.append(_plural(t["you"], "item") + " for you")
+    if t["ready"]:
+        parts.append(f"{t['ready']} ready to start")
+    if c["busy"]:
+        parts.append("working")
+    elif not c["open"]:
+        parts.append("closed")
+    return " · ".join(parts[:4])
+
+
+def _next_why(c):
+    t = _next_totals(c)
+    if c["back"]:
+        return "Its responses came back since you last sent answers"
+    if c["asking"]:
+        return "It has stopped on a question for you"
+    if t["failed"]:
+        return "A send to it failed: retry it from Send"
+    if t["queued"]:
+        return "You answered, but the answers aren't sent yet"
+    if t["decisions"]:
+        return _plural(t["decisions"], "decision") + (" waits" if t["decisions"] == 1 else " wait") + " on you"
+    if c["cards"]:
+        return "It asked you " + _plural(c["cards"], "question")
+    if t["you"]:
+        return "Items there name you"
+    return "Work there is ready to start"
+
+
+def _next_page(c):
+    slug = re.sub(r"[^a-z0-9]+", "-", c["title"].lower()).strip("-")[:60]
+    return "/c/" + (slug + "-" if slug else "") + c["chat"][:8]
+
+
+def next_fallback(chats):
+    """The chats where something waits on the operator, best first by the rule, each with its header (what
+    it is working on: its top map's title, else the chat's), subtitle (what waits there) and why."""
+    rows = []
+    for c in chats:
+        score, waiting = next_score(c)
+        if not waiting:
+            continue
+        top = c["maps"][0] if c["maps"] else None
+        rows.append({"chat": c["chat"], "title": c["title"], "header": (top["title"] if top else c["title"])[:80],
+                     "subtitle": _next_facts(c), "why": _next_why(c), "score": score, "map": top["name"] if top else "",
+                     "maps": [x["name"] for x in c["maps"]], "page": _next_page(c), "open": c["open"], "busy": c["busy"],
+                     "back": c["back"], "last_reply": c["last_reply"], "_in": c})
+    rows.sort(key=lambda r: (-r["score"], -r["last_reply"], r["title"], r["chat"]))
+    return rows[:NEXT_MAX_CHATS]
+
+
+def _next_model_input(rows):
+    """What the model is given: compact facts per chat under a local id; never a session id."""
+    out = []
+    for i, r in enumerate(rows, 1):
+        c = r["_in"]
+        out.append({"id": f"c{i}", "chat_title": "" if c["title"] == c["chat"][:8] else c["title"], "open": c["open"], "busy": c["busy"], "asking": c["asking"],
+                    "responses_came_back": c["back"], "question_cards": c["cards"], "facts": r["subtitle"], "fallback_rank": i,
+                    "maps": [{"title": x["title"], "summary": x["summary"], "open_decisions": x["decisions"],
+                              "questions_left": x["questions"], "answers_queued": x["queued"], "answers_sent": x["sent"],
+                              "send_failed": x["failed"], "send_on_its_way": x["pending"], "ready": x["ready"],
+                              "waiting_on_others": x["waiting"], "on_hold": x["hold"], "for_you": x["you"],
+                              "closed": x["closed"], "items": x["items"], "doing": x["doing"], "open_items": x["open"]}
+                             for x in c["maps"]]})
+    return out
+
+
+def _next_from_model(out, rows):
+    """The model's order and words, checked: only the ids it was given, each once, each text capped; a
+    chat it left out keeps its place after the rest, a missing text keeps the rule's. None if unusable."""
+    raw = _map_from_model(out)
+    got = raw.get("chats") if isinstance(raw, dict) else None
+    by_id = {f"c{i}": r for i, r in enumerate(rows, 1)}
+    ranked = []
+    for x in got if isinstance(got, list) else []:
+        r = by_id.pop(x.get("id"), None) if isinstance(x, dict) and isinstance(x.get("id"), str) else None
+        if r:
+            ranked.append(dict(r, header=_map_text(x.get("header"), 80) or r["header"],
+                               subtitle=_map_text(x.get("subtitle"), 100) or r["subtitle"],
+                               why=_map_text(x.get("why"), 160) or r["why"]))
+    if not ranked:
+        return None
+    return ranked + [r for i, r in enumerate(rows, 1) if f"c{i}" in by_id]
+
+
+_next_lock = threading.Lock()
+
+
+def next_state():
+    st = load(NEXT_FILE)
+    st = st if isinstance(st, dict) else {}
+    st["chats"] = [c for c in st.get("chats") or [] if isinstance(c, dict)] if isinstance(st.get("chats"), list) else []
+    return st
+
+
+def _next_save(st):
+    with _next_lock:
+        write_json(NEXT_FILE, st)
+
+
+def evaluate_next(reason="", call=None, viewed=0):
+    """One evaluation: the rule's ranking at once, then the model's when it may run, saved each time.
+    Returns how it ended: "empty", "same", "rule" or "model"."""
+    call = call or map_claude
+    now = time.time()
+    rows = next_fallback(next_inputs(now))
+    given = _next_model_input(rows)
+    where = [[r["map"], r["maps"], r["page"]] for r in rows]  # not the model's business, but part of what the list says
+    sig = hashlib.sha256(json.dumps([given, where], sort_keys=True).encode()).hexdigest()[:24]
+    st = next_state()
+    clean = lambda rs: [{k: v for k, v in r.items() if not k.startswith("_") and k != "last_reply"} for r in rs]
+    base = {"v": 1, "at": now, "reason": reason, "sig": sig, "by": "rule", "tried": "", "pending": False, "chats": clean(rows)}
+    if st.get("sig") == sig and st.get("by") == "model":
+        _next_save(dict(st, at=now, reason=reason, pending=False))  # same inputs, same words: no new call
+        return "same"
+    if not rows or not next_model_on():
+        _next_save(dict(base, tried=sig))
+        return "empty" if not rows else "rule"
+    if now - viewed > NEXT_VIEWED or st.get("sig") == sig and st.get("tried") == sig:
+        _next_save(dict(base, tried=st.get("tried") if st.get("sig") == sig else ""))  # nobody looking, or tried already
+        return "rule"
+    _next_save(dict(base, pending=True))  # the rule's list stands while the model works
+    out, why = call(NEXT_PROMPT, "<chats>\n" + json.dumps(given, ensure_ascii=False) + "\n</chats>")
+    ranked = _next_from_model(out, rows) if out is not None else None
+    if ranked is None:
+        print(f"next chat: kept the rule's ranking ({why or 'unusable answer'})", file=sys.stderr)
+        _next_save(dict(base, tried=sig))
+        return "rule"
+    _next_save(dict(base, by="model", tried=sig, chats=clean(ranked)))
+    return "model"
+
+
+def next_json(here=""):
+    """The list as the page sees it: never a session id (the server alone knows which chat is which). With
+    `here`, the map the page has open, its chat's row says so, even before the list has caught up with a
+    map made a moment ago."""
+    m = read_map(here) if isinstance(here, str) and here else None
+    chat = m["chat"] if m else ""
+    st, out = next_state(), []
+    for c in st["chats"]:
+        maps = [x for x in c.get("maps") or [] if isinstance(x, str) and MAP_NAME.fullmatch(x)]
+        row = {k: c.get(k) if isinstance(c.get(k), str) else "" for k in ("title", "header", "subtitle", "why")}
+        row.update(map=c.get("map") if c.get("map") in maps else "", maps=maps,
+                   page=c.get("page") if isinstance(c.get("page"), str) and CHAT_PATH.match(c["page"]) else "",
+                   **{k: c.get(k) is True for k in ("open", "busy", "back")}, here=bool(chat) and c.get("chat") == chat)
+        out.append(row)
+    return {"at": st.get("at") if type(st.get("at")) in (int, float) else 0, "by": st.get("by") if st.get("by") in ("rule", "model") else "",
+            "pending": st.get("pending") is True, "chats": out}
+
+
+class NextQueue:
+    """When to evaluate: events are debounced (NEXT_QUIET after the latest, at most NEXT_MAX_WAIT after the
+    first), the timer runs every NEXT_EVERY, and only one evaluation runs at a time; events that arrive
+    during one are kept for the next. `evaluate` is evaluate_next, replaced in tests."""
+
+    def __init__(self, evaluate=None):
+        self.evaluate = evaluate or evaluate_next
+        self.cv = threading.Condition()
+        self.first = self.last = None  # the first and latest event not yet evaluated
+        self.reasons = []
+        self.running = False
+        self.ran_at = 0
+        self.viewed = 0  # when a page last read the list
+        self.seen = None  # (newest entry, the maps and their times), for the watcher
+
+    def poke(self, reason, now=None):
+        now = time.time() if now is None else now
+        with self.cv:
+            self.first = now if self.first is None else self.first
+            self.last = now
+            if reason not in self.reasons:
+                self.reasons.append(reason)
+            self.cv.notify_all()
+
+    def due(self, now):
+        if self.first is not None:
+            return now - self.last >= NEXT_QUIET or now - self.first >= NEXT_MAX_WAIT
+        return now - self.ran_at >= NEXT_EVERY
+
+    def run_if_due(self, now=None):
+        """Evaluate if it is time and none is running; returns its outcome, or None."""
+        now = time.time() if now is None else now
+        with self.cv:
+            if self.running or not self.due(now):
+                return None
+            self.running = True
+            reason = ", ".join(self.reasons) or "timer"
+            self.first = self.last = None
+            self.reasons = []
+        try:
+            return self.evaluate(reason, viewed=self.viewed)
+        finally:
+            with self.cv:
+                self.running = False
+                self.ran_at = time.time()
+
+    def look(self):
+        """The watcher: a new reply entry, or a map file made, refreshed or removed, is an event."""
+        try:
+            newest = max((n for n in os.listdir(ROOT) if ENTRY_JSON.match(n)), default="")
+        except OSError:
+            newest = ""
+        maps = []
+        try:
+            names = sorted(f for f in os.listdir(MAPS_DIR) if f.endswith(".json") and MAP_NAME.fullmatch(f[:-5]))
+        except OSError:
+            names = []
+        for f in names:
+            try:
+                maps.append((f, os.stat(os.path.join(MAPS_DIR, f)).st_mtime_ns))
+            except OSError:
+                pass
+        if self.seen is not None:
+            if newest != self.seen[0]:
+                self.poke("reply")
+            if maps != self.seen[1]:
+                self.poke("map")
+        self.seen = (newest, maps)
+
+    def view(self, here=""):
+        """A page read the list: the model may rank, and a list it hasn't been tried on is evaluated."""
+        self.viewed = time.time()
+        st = next_state()
+        if not st.get("sig") or st.get("by") != "model" and st.get("tried") != st.get("sig") and next_model_on():
+            self.poke("viewed")
+        return next_json(here)
+
+
+NEXT = NextQueue()
+
+
+def next_loop():
+    print("next chat: ranking", file=sys.stderr)
+    while True:
+        try:
+            NEXT.look()
+            NEXT.run_if_due()
+        except Exception as exc:  # one bad evaluation must not stop the thread for good
+            print(f"next chat: {type(exc).__name__}: {exc}", file=sys.stderr)
+        with NEXT.cv:
+            NEXT.cv.wait(NEXT_POLL)
 
 
 # Todo lists: one plain markdown file per list, <id>.md, so Claude and a person can edit them by hand.
@@ -3893,6 +4334,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/maps":
             self._send(200, "application/json", json.dumps(list_maps()).encode())
             return
+        if path == "/api/next":
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            self._send(200, "application/json", json.dumps(NEXT.view((query.get("map") or [""])[0])).encode())
+            return
         if path == "/api/map":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             code, out = get_map((query.get("name") or [""])[0])
@@ -3954,7 +4399,7 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn",
+                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/next",
                       "/api/play", "/api/play/claim", "/api/play/result") \
                 or path in TODO_POSTS:
             try:
@@ -3984,6 +4429,9 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = learn_map(req.get("name"), req.get("id"), req.get("again", False))
             elif path == "/api/map/make":
                 code, out = make_map(req.get("entry"), req.get("remake", False))
+            elif path == "/api/next":
+                NEXT.poke("asked")  # evaluated on its own thread: this answers with the list as it stands
+                code, out = 200, dict(NEXT.view(req.get("map") if isinstance(req.get("map"), str) else ""), queued=True)
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":
@@ -6460,6 +6908,7 @@ if __name__ == "__main__":
     threading.Thread(target=chat_answer_loop, daemon=True).start()
     threading.Thread(target=todo_auto_loop, daemon=True).start()
     threading.Thread(target=automap_loop, daemon=True).start()
+    threading.Thread(target=next_loop, daemon=True).start()
     try:
         tailnet = ThreadingHTTPServer(("127.0.0.1", port - 1), Handler)
         threading.Thread(target=tailnet.serve_forever, daemon=True).start()
