@@ -422,7 +422,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqnote[hidden]{display:none}
 /* on a phone the sheet grows while you write, so the note and what it answers stay in view together */
 #dive.dv-narrow .dv-mp{transition:height 260ms cubic-bezier(.65,0,.35,1),clip-path 560ms cubic-bezier(.65,0,.35,1),opacity 260ms}
-#dive.dv-narrow .dv-mp:has(textarea:focus,input:focus){height:max(var(--dv-sheet,58%),80%)}
+#dive.dv-narrow .dv-mp.dv-typing{height:max(var(--dv-sheet,58%),80%)}
 @media (prefers-reduced-motion:reduce){.dv-mp .dv-mqb.dv-pop{animation:none}#dive .dv-mpf button:active:not(:disabled),.dv-mp .dv-mqb:active{transform:none}}
 .dv-gcr{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-gcr .dv-mlr{width:18px;height:18px;margin:0}
@@ -1482,6 +1482,9 @@ SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill
   clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);SAYP.ta.value='';qSave(n,SAY,null);SAYP.ta.focus({preventScroll:true})});
 SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
   const r=await sendAll();if(!r)return;if(G.map.panel)dockSay(r.msg,r.ok);toast(r.ok?'Sent to the chat':'Not sent: still queued')});
+// while a field on the card has the focus: a class, so the page keeps no :has() selector
+const typingIn=ev=>MP.el.classList.toggle('dv-typing',ev.type==='focusin'&&ev.target.matches('textarea,input'));
+MP.el.addEventListener('focusin',typingIn);MP.el.addEventListener('focusout',typingIn);
 MP.el._shown=()=>{for(const t of [SAYP.ta,...MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt')])if(t.value){t._gv=null;grow(t)}};
 if(window.ResizeObserver)new ResizeObserver(()=>{const h=MP.dock.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue('--dv-dock'))MP.el.style.setProperty('--dv-dock',h)}).observe(MP.dock);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
