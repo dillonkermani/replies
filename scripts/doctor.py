@@ -340,7 +340,7 @@ def map_latest(sid):
                                       "the installed version by itself within a minute or two; then run it again."}
     if code == 0:
         return {"ok": False, "error": "The replies page didn't answer in time. If the map was still being made, "
-                                      "running this again in a minute opens it (or says it's still being made)."}
+                                      "it may still finish: open the map from the page's Maps list in a minute (running this again makes it afresh)."}
     if code != 200 or not isinstance(j.get("name"), str):
         return {"ok": False, "error": j.get("error") or f"The page server answered {code}."}
     out = {k: (f"{v}&map={j['name']}" if "#k=" in v else f"{v}#map={j['name']}") if v else v

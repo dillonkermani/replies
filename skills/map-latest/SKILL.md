@@ -36,5 +36,8 @@ second run refreshes it, keeping each item's ticks and answers. Decisions sent f
 back into this chat. The model reads the chat's messages and one-line notes of its tool calls, never
 tool output, thinking or subagents, and makes one headless Claude call with the plugin's `model`.
 
+The links end in `#k=<key>`: they are for the user's own browser and phone. Never post one in a PR,
+issue, Slack or any shared place.
+
 Never kill or restart a running server from this skill. If it says the page is an older version,
 the running server moves to the installed one by itself; wait a minute and run it again.

@@ -352,7 +352,7 @@ the browser, and the skill gives the phone link too.
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
 - Speech-to-text runs on your Mac with whisper.cpp; the browser's speech recognition isn't used.
-- The spoken summary, and a map when you click Make map, run `/replies:map-latest` or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac. The Next chat ranking sends the same way, for each chat waiting on you, its title (which can be a folder name), each of its maps' title, summary (up to 300 characters), item counts, the names of whoever is working on an item, and up to 5 open item titles.
+- The spoken summary, and a map when you click Make map, run `/replies:map-latest` or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session; for `/replies:map-latest` that is the chat's messages and one-line notes of its tool calls (commands included), never tool output. Maps are saved only in the data folder on your Mac. The Next chat ranking sends the same way, for each chat waiting on you, its title (which can be a folder name), each of its maps' title, summary (up to 300 characters), item counts, the names of whoever is working on an item, and up to 5 open item titles.
 - The page answers only on `localhost`, every request needs your install's secret key (the `#k=` part of your link), and the phone link works only through your own tailnet. Don't post your links.
 
 ## Settings
