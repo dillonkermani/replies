@@ -308,11 +308,32 @@ wait (a minute for a refresh, 10 minutes for a first map). It never runs while t
 it is on. The reply that made or refreshed it shows a small **Map ready** chip that opens it. Each auto
 make costs one headless Claude call, so the server log records it (chat, reason, item count).
 
+#### Next chat
+
+When you work across several chats, the server keeps one list, best first, of the chats where something
+waits on you: responses that came back since you last sent answers from a chat's map, a chat stopped on
+a question, a send that failed, answers you queued but didn't send, open decisions, question cards, and
+items that name you or are ready to start. A busy chat comes after a waiting one, and a chat where
+nothing waits on you isn't listed. Each row has a header (what that chat is working on), a subtitle
+(what waits there, e.g. "3 decisions open · answers came back") and a one-line why.
+
+The list is ranked again a few seconds after answers are sent, a map's last decision is answered, a new
+reply arrives or a map is made or refreshed, and every 5 minutes. A rule ranks it first; then, while a
+page has read the list in the last half hour, the rewrite model ranks the same chats and words each row
+through the same headless call as Make map, given only counts, titles and open item titles (never a
+chat's id). Its answer is kept until something changes; if the call fails the rule's list stands.
+`REPLIES_NEXT_MODEL=0` keeps it to the rule. The list is `next.json` in the data folder.
+
+On a map, **Next chat** beside **Tour** opens the list (shown when another chat waits on you), and once
+nothing is left to decide on the map, the top chat that isn't this one is offered where the card was:
+**Go to it** opens its map in place of this one (or its chat, if it has no map), **Stay** (or Esc)
+puts the offer away. It never takes focus or blocks the map.
+
 ## Privacy
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
 - Speech-to-text runs on your Mac with whisper.cpp; the browser's speech recognition isn't used.
-- The spoken summary, and a map when you click Make map or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac.
+- The spoken summary, and a map when you click Make map or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac. The Next chat ranking sends the same way your maps' titles, open item titles and counts.
 - The page answers only on `localhost`, every request needs your install's secret key (the `#k=` part of your link), and the phone link works only through your own tailnet. Don't post your links.
 
 ## Settings
