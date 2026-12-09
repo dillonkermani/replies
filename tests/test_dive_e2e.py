@@ -2107,6 +2107,8 @@ class DiveEndToEnd(unittest.TestCase):
             {"id": "c", "title": "Item C", "action": "Do C", "after": ["a"]}]}]}
         with open(os.path.join(self.data, "maps", "shed-decide-loop.json"), "w") as fh:
             json.dump(loop, fh)
+        self.addCleanup(lambda: [os.remove(os.path.join(self.data, "maps", f)) for f in os.listdir(os.path.join(self.data, "maps"))
+                                 if f.startswith("shed-decide-loop.")])
         ctx2, page2 = self.sized_page("/#map=shed-decide-loop", 1440, 900)
         self.addCleanup(ctx2.close)
         w = page2.evaluate("__dive.map().who")
