@@ -1706,6 +1706,15 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertIn(part, oak)
         self.assertNotIn("Recommended", page.text_content(f"{q0} .dv-mqb[data-oi='1']"))
         self.assertTrue(page.locator(f"{q0} .dv-mqt").is_visible(), "Other: write your own, always")
+        # one question in hand at a time: the other folds to its line, under a bar that fills as they're answered
+        self.assertTrue(page.locator(f"{q1} .dv-mqb").first.is_hidden(), "the second question waits folded")
+        self.assertEqual(page.inner_text(".dv-mqpr .dv-mqlbl"), "0 of 2 answered")
+        self.assertTrue(page.locator(f"{q0} .dv-mqn").is_hidden(), "a note comes with an answer")
+        # the next step stays at the card's foot however far it scrolls
+        page.evaluate("document.querySelector('.dv-mp').scrollTop=0")
+        nx, mp = page.locator(".dv-mpnx").bounding_box(), page.locator(".dv-mp").bounding_box()
+        self.assertLessEqual(nx["y"] + nx["height"], mp["y"] + mp["height"] + .5, "Next is in sight at the top of the card")
+        self.assertTrue(page.locator(".dv-msend").is_hidden(), "nothing queued, no Send in the dock")
         # 1 picks the first option of the question in hand, and it is queued on the Mac at once
         page.evaluate("document.getElementById('dive').focus()")
         page.keyboard.press("1")
@@ -1714,15 +1723,21 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "Queued")
         wait_js(page, "__dive.map().dec.worktop==='1 answered · queued'", 3000)
         self.assertEqual(page.inner_text(".dv-sendb"), "Send (1)")
-        # a note goes with it; the second question is answered in your own words
+        self.assertEqual(page.inner_text(".dv-mqpr .dv-mqlbl"), "1 of 2 answered")
+        self.assertEqual(page.inner_text(".dv-msend"), "Send now", "something queued: Send joins the dock")
+        # a note goes with it; the second question, opened from its line, is answered in your own words
         page.click(f"{q0} .dv-mqn")
         page.keyboard.type("Matches the floor")  # letters the map uses as keys (H, O, F, S) stay typing here
+        page.click(f"{q1} .dv-mqh")
+        self.assertTrue(page.locator(f"{q0} .dv-mqb").first.is_hidden(), "the answered one folds")
         page.click(f"{q1} .dv-mqt")
         page.keyboard.type("Bullnose, like the old one")
         self.wait_answers([("worktop", "material", ["Oak"], "", "Matches the floor", False),
                            ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
         self.assertFalse(page.evaluate("__dive.map().hide"), "H typed into the note didn't hide anything")
+        self.assertIn("Oak", page.inner_text(f"{q0} .dv-mqsum"), "its line shows the answer")
         # changing an answer updates the queued one
+        page.click(f"{q0} .dv-mqh")
         page.click(f"{q0} .dv-mqb[data-oi='1']")
         self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", False),
                            ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
