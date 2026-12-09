@@ -922,10 +922,25 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    # As with the full run: the flash probe's per-frame pixel walk is test-only main-thread work, so the
+    # map is explored twice, timed without the probe and probed without timing.
     def test_a_map_opens_from_its_link_and_is_explored_by_mouse_and_keys(self):
-        init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};"
+        self.explore_map(probe=False)
+
+    def test_exploring_a_map_stays_under_the_flash_limit(self):
+        self.explore_map(probe=True)
+
+    def explore_map(self, probe):
+        # the run ticks items on the server; untick them so each run starts from the same map
+        for ref in ("tiles", "sparky"):
+            self.addCleanup(lambda ref=ref: urllib.request.urlopen(urllib.request.Request(
+                f"{self.base}/api/map/check", headers={"X-Replies": "1", "Content-Type": "application/json"},
+                data=json.dumps({"name": MAP_NAME, "id": ref, "done": False}).encode())).read())
+        init =f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});"
+        init += f"window.__diveProbe={json.dumps(PROBE)};" if probe else ""
         # the link carries the key too (#k=): the page keeps it and leaves #map= in place
         ctx, page = self.map_page(f"/#k={'A' * 32}&map={MAP_NAME}", init)
+        self.addCleanup(ctx.close)  # a failed run must not leave its map running beside the next one
         self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
         self.assertEqual(page.evaluate("localStorage.getItem('replies-key')"), "A" * 32)
         self.assertEqual(page.inner_text(".dv-tag"), "MAP")
@@ -1062,21 +1077,24 @@ class DiveEndToEnd(unittest.TestCase):
 
         # the numbers, over the time the map has been open since the reload
         page.wait_for_timeout(max(0, 11.5 - (time.time() - t0)) * 1000)
-        for _ in range(40):  # a slow runner samples fewer frames a second: give the flash probe enough to judge
-            if len(page.evaluate("__dive.luma()")["frames"]) > 320:
-                break
-            page.wait_for_timeout(500)
-        st = page.evaluate("__dive.stats()")
-        iv = self.steady(st)
-        print(f"\n  map: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} "
-              f"frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms",
-              file=sys.stderr)
-        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
-            print("  software renderer under 30 fps: frame timing reported, not enforced")
+        if probe:
+            for _ in range(40):  # a slow runner samples fewer frames a second: give the flash probe enough to judge
+                if len(page.evaluate("__dive.luma()")["frames"]) > 320:
+                    break
+                page.wait_for_timeout(500)
+            self.check_photosensitive(page.evaluate("__dive.luma()"))
         else:
-            self.check_frames(st)
-            self.check_input(st)
-        self.check_photosensitive(page.evaluate("__dive.luma()"))
+            self.assertEqual(page.evaluate("__dive.luma()")["frames"], [], "the timed run has no probe in its frames")
+            st = page.evaluate("__dive.stats()")
+            iv = self.steady(st)
+            print(f"\n  map: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} "
+                  f"frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms",
+                  file=sys.stderr)
+            if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+                print("  software renderer under 30 fps: frame timing reported, not enforced")
+            else:
+                self.check_frames(st)
+                self.check_input(st)
         self.assertEqual(self.errors, [])
 
         # Esc closes the card, then leaves, and the link no longer opens the map
@@ -1088,7 +1106,6 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(page.evaluate("location.hash"), "")
-        ctx.close()
     def test_a_map_link_on_a_chat_page_opens_the_map(self):
         # /replies hands out /c/<chat>#k=… links; the page renames the path to the chat's title on start-up
         ctx, page = self.map_page(f"/c/{SID[:8]}#k={'A' * 32}&map={MAP_NAME}")
