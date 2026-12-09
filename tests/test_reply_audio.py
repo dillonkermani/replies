@@ -2781,6 +2781,201 @@ class MakeMap(unittest.TestCase):
         self.assertEqual(results, [200] * server.MAP_MAKE_MAX)
 
 
+class MapThisChat(unittest.TestCase):
+    """/replies:map-latest (POST /api/map/chat) through the real handler on a real socket: a chat's whole
+    history becomes its one map, refreshed in place on the next run. Only the model call is replaced, at
+    the subprocess boundary. The chat and its replies are made up (MakeMap's shed)."""
+    SID, OTHER, RID, QID, T, MODEL, REPLY, MODEL_MAP, KEY, MAP = (
+        MakeMap.SID, MakeMap.OTHER, MakeMap.RID, MakeMap.QID, MakeMap.T, MakeMap.MODEL, MakeMap.REPLY,
+        MakeMap.MODEL_MAP, MakeMap.KEY, MakeMap.MAP)
+    NAME = "chat-" + SID[:8]
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+    entry, fake_run, saved = MakeMap.entry, MakeMap.fake_run, MakeMap.saved
+
+    def setUp(self):
+        MakeMap.setUp(self)
+        self.transcript = os.path.join(self.home, "projects", "-shed", self.SID + ".jsonl")
+        at = lambda dt: __import__("datetime").datetime.fromtimestamp(self.T + dt, __import__("datetime").timezone.utc).isoformat()
+        with open(self.transcript, "a") as fh:  # what a person wouldn't read in the chat view never reaches the model
+            for rec in ({"type": "user", "timestamp": at(70), "isMeta": True, "message": {"role": "user", "content": "injected skill text"}},
+                        {"type": "assistant", "timestamp": at(71), "isSidechain": True,
+                         "message": {"role": "assistant", "content": [{"type": "text", "text": "a subagent's work"}]}},
+                        {"type": "assistant", "timestamp": at(72), "message": {"role": "assistant", "content": [
+                            {"type": "thinking", "thinking": "private reasoning"},
+                            {"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "cat shed-plans.txt"}}]}},
+                        {"type": "user", "timestamp": at(73), "message": {"role": "user", "content": [
+                            {"type": "tool_result", "tool_use_id": "t2", "content": "the tool's own output"}]}},
+                        {"type": "assistant", "timestamp": at(80), "message": {"role": "assistant", "content": [
+                            {"type": "text", "text": "The door is hung; the roof is still open."}]}}):
+                fh.write(json.dumps(rec) + "\n")
+        qs = {"id": self.QID, "kind": "questions", "created": self.T + 30, "session": self.SID[:8], "session_id": self.SID,
+              "tool_use_id": "toolu_01Shed", "questions": [{"header": "Paint", "question": "Which paint colour?",
+                                                          "options": [{"label": "Green"}, {"label": "Grey"}]}]}
+        server.write_json(os.path.join(self.root, self.QID + ".json"), qs)
+
+    def map_chat(self, chat=None, headers=None, raw=None, body=None):
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            return self.call("/api/map/chat", body if body is not None else {"chat": chat or self.SID}, headers, raw)
+
+    def sent(self, k=-1):
+        return self.calls[k][1]["input"]
+
+    def test_a_chat_becomes_its_one_map_from_its_whole_history(self):
+        code, out = self.map_chat()
+        self.assertEqual((code, out["name"], out["made"]), (200, self.NAME, True))
+        (args, kw), = self.calls
+        self.assertEqual(args[args.index("--model") + 1], self.MODEL)
+        with open(server.MAP_PROMPT_FILE, encoding="utf-8") as fh:
+            self.assertEqual(args[args.index("--system-prompt") + 1], fh.read(), "the same prompt as Make map")
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        sent = kw["input"]
+        self.assertTrue(sent.startswith("<chat>\n") and sent.endswith("</chat>"), sent[:40])
+        history = sent[sent.index("<history>"):sent.index("</history>")]
+        said = ["User: build the shed", "Assistant: An earlier reply about the foundations.", "User: now the frame",
+                "Assistant: Framing it now.", "  [Bash] true", "Assistant: " + self.REPLY,
+                "User: a later message that isn't part of the reply", "  [Bash] cat shed-plans.txt",
+                "Assistant: The door is hung; the roof is still open."]
+        self.assertEqual([x for x in history.split("\n")[1:] if x], said, "every message and tool call, oldest first")
+        for hidden in ("injected skill text", "a subagent's work", "private reasoning", "the tool's own output"):
+            self.assertNotIn(hidden, sent)
+        self.assertIn("Which paint colour?", sent[sent.index("<questions>"):], "the latest reply's open question")
+        self.assertNotIn("<previous_map>", sent)
+        m = self.saved(self.NAME)
+        self.assertEqual((m["chat"], m["auto"], m["title"]), (self.SID, False, "Shed: what's left"))
+        self.assertEqual(sorted(os.listdir(self.maps)), [self.NAME + ".json"], "saved once, no temp files")
+        self.assertEqual(self.get_map(self.NAME)[0], 200)
+
+    def test_a_second_run_refreshes_the_same_map_and_keeps_ticks_and_answers(self):
+        self.assertEqual(self.map_chat()[0], 200)
+        self.assertEqual(self.call("/api/map/check", {"name": self.NAME, "id": "screws", "done": True})[0], 200)
+        self.assertEqual(self.call("/api/map/answer", {"name": self.NAME, "item": "roof", "q": "q1", "choice": ["Felt"]})[0], 200)
+        code, out = self.map_chat()
+        self.assertEqual((code, out["name"]), (200, self.NAME))
+        sent = self.sent()
+        prev = json.loads(sent[sent.index("<previous_map>") + len("<previous_map>"):sent.index("</previous_map>")])
+        self.assertEqual({it["id"]: it.get("done") for it in server._all_items(prev["groups"])}, {"screws": True, "roof": None})
+        got = self.get_map(self.NAME)[1]
+        self.assertEqual(got["checked"], ["screws"])
+        self.assertEqual([(a["item"], a["choice"]) for a in got["answers"]], [("roof", ["Felt"])])
+        self.assertEqual(sorted(f for f in os.listdir(self.maps) if f.endswith(".json") and "." not in f[:-5]), [self.NAME + ".json"])
+
+    def test_the_map_its_replies_already_refresh_is_the_one_refreshed(self):
+        # an auto map stays the chat's map, and stays marked auto
+        self.put(self.NAME, dict(self.MAP, chat=self.SID, auto=True))
+        self.assertEqual(self.map_chat()[1]["name"], self.NAME)
+        self.assertIn("Garden plan", self.sent()[self.sent().index("<previous_map>"):])
+        self.assertTrue(self.saved(self.NAME)["auto"])
+        # without one, the newest map made from one of its replies is refreshed in place, not a second map
+        os.remove(os.path.join(self.maps, self.NAME + ".json"))
+        self.put("r-" + self.RID, dict(self.MAP, chat=self.SID))
+        self.assertEqual(self.map_chat()[1]["name"], "r-" + self.RID)
+        self.assertFalse(os.path.exists(os.path.join(self.maps, self.NAME + ".json")))
+        self.assertEqual(self.saved("r-" + self.RID)["chat"], self.SID)
+
+    def test_a_long_chat_keeps_its_first_and_newest_messages_and_drops_old_tool_calls_first(self):
+        at = lambda k: __import__("datetime").datetime.fromtimestamp(self.T + 100 + k, __import__("datetime").timezone.utc).isoformat()
+        with open(self.transcript, "a") as fh:
+            for k in range(30):
+                fh.write(json.dumps({"type": "assistant", "timestamp": at(k), "message": {"role": "assistant", "content": [
+                    {"type": "text", "text": f"step {k} " + "w" * (5000 if k == 29 else 990)},
+                    {"type": "tool_use", "id": f"s{k}", "name": "Edit", "input": {"file_path": "shed/" + "p" * 100 + f"/part{k}.txt"}}]}}) + "\n")
+            fh.write(json.dumps({"type": "assistant", "timestamp": at(99), "message": {"role": "assistant", "content": [
+                {"type": "text", "text": "Final status: " + "z" * 9000}]}}) + "\n")
+        edit = lambda k: "  [Edit] shed/" + "p" * 100 + f"/part{k}.txt"
+        whole = server.chat_history(self.SID).split("\n")
+        self.assertIn(edit(0), whole, "under the limit nothing is left out")
+        step29 = next(x for x in whole if x.startswith("Assistant: step 29 "))
+        self.assertEqual(step29, "Assistant: step 29 " + "w" * (server.MAP_HISTORY_ITEM_CHARS - 8) + " […]", "one message's share")
+        self.assertEqual(whole[-1], "Assistant: Final status: " + "z" * 9000, "the chat's last reply whole")
+        size = len("\n".join(whole))
+        # a little over: the oldest tool calls go, every message stays
+        with mock.patch.object(server, "MAP_HISTORY_CHARS", size - 1000):
+            history = server.chat_history(self.SID)
+        lines = history.split("\n")
+        self.assertLessEqual(len(history), size - 1000 + 100, "only the gap markers go over")
+        self.assertNotIn("  [Bash] true", lines)
+        self.assertNotIn(edit(0), lines)
+        self.assertIn(edit(29), lines, "the newest tool calls stay")
+        self.assertEqual([x for x in lines if not x.startswith(("  [", "["))], [x for x in whole if not x.startswith("  [")])
+        # far over: every tool call goes, then the oldest messages, but never the first
+        with mock.patch.object(server, "MAP_HISTORY_CHARS", size // 2):
+            lines = server.chat_history(self.SID).split("\n")
+        self.assertEqual(lines[0], "User: build the shed", "the first message stays")
+        self.assertTrue(re.fullmatch(r"\[\d+ left out\]", lines[1]), lines[1][:40])
+        self.assertFalse(any(x.startswith("  [") for x in lines))
+        self.assertNotIn("Assistant: An earlier reply about the foundations.", lines)
+        self.assertEqual(lines[-3:], [step29, "[1 left out]", whole[-1]], "the newest messages stay; its tool call doesn't")
+
+    def test_only_a_real_chat_with_messages_can_be_mapped(self):
+        for chat, code in ((self.SID[:8], 400), ("../" + self.SID[3:], 400), (self.SID.upper(), 400), (7, 400), (None, 400),
+                           (self.OTHER, 404)):
+            self.assertEqual(self.map_chat(body={"chat": chat})[0], code, chat)
+        self.assertEqual(self.map_chat(body={})[0], 400)
+        empty = "0b0b0b0b-1111-2222-3333-444455556666"
+        with open(os.path.join(self.home, "projects", "-shed", empty + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "user", "isMeta": True, "message": {"role": "user", "content": "only injected"}}) + "\n")
+        self.assertEqual(self.map_chat(empty), (404, {"error": "That chat has no messages to map yet."}))
+        self.assertEqual(self.calls, [])
+        self.assertEqual(os.listdir(self.maps), [])
+
+    def test_a_failed_model_call_or_a_bad_answer_saves_nothing(self):
+        self.out = subprocess.TimeoutExpired("claude", server.MAP_TIMEOUT)
+        self.assertEqual(self.map_chat(), (504, {"error": "Making the map took too long. Nothing was saved."}))
+        self.out = "Sorry, no map."
+        self.assertEqual(self.map_chat()[0], 502)
+        self.assertEqual(os.listdir(self.maps), [])
+
+    def test_one_make_per_chat_at_a_time_whether_by_hand_or_by_its_replies(self):
+        entered, release = threading.Event(), threading.Event()
+        self.gate, first = (entered, release), {}
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):
+            t = threading.Thread(target=lambda: first.update(r=self.call("/api/map/chat", {"chat": self.SID})))
+            t.start()
+            self.assertTrue(entered.wait(5))
+            self.gate = None
+            self.assertEqual(self.call("/api/map/chat", {"chat": self.SID}), (409, {"error": "This chat's map is already being made."}))
+            e = server.load(os.path.join(self.root, self.RID + ".json"))
+            self.assertEqual(server._make_map(e, self.NAME, "chat:" + self.SID)[0], 409, "an auto refresh waits for it")
+            release.set()
+            t.join(5)
+        self.assertEqual(first["r"][0], 200)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_the_route_keeps_the_map_protections(self):
+        with mock.patch.object(server, "REQUIRE_KEY", True):
+            self.assertEqual(self.map_chat()[0], 401)
+            self.assertEqual(self.map_chat(headers={"X-Replies-Key": "x" * 43})[0], 401)
+            self.assertEqual(self.calls, [])
+            self.assertEqual(self.map_chat(headers={"X-Replies-Key": self.KEY})[0], 200)
+        os.remove(os.path.join(self.maps, self.NAME + ".json"))
+        self.assertEqual(self.map_chat(headers={"X-Replies": "0"})[0], 403)
+        self.assertEqual(self.map_chat(headers={"Sec-Fetch-Site": "cross-site"})[0], 403)
+        self.assertEqual(self.map_chat(headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(self.map_chat(raw=b"{" + b" " * server.MAX_JSON_BODY + b"}")[0], 413)
+        self.assertEqual(self.map_chat(body=[self.SID])[0], 400)
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run):  # a GET is not a make
+            self.assertEqual(self.call("/api/map/chat?chat=" + self.SID)[0], 404)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(os.listdir(self.maps), [])
+        # the map's chat is the one asked for, never the model's or anything else in the body
+        self.assertEqual(self.map_chat(body={"chat": self.SID, "name": "garden", "entry": self.RID})[1]["name"], self.NAME)
+        self.assertEqual(self.saved(self.NAME)["chat"], self.SID)
+        self.assertNotIn(self.OTHER, json.dumps(self.saved(self.NAME)))
+        # and over the tailnet listener, only this tailnet's owner on this machine's name
+        tailnet = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=tailnet.serve_forever, daemon=True).start()
+        self.addCleanup(tailnet.server_close)
+        self.addCleanup(tailnet.shutdown)
+        base, self.base = self.base, f"http://127.0.0.1:{tailnet.server_address[1]}"
+        with mock.patch.object(server.Handler, "tailnet_port", tailnet.server_address[1]), \
+                mock.patch.object(server, "tailnet_identity", return_value=("mac.example.ts.net", "owner@example.com")):
+            for h in ({"Host": "mac.example.ts.net", "Tailscale-User-Login": "someone@example.com"},
+                      {"Host": "localhost", "Tailscale-User-Login": "owner@example.com"}):
+                self.assertEqual(self.map_chat(headers=h)[0], 403, h)
+            self.assertEqual(self.map_chat(headers={"Host": "mac.example.ts.net", "Tailscale-User-Login": "owner@example.com"})[0], 200)
+        self.base = base
+        self.assertEqual(len(self.calls), 3)
+
 
 class AutoMaps(unittest.TestCase):
     """Auto maps: the rule (auto_map_rule), and the watcher (AutoMapper) that applies it to new replies

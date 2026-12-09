@@ -25,6 +25,8 @@ anything (ffmpeg, whisper.cpp, tmux), connects your phone, and ends with a spoke
 After that, `/replies` opens the page on the chat you're in.
 `/replies:play-latest` plays the chat's newest spoken reply on the page you have open (or opens
 the page on that chat and plays it there).
+`/replies:map-latest` makes a map of the chat you're in from its whole history (what's done, what's
+in flight, plans and open decisions) and opens it; run it again to bring the same map up to date.
 
 **Get updates automatically:** run `/plugin`, open **Marketplaces**, pick **replies** and choose
 **Enable auto-update**. A running page switches to a new version by itself.
@@ -334,11 +336,23 @@ nothing is left to decide on the map, the top chat that isn't this one is offere
 **Go to it** opens its map in place of this one (or its chat, if it has no map), **Stay** (or Esc)
 puts the offer away. It never takes focus or blocks the map.
 
+#### Map this chat
+
+`/replies:map-latest`, typed in a chat, maps that chat from its whole history rather than one reply:
+its messages and one-line notes of its tool calls, read the way the chat view reads them (no tool
+output, thinking, subagents or injected context), oldest first, up to about 80,000 characters (past
+that the oldest tool notes go first, then the oldest messages, but never the first one). It goes to the
+same model with the same prompt, plus the open questions of the chat's latest reply, and is saved as
+the chat's one map: its auto map, or else the newest map made from one of its replies, or a new
+`maps/chat-<first 8 characters of its id>.json`. A second run refreshes that map the way a new reply
+does, keeping ids, ticks and answers, and new replies keep refreshing it after that. It then opens in
+the browser, and the skill gives the phone link too.
+
 ## Privacy
 
 - Speech is made on your Mac (a local [Kokoro](https://github.com/remsky/Kokoro-FastAPI) server if you run one, otherwise macOS's own voice). Reply text never goes to a cloud voice service.
 - Speech-to-text runs on your Mac with whisper.cpp; the browser's speech recognition isn't used.
-- The spoken summary, and a map when you click Make map or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac. The Next chat ranking sends the same way, for each chat waiting on you, its title (which can be a folder name), each of its maps' title, summary (up to 300 characters), item counts, the names of whoever is working on an item, and up to 5 open item titles.
+- The spoken summary, and a map when you click Make map, run `/replies:map-latest` or an auto map is made, are written by Claude through your own `claude` CLI, so reply text goes to Anthropic like the rest of your session. Maps are saved only in the data folder on your Mac. The Next chat ranking sends the same way, for each chat waiting on you, its title (which can be a folder name), each of its maps' title, summary (up to 300 characters), item counts, the names of whoever is working on an item, and up to 5 open item titles.
 - The page answers only on `localhost`, every request needs your install's secret key (the `#k=` part of your link), and the phone link works only through your own tailnet. Don't post your links.
 
 ## Settings

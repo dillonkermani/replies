@@ -2059,6 +2059,8 @@ MAP_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "make
 MAP_TIMEOUT = 180
 MAP_MAKE_MAX = 2  # makes at once, across all replies; one per reply
 MAP_TEXT_CHARS = 30_000  # the reply's own text handed to the model, as for the spoken rewrite
+MAP_HISTORY_CHARS = 80_000  # a whole chat handed to the model (/replies:map-latest)
+MAP_HISTORY_ITEM_CHARS = 4_000  # one message's share of it; the chat's last reply gets MAP_TEXT_CHARS
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
 _making = set()
 _making_lock = threading.Lock()
@@ -2192,15 +2194,96 @@ def make_map(entry_id, remake=False):
     return _make_map(e, name, entry_id)
 
 
-def _make_map(e, name, key, previous=None, auto=False):
+def transcript_path(sid):
+    paths = glob.glob(os.path.join(PROJECTS, "*", sid + ".jsonl"))
+    return paths[0] if paths else pi_transcripts().get(sid)
+
+
+def chat_history(sid):
+    """A whole chat as plain lines for the map model, oldest first: what the chat view shows
+    (conversation_items: messages and one-line tool calls, no tool output, thinking, subagents or
+    injected context). Over MAP_HISTORY_CHARS, the oldest tool calls go first, then the oldest
+    messages, but never the first (what the chat is for); "[N left out]" marks each gap. "" if empty."""
+    path = transcript_path(sid) if SESSION_ID.fullmatch(sid or "") else None
+    if not path:
+        return ""
+    items, start = [], 0
+    try:
+        size = os.path.getsize(path)
+        while start < size:
+            stop = min(size, start + CONV_WINDOW_BYTES)
+            lines, _, end = read_lines(path, start, stop)
+            items += conversation_items(lines)
+            start = end if end > start else stop  # one line bigger than the window: step past it
+    except OSError:
+        return ""
+    last = max((k for k, it in enumerate(items) if it["role"] == "assistant"), default=-1)
+    rows = []
+    for k, it in enumerate(items):
+        if it["role"] == "tool":
+            rows.append([True, f"  [{it['name']}] {it['text']}".rstrip()])
+            continue
+        cap = MAP_TEXT_CHARS if k == last else MAP_HISTORY_ITEM_CHARS
+        text = it["text"] if len(it["text"]) <= cap else it["text"][:cap] + " […]"
+        rows.append([False, ("User: " if it["role"] == "user" else "Assistant: ") + text])
+    total = sum(len(r[1]) + 1 for r in rows)
+    for tools in (True, False):
+        for k, row in enumerate(rows):
+            if total <= MAP_HISTORY_CHARS:
+                break
+            if k and row[1] is not None and row[0] == tools:
+                total -= len(row[1]) + 1
+                row[1] = None
+    out, gap = [], 0
+    for _, text in rows:
+        if text is None:
+            gap += 1
+            continue
+        if gap:
+            out.append(f"[{gap} left out]")
+            gap = 0
+        out.append(text)
+    return "\n".join(out)
+
+
+def chat_latest_reply(sid):
+    """The chat's newest reply entry, or None."""
+    best = None
+    try:
+        names = [n for n in os.listdir(ROOT) if ENTRY_JSON.match(n)]
+    except OSError:
+        return None
+    for n in names:
+        e = load(os.path.join(ROOT, n))
+        if isinstance(e, dict) and e.get("kind") == "reply" and e.get("session_id") == sid \
+                and type(e.get("created")) in (int, float) and (best is None or e["created"] > best["created"]):
+            best = e
+    return best
+
+
+def make_chat_map(chat):
+    """/replies:map-latest: make, or refresh, the map of one chat from its whole history. It is the
+    chat's one map, the one its new replies refresh (chat_map): refreshed in place, through the same
+    path, so the same work keeps its ids, ticks and answers."""
+    if not isinstance(chat, str) or not SESSION_ID.fullmatch(chat):
+        return 400, {"error": "Bad request."}
+    if not transcript_path(chat):
+        return 404, {"error": "No transcript for that chat."}
+    name, previous = chat_map(chat)
+    return _make_map(chat_latest_reply(chat), name, "chat:" + chat, previous=previous,
+                     auto=previous["auto"] if previous else False, chat=chat)
+
+
+def _make_map(e, name, key, previous=None, auto=False, chat=None):
     """The one way a map is made from a reply, by hand or automatically: the model's answer goes
     through clean_map, and the map's chat is the reply's own session. `previous` (a refresh) is the
     map being replaced, given to the model so the same work keeps its ids, and with them its ticks
-    and answers, which are saved beside the map by item id."""
+    and answers, which are saved beside the map by item id. With `chat`, the map is of that chat's
+    whole history instead, with the open questions of `e`, its latest reply, if it has one."""
     held = (key, "map:" + name)  # the reply or chat, and the file: a Remake and a refresh of one map never overlap
     with _making_lock:
         if any(k in _making for k in held):
-            return 409, {"error": "A map of this reply is already being made."}
+            return 409, {"error": ("This chat's map" if chat else "A map of this reply") + " is already being made."}
         if sum(not k.startswith("map:") for k in _making) >= MAP_MAKE_MAX:  # makes, not the files they hold
             return 429, {"error": "Other maps are being made. Try again in a moment."}
         _making.update(held)
@@ -2212,13 +2295,20 @@ def _make_map(e, name, key, previous=None, auto=False):
                 prompt = fh.read()
         except OSError:
             return 500, {"error": "The map prompt is missing from this install."}
-        sid = reply_session(e)
-        brief = e.get("brief") if isinstance(e.get("brief"), dict) else None
-        text = reply_text(e, sid) or e["script"]
-        parts = [f"<title>{e.get('title') or ''}</title>", f"<text>\n{text}\n</text>"]
-        if brief:
-            parts.append(f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>")
-        questions = reply_questions(e, sid)
+        if chat:
+            sid, title, tag = chat, transcript_title(chat) or (e or {}).get("title") or "", "chat"
+            history = chat_history(chat)
+            if not history:
+                return 404, {"error": "That chat has no messages to map yet."}
+            parts = [f"<title>{title}</title>", f"<history>\n{history}\n</history>"]
+        else:
+            sid, title, tag = reply_session(e), e.get("title") or "", "reply"
+            brief = e.get("brief") if isinstance(e.get("brief"), dict) else None
+            text = reply_text(e, sid) or e["script"]
+            parts = [f"<title>{title}</title>", f"<text>\n{text}\n</text>"]
+            if brief:
+                parts.append(f"<brief>\n{json.dumps(brief, ensure_ascii=False)}\n</brief>")
+        questions = reply_questions(e, sid) if e else []
         if questions:
             parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
         if previous:
@@ -2231,18 +2321,18 @@ def _make_map(e, name, key, previous=None, auto=False):
                 if it["id"] in shut:
                     it["done"] = True
             parts.append(f"<previous_map>\n{json.dumps(prev, ensure_ascii=False)}\n</previous_map>")
-        out, why = map_claude(prompt, "<reply>\n" + "\n".join(parts) + "\n</reply>")
+        out, why = map_claude(prompt, f"<{tag}>\n" + "\n".join(parts) + f"\n</{tag}>")
         if out is None:
             return 504 if why == "timeout" else 502, {
                 "error": ("Making the map took too long." if why == "timeout" else "Couldn't reach Claude to make the map.")
                 + " Nothing was saved."}
         raw = _map_from_model(out)
         if isinstance(raw, dict):
-            raw["chat"] = sid  # never the model's: answers go to the chat this reply came from
+            raw["chat"] = sid  # never the model's: answers go to the chat this reply (or history) came from
             raw["updated"] = datetime.now().astimezone().isoformat(timespec="seconds")
             raw["auto"] = auto
             if not isinstance(raw.get("title"), str) or not raw["title"].strip():
-                raw["title"] = e.get("title") or "Reply"
+                raw["title"] = title or ("This chat" if chat else "Reply")
         m = clean_map(raw)
         if not m or not _map_ids(m):
             return 502, {"error": "Claude's answer wasn't a usable map. Nothing was saved."}
@@ -4430,7 +4520,7 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/next",
+                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/next", "/api/map/chat",
                       "/api/play", "/api/play/claim", "/api/play/result") \
                 or path in TODO_POSTS:
             try:
@@ -4463,6 +4553,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/next":
                 NEXT.poke("asked")  # evaluated on its own thread: this answers with the list as it stands
                 code, out = 200, dict(NEXT.view(req.get("map") if isinstance(req.get("map"), str) else ""), queued=True)
+            elif path == "/api/map/chat":
+                code, out = make_chat_map(req.get("chat"))
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":
