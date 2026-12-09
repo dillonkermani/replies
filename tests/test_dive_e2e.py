@@ -283,16 +283,16 @@ def pct(xs, p):
 
 def worst_window_drop(intervals):
     """Chrome's smoothness metric: the worst 1 s sliding window's share of dropped frames."""
-    worst, t, marks = 0.0, 0.0, []
+    worst, t, marks = 0, 0.0, []
     for d in intervals:
         t += d
         marks.append((t, max(0, round(d / FRAME_MS) - 1)))
     for i, (end, _) in enumerate(marks):
         start = end - 1000
         win = [m for m in marks[:i + 1] if m[0] > start]
-        expected = 1000 / FRAME_MS
-        worst = max(worst, sum(m[1] for m in win) / expected)
-    return worst
+        worst = max(worst, sum(m[1] for m in win))
+    # whole frames over 60: 1000 / FRAME_MS is 59.99999999999999, which made 9 dropped frames 0.15000000000000002
+    return worst / 60
 
 
 def contrast(fg, bg):
@@ -459,6 +459,24 @@ class FlashDetector(unittest.TestCase):
         self.assertIn(self.run_frames(lambda t, x, y: .5 if int((t - x / w * .2) * 10) % 2 else .04), (4, 5))
 
 
+class FrameWindow(unittest.TestCase):
+    """The worst-second dropped-frame share on synthetic 60 Hz frame intervals."""
+
+    def second_with(self, dropped):
+        # 3 s of 60 Hz frames with `dropped` doubled frames bunched into the middle second
+        return [FRAME_MS] * 60 + [2 * FRAME_MS] * dropped + [FRAME_MS] * (60 - 2 * dropped) + [FRAME_MS] * 60
+
+    def test_counts_whole_frames_against_the_limits(self):
+        self.assertEqual(worst_window_drop([FRAME_MS] * 180), 0)
+        self.assertLessEqual(worst_window_drop(self.second_with(9)), SW_WORST_WINDOW_DROP)  # 9 of 60 is the limit
+        self.assertGreater(worst_window_drop(self.second_with(10)), SW_WORST_WINDOW_DROP)
+        self.assertLessEqual(worst_window_drop(self.second_with(3)), GPU_WORST_WINDOW_DROP)
+        self.assertGreater(worst_window_drop(self.second_with(4)), GPU_WORST_WINDOW_DROP)
+
+    def test_a_long_stall_counts_every_frame_it_skipped(self):
+        self.assertEqual(worst_window_drop([FRAME_MS] * 60 + [11 * FRAME_MS] + [FRAME_MS] * 60), 10 / 60)
+
+
 @unittest.skipIf(sync_playwright is None, "Playwright not installed")
 class DiveEndToEnd(unittest.TestCase):
     @classmethod
@@ -555,8 +573,23 @@ class DiveEndToEnd(unittest.TestCase):
         page.mouse.up()
         return mid, armed
 
+    # The flash probe reads the canvas back and walks its pixels on the page's main thread 30 times a
+    # second (4-10 ms a call, ~20 ms at p95 on a loaded machine). That is test-only work inside the
+    # frames being timed, so the run is made twice: timed without the probe, and probed without timing.
     def test_full_run_on_the_map(self):
-        ctx, page = self.page(init=f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};")
+        self.full_run(probe=False)
+
+    def test_full_run_stays_under_the_flash_limit(self):
+        self.full_run(probe=True)
+
+    def full_run(self, probe):
+        # the run ticks a to-do on the server; untick it so each run starts from the same reply
+        self.addCleanup(lambda: urllib.request.urlopen(urllib.request.Request(
+            f"{self.base}/api/brief/check", headers={"X-Replies": "1", "Content-Type": "application/json"},
+            data=json.dumps({"id": RID, "key": "1.0", "done": False}).encode())).read())
+        init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});"
+        ctx, page = self.page(init=init + (f"window.__diveProbe={json.dumps(PROBE)};" if probe else ""))
+        self.addCleanup(ctx.close)  # a failed run must not leave its dive running beside the next one
         sent = []
 
         def respond(route):  # would type into a real chat: capture the payload instead
@@ -652,10 +685,15 @@ class DiveEndToEnd(unittest.TestCase):
         # 4. the decisions open when the voice ends: two to-dos and one question
         page.wait_for_selector(".dv-gate:not([hidden])", timeout=20000)
         self.assertIn("Run the migration", page.inner_text(".dv-gq"))
+        # move to "Still open" and press Space the instant the next question shows (no CI round trip, which
+        # on a slow runner lands past the 350 ms guard): a press as the panel opens isn't a choice
+        page.evaluate("""() => { const q = document.querySelector('.dv-gq');
+            new MutationObserver((_, o) => { if (!q.textContent.includes('Tell QA')) return; o.disconnect();
+                for (const code of ['ArrowRight', 'Space'])
+                    dispatchEvent(new KeyboardEvent('keydown', {code, key: code === 'Space' ? ' ' : code, bubbles: true}));
+            }).observe(q, {childList: true, characterData: true, subtree: true}); }""")
         page.keyboard.press("Digit1")                     # Done
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('Tell QA')", 10000)
-        page.keyboard.press("ArrowRight")                 # move to "Still open" ...
-        page.keyboard.press("Space")                      # a press as the panel opens isn't a choice
         page.wait_for_timeout(450)
         self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a decision's first 350 ms must not choose")
         page.keyboard.press("Space")                      # ... now it chooses "Still open"
@@ -698,17 +736,20 @@ class DiveEndToEnd(unittest.TestCase):
 
         # 6. the numbers
         st = page.evaluate("__dive.stats()")
-        self.report(st)
-        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
-            print("  software renderer under 30 fps: frame timing reported, not enforced")
+        if probe:
+            self.check_photosensitive(page.evaluate("__dive.luma()"))
         else:
-            self.check_frames(st)
-            self.check_input(st)
-        self.assertTrue(st["capLag"], "caption timing should be measured")
-        for lag in st["capLag"]:
-            self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
-            self.assertLessEqual(lag, CAPTION_LATE_MS)
-        self.check_photosensitive(page.evaluate("__dive.luma()"))
+            self.assertEqual(page.evaluate("__dive.luma()")["frames"], [], "the timed run has no probe in its frames")
+            self.report(st)
+            if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+                print("  software renderer under 30 fps: frame timing reported, not enforced")
+            else:
+                self.check_frames(st)
+                self.check_input(st)
+            self.assertTrue(st["capLag"], "caption timing should be measured")
+            for lag in st["capLag"]:
+                self.assertGreaterEqual(lag, CAPTION_EARLY_MS)
+                self.assertLessEqual(lag, CAPTION_LATE_MS)
         self.assertEqual(st["flashes"], [])
         self.assertEqual(self.errors, [])
 
@@ -720,7 +761,6 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         wait_js(page, "!document.fullscreenElement", 3000)
-        ctx.close()
 
     def test_reduced_motion_and_a_short_tap(self):
         ctx, page = self.page(reduced_motion="reduce")
@@ -887,10 +927,27 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    # As with the full run: the flash probe's per-frame pixel walk is test-only main-thread work, so the
+    # map is explored twice, timed without the probe and probed without timing.
     def test_a_map_opens_from_its_link_and_is_explored_by_mouse_and_keys(self):
-        init = f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});window.__diveProbe={json.dumps(PROBE)};"
+        self.explore_map(probe=False)
+
+    def test_exploring_a_map_stays_under_the_flash_limit(self):
+        self.explore_map(probe=True)
+
+    def explore_map(self, probe):
+        # both runs start from the same map, whatever ran between them (ticks, and answers, which close items too)
+        def fresh():
+            for suffix in (".checks.json", ".answers.json"):
+                if os.path.exists(os.path.join(self.data, "maps", MAP_NAME + suffix)):
+                    os.remove(os.path.join(self.data, "maps", MAP_NAME + suffix))
+        fresh()
+        self.addCleanup(fresh)
+        init =f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});"
+        init += f"window.__diveProbe={json.dumps(PROBE)};" if probe else ""
         # the link carries the key too (#k=): the page keeps it and leaves #map= in place
         ctx, page = self.map_page(f"/#k={'A' * 32}&map={MAP_NAME}", init)
+        self.addCleanup(ctx.close)  # a failed run must not leave its map running beside the next one
         self.assertEqual(page.evaluate("location.hash"), f"#map={MAP_NAME}")
         self.assertEqual(page.evaluate("localStorage.getItem('replies-key')"), "A" * 32)
         self.assertEqual(page.inner_text(".dv-tag"), "MAP")
@@ -1027,21 +1084,24 @@ class DiveEndToEnd(unittest.TestCase):
 
         # the numbers, over the time the map has been open since the reload
         page.wait_for_timeout(max(0, 11.5 - (time.time() - t0)) * 1000)
-        for _ in range(40):  # a slow runner samples fewer frames a second: give the flash probe enough to judge
-            if len(page.evaluate("__dive.luma()")["frames"]) > 320:
-                break
-            page.wait_for_timeout(500)
-        st = page.evaluate("__dive.stats()")
-        iv = self.steady(st)
-        print(f"\n  map: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} "
-              f"frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms",
-              file=sys.stderr)
-        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
-            print("  software renderer under 30 fps: frame timing reported, not enforced")
+        if probe:
+            for _ in range(40):  # a slow runner samples fewer frames a second: give the flash probe enough to judge
+                if len(page.evaluate("__dive.luma()")["frames"]) > 320:
+                    break
+                page.wait_for_timeout(500)
+            self.check_photosensitive(page.evaluate("__dive.luma()"))
         else:
-            self.check_frames(st)
-            self.check_input(st)
-        self.check_photosensitive(page.evaluate("__dive.luma()"))
+            self.assertEqual(page.evaluate("__dive.luma()")["frames"], [], "the timed run has no probe in its frames")
+            st = page.evaluate("__dive.stats()")
+            iv = self.steady(st)
+            print(f"\n  map: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} "
+                  f"frames p50={pct(iv, .5):.1f} p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms",
+                  file=sys.stderr)
+            if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+                print("  software renderer under 30 fps: frame timing reported, not enforced")
+            else:
+                self.check_frames(st)
+                self.check_input(st)
         self.assertEqual(self.errors, [])
 
         # Esc closes the card, then leaves, and the link no longer opens the map
@@ -1053,7 +1113,6 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
         self.assertEqual(page.evaluate("location.hash"), "")
-        ctx.close()
     def test_a_map_link_on_a_chat_page_opens_the_map(self):
         # /replies hands out /c/<chat>#k=… links; the page renames the path to the chat's title on start-up
         ctx, page = self.map_page(f"/c/{SID[:8]}#k={'A' * 32}&map={MAP_NAME}")
