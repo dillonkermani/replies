@@ -208,7 +208,7 @@ SHED = {  # a made-up map with real `after` links, so it draws as a flow: a chai
     "groups": [
         {"id": "now", "title": "Do now", "tone": "go", "items": [
             {"id": "slab", "title": "Pour the concrete slab", "action": "Book the mixer for Saturday"},
-            {"id": "order", "title": "Order the timber", "action": "Send the cut list to the yard"}]},
+            {"id": "order", "title": "Order the timber", "action": "Send the cut list to the yard", "who": {"doing": "Sam"}}]},
         {"id": "build", "title": "Build", "tone": "info", "body": "In order, one after another.", "items": [
             {"id": "frame", "title": "Frame the walls", "action": "Two days with a helper", "after": ["slab", "order"]},
             {"id": "roof", "title": "Fit the roof", "action": "Sheets first, then battens", "after": ["frame"]},
@@ -220,7 +220,7 @@ SHED = {  # a made-up map with real `after` links, so it draws as a flow: a chai
                      "pros": ["Cheapest", "Easy to hang"], "cons": ["Can drop over time"]},
                     {"label": "Panelled", "gist": "Looks like a house door", "pros": ["Stays square"], "cons": ["Twice the price", "Heavier"]},
                     {"label": "Double doors", "gist": "Room for the mower", "pros": ["Wide opening"], "cons": ["Needs a bolt"]}]}]},
-            {"id": "windows", "title": "Pick the windows", "action": "Choose the glazing", "questions": [
+            {"id": "windows", "title": "Pick the windows", "action": "Choose the glazing", "who": {"decides": "Alex"}, "questions": [
                 {"id": "glass", "header": "Glazing", "question": "Single or double glazing?", "options": [
                     {"label": "Single", "gist": "Fine for storage", "pros": ["Cheap"], "cons": ["Cold"]},
                     {"label": "Double", "recommended": True, "gist": "Warmer for a workshop", "pros": ["Quiet", "Warm"], "cons": ["Costs more"]}]}]}]},
@@ -2059,6 +2059,47 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "!__dive.map().card", 3000)
         self.assertEqual(self.errors, [])
         ctx.close()
+
+    def test_every_card_says_who_moves_it_worked_out_from_the_whole_map(self):
+        with open(os.path.join(self.data, "maps", "shed-decide.json"), "w") as fh:
+            json.dump(SHED, fh)
+        self.addCleanup(lambda: [os.remove(os.path.join(self.data, "maps", f)) for f in os.listdir(os.path.join(self.data, "maps"))
+                                 if f.startswith("shed-decide.")])
+        rdir = os.path.join(self.data, "r")
+        before = set(os.listdir(rdir))
+        self.addCleanup(lambda: [os.remove(os.path.join(rdir, f)) for f in os.listdir(rdir) if f not in before])  # the send below
+        ctx, page = self.sized_page("/#map=shed-decide", 1440, 900)
+        self.addCleanup(ctx.close)
+        who = lambda: page.evaluate("__dive.map().who")
+        w = who()
+        self.assertEqual((w["order"]["k"], w["order"]["who"]), ("doing", "Sam"), "the reply names who is on it")
+        self.assertEqual(w["slab"]["k"], "ready")
+        self.assertEqual((w["door"]["k"], w["door"]["t"]), ("you", "Needs your decision (1 decision)"))
+        self.assertEqual((w["windows"]["k"], w["windows"]["who"]), ("other", "Alex"), "someone else decides")
+        self.assertEqual(w["neighbour"]["k"], "other")
+        self.assertEqual(w["solar"]["k"], "hold")
+        # an item that waits knows what holds it up, followed down the chain to the first thing that can move
+        self.assertEqual(w["frame"]["k"], "blocked")
+        self.assertIn("held up by", w["roof"]["t"])
+        self.assertTrue(w["roof"]["t"].startswith("Waits for “Frame the walls”"), w["roof"]["t"])
+        # the card: who, and what moving it frees
+        self.click_ref(page, "slab")
+        page.wait_for_selector(".dv-mp.dv-open .dv-mwho")
+        self.assertEqual(page.inner_text(".dv-mwho b"), "UP NEXT")
+        self.assertIn("Frame the walls", page.inner_text(".dv-mwho small"))
+        # dispatching a helper from the card: it's on it (or, if delivery fails, back to you to retry)
+        page.click(".dv-mclose .dv-mqb >> nth=0")
+        wait_js(page, "!document.querySelector('.dv-mqgo').disabled", 3000)
+        self.assertEqual(who()["slab"]["k"], "you", "queued: yours to send")
+        page.click(".dv-mqgo")
+        wait_js(page, "(w=>w.k==='doing'&&w.t.includes('helper agent')||w.t.includes('failed'))(__dive.map().who.slab)", 15000)
+        # answering a decision closes it, and the card says who decided
+        self.click_ref(page, "door")
+        page.wait_for_selector(".dv-mp.dv-open .dv-mq")
+        page.click(".dv-mq[data-qi='0'] .dv-mqb[data-oi='0']")
+        wait_js(page, "__dive.map().who.door.k==='did'", 3000)
+        self.assertTrue(who()["door"]["t"].startswith("Decided by you"))
+        self.assertEqual(self.errors, [])
 
     def test_radial_decision_card_queues_answers_and_send_composes_them(self):
         with open(os.path.join(self.data, "maps", "shed-decide.json"), "w") as fh:
