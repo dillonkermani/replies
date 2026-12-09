@@ -388,6 +388,9 @@ class RetryStuckResponses(unittest.TestCase):
         self.kind, self.status = "cmux", "idle"
         self.suggestion, self.typed, self.cursor_at_start = "", "", False
         self.screen = None  # a whole screen to show instead of the input box
+        self.box_rows = 0  # when set, the box shows only its last rows of text, as Claude scrolls a tall one
+        self.folded = 0  # when set, Claude folded that many leading characters into "[Pasted text #1]"
+        self.vt_gaps = False  # when set, Rex's vt capture draws the typed text's spaces as cursor moves
         self.question_opens_while_typing = False
         self.submitted, self.started, self.rex_calls = [], [], []
         self.new_session_ok, self.tmux_session_alive = True, True
@@ -433,6 +436,18 @@ class RetryStuckResponses(unittest.TestCase):
         dim = styled and self.kind in ("tmux", "rex")
         shown = self.typed or (self.suggestion and ("\x1b[2m" + self.suggestion + "\x1b[0m" if dim
                                                     else self.suggestion))
+        if self.typed and self.folded:
+            shown = "[Pasted text #1]" + self.typed[self.folded:]
+        if self.typed and self.vt_gaps and styled and self.kind == "rex":
+            shown = shown.replace(" ", "\x1b[1C")
+        if self.typed and self.box_rows:
+            rows = [shown[i:i + 30] for i in range(0, len(shown), 30)]
+            if len(rows) > self.box_rows:
+                hidden, rows = len(rows) - self.box_rows, rows[-self.box_rows:]
+                body = "\n".join("  " + r for r in rows)
+                more = f" ↑ {hidden} more "  # dim, so tmux and Rex (vt) keep only the rule around it
+                more = f"\x1b[2m{more}\x1b[0m" if dim else more
+                return f"───{more}{self.RULE}\n{body}\n{self.RULE}\n"
         return f"{self.RULE}\n❯ {shown}\n{self.RULE}\n" if shown else f"{self.RULE}\n❯\n{self.RULE}\n"
 
     def type_text(self, text):
@@ -564,6 +579,40 @@ class RetryStuckResponses(unittest.TestCase):
             self.assertEqual(cmd[1:3], ["-S", self.REX_SERVER])
             self.assertIn(self.BLOCK, cmd)
         self.assertIn(["send-key", "-b", self.BLOCK, "enter"], [c[3:] for c in self.rex_calls])
+
+    LONG = "Decisions from the map: 1. keep the sizing rule from the trial parts pull. " * 6
+
+    def test_a_message_taller_than_the_input_box_is_sent(self):
+        # the box scrolls, so its ❯ line and the message's start are out of sight under "↑ N more"
+        for kind in ("rex", "tmux", "cmux"):
+            with self.subTest(kind=kind):
+                self.kind, self.box_rows, self.submitted = kind, 3, []
+                self.put(text=self.LONG.strip())
+                self.assertEqual(self.deliver()["status"], "sent")
+                self.assertEqual(self.submitted, ["From the replies panel: " + self.LONG.strip()])
+
+    def test_a_long_paste_folded_into_a_placeholder_is_sent(self):
+        # Rex types a long message in chunks; Claude folds the first into "[Pasted text #1]"
+        for rows in (0, 3):
+            with self.subTest(box_rows=rows):
+                self.kind, self.folded, self.vt_gaps, self.box_rows, self.submitted = "rex", 50, True, rows, []
+                self.put(text=self.LONG.strip())
+                self.assertEqual(self.deliver()["status"], "sent")
+                self.assertEqual(len(self.submitted), 1)
+
+    def test_a_rex_box_read_without_its_spaces_is_sent(self):
+        self.kind, self.vt_gaps = "rex", True
+        self.put()
+        self.assertEqual(self.deliver()["status"], "sent")
+        self.assertEqual(self.submitted, [self.MESSAGE])
+
+    def test_a_box_holding_something_else_is_left_unsent_and_says_so(self):
+        self.kind = "rex"
+        self.put()
+        with mock.patch.object(self, "type_text", lambda text: setattr(self, "typed", "something else")):
+            r = self.deliver()
+        self.assertEqual((r["status"], self.submitted), ("failed", []))
+        self.assertIn("didn't show", r["error"])
 
     def test_a_rex_draft_is_held_and_never_offered_a_retry(self):
         self.kind, self.typed = "rex", "my own half-written thought"
