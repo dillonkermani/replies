@@ -349,7 +349,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   box-shadow:inset 0 0 0 1.5px var(--dv-tone,var(--m-up,#E0A458))}
 #dive.dv-narrow .dv-msk button{min-height:44px}
 .dv-mp .dv-msayt,.dv-mp .dv-mq .dv-mqt{resize:none;overflow-y:auto;min-height:52px;line-height:1.45;transition:border-color 200ms}
-.dv-mp .dv-msay .dv-mqa{margin-top:6px}.dv-mp .dv-msay .dv-mqa:has(.dv-msx[hidden]):has(.dv-mqhint:empty){display:none}
+.dv-mp .dv-msay .dv-mqa{margin-top:6px}
 .dv-msent{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--m-mute,#a3aec1);overflow-wrap:anywhere}
 .dv-mpin[hidden],.dv-msent[hidden]{display:none}
 #dive .dv-mlb{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;
@@ -1405,7 +1405,10 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
     sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});syncSay(fresh);paintNext()}
 // a note box grows with what is written in it, up to about a third of the card, then scrolls
-function grow(t){if(!t||!t.isConnected)return;if(!t.offsetParent){t.style.height='';return}   // not shown yet: sized again once it is
+// (measuring forces a layout, so an empty box, or one unchanged since it was last measured, isn't measured)
+function grow(t){if(!t||!t.isConnected)return;if(!t.value){if(t.style.height)t.style.height='';t._gv='';return}
+  if(!t.offsetParent){t.style.height='';t._gv=null;return}   // not shown yet: sized again once it is
+  const w=t.clientWidth;if(t._gv===t.value&&t._gw===w)return;t._gv=t.value;t._gw=w;
   const sc=MP.el.scrollTop;t.style.height='auto';
   t.style.height=Math.min(t.scrollHeight+2,Math.max(120,MP.el.clientHeight*.38))+'px';MP.el.scrollTop=sc;
   if(t===document.activeElement){const over=t.getBoundingClientRect().bottom+8-MP.dock.getBoundingClientRect().top;if(over>0)MP.el.scrollTop+=over}}   // the line being written stays above the dock
@@ -1479,8 +1482,8 @@ SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill
   clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);SAYP.ta.value='';qSave(n,SAY,null);SAYP.ta.focus({preventScroll:true})});
 SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
   const r=await sendAll();if(!r)return;if(G.map.panel)dockSay(r.msg,r.ok);toast(r.ok?'Sent to the chat':'Not sent: still queued')});
-MP.el._shown=()=>{grow(SAYP.ta);MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt').forEach(grow)};
-if(window.ResizeObserver)new ResizeObserver(()=>MP.el.style.setProperty('--dv-dock',MP.dock.offsetHeight+'px')).observe(MP.dock);
+MP.el._shown=()=>{for(const t of [SAYP.ta,...MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt')])if(t.value){t._gv=null;grow(t)}};
+if(window.ResizeObserver)new ResizeObserver(()=>{const h=MP.dock.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue('--dv-dock'))MP.el.style.setProperty('--dv-dock',h)}).observe(MP.dock);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
 async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;
