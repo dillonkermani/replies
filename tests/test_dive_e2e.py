@@ -685,10 +685,15 @@ class DiveEndToEnd(unittest.TestCase):
         # 4. the decisions open when the voice ends: two to-dos and one question
         page.wait_for_selector(".dv-gate:not([hidden])", timeout=20000)
         self.assertIn("Run the migration", page.inner_text(".dv-gq"))
+        # move to "Still open" and press Space the instant the next question shows (no CI round trip, which
+        # on a slow runner lands past the 350 ms guard): a press as the panel opens isn't a choice
+        page.evaluate("""() => { const q = document.querySelector('.dv-gq');
+            new MutationObserver((_, o) => { if (!q.textContent.includes('Tell QA')) return; o.disconnect();
+                for (const code of ['ArrowRight', 'Space'])
+                    dispatchEvent(new KeyboardEvent('keydown', {code, key: code === 'Space' ? ' ' : code, bubbles: true}));
+            }).observe(q, {childList: true, characterData: true, subtree: true}); }""")
         page.keyboard.press("Digit1")                     # Done
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('Tell QA')", 10000)
-        page.keyboard.press("ArrowRight")                 # move to "Still open" ...
-        page.keyboard.press("Space")                      # a press as the panel opens isn't a choice
         page.wait_for_timeout(450)
         self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a decision's first 350 ms must not choose")
         page.keyboard.press("Space")                      # ... now it chooses "Still open"
@@ -931,11 +936,13 @@ class DiveEndToEnd(unittest.TestCase):
         self.explore_map(probe=True)
 
     def explore_map(self, probe):
-        # the run ticks items on the server; untick them so each run starts from the same map
-        for ref in ("tiles", "sparky"):
-            self.addCleanup(lambda ref=ref: urllib.request.urlopen(urllib.request.Request(
-                f"{self.base}/api/map/check", headers={"X-Replies": "1", "Content-Type": "application/json"},
-                data=json.dumps({"name": MAP_NAME, "id": ref, "done": False}).encode())).read())
+        # both runs start from the same map, whatever ran between them (ticks, and answers, which close items too)
+        def fresh():
+            for suffix in (".checks.json", ".answers.json"):
+                if os.path.exists(os.path.join(self.data, "maps", MAP_NAME + suffix)):
+                    os.remove(os.path.join(self.data, "maps", MAP_NAME + suffix))
+        fresh()
+        self.addCleanup(fresh)
         init =f"localStorage.setItem('replies-dive-tune',{json.dumps(json.dumps(worst_tune()))});"
         init += f"window.__diveProbe={json.dumps(PROBE)};" if probe else ""
         # the link carries the key too (#k=): the page keeps it and leaves #map= in place
