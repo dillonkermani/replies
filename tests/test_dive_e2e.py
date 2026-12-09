@@ -2107,11 +2107,17 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.shed_answers(), [("door", "style", ["Ledged and braced"], False), ("windows", "glass", ["Double"], False)])
         self.assertEqual(page.inner_text(".dv-sendb"), "Send (2)")
         self.assertEqual(self.group(page, "group:choose")["cnt"], "2/2")
+        # no decision left: Next carries on through the other open items, best first, and pulses once the card is done
+        wait_js(page, "document.querySelector('.dv-mpnx').textContent.startsWith('Next item ›')", 3000)
+        self.assertIn("dv-go", page.get_attribute(".dv-mpnx", "class"))
+        best = [r for r in page.evaluate("__dive.map().rank") if r not in ("door", "windows")][0]
+        page.keyboard.press("Enter")
+        wait_js(page, f"__dive.map().panel==={json.dumps(best)}", 3000)
         # Esc closes the card back to the whole map
         page.keyboard.press("Escape")
         page.wait_for_selector(".dv-mp", state="hidden")
         mo = page.evaluate("__dive.stats().morphs")[-1]
-        self.assertEqual((mo["kind"], mo["ref"]), ("close", "windows"))
+        self.assertEqual((mo["kind"], mo["ref"]), ("close", best))
         self.assertTrue(page.locator("#dive").is_visible())
         # a reload keeps the answers: they live on the Mac, not in the page
         page.reload()

@@ -337,6 +337,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive .dv-mpf .dv-mpd[aria-pressed=true]{border-color:var(--m-green,#83C167);background:var(--m-greent,rgba(131,193,103,.12))}
 #dive .dv-mpf .dv-msend{border-color:var(--m-green,#83C167);background:var(--m-greent,rgba(131,193,103,.12));color:var(--m-ink,#ECECEC)}
 #dive .dv-mpf .dv-msend:disabled{opacity:.55;cursor:default}
+.dv-mpnx.dv-go{animation:dv-go 900ms cubic-bezier(.3,1.4,.5,1)}
+@keyframes dv-go{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--m-up,#E0A458) 70%,transparent)}35%{transform:scale(1.03)}100%{box-shadow:0 0 0 12px transparent;transform:none}}
 .dv-mpnx{flex:1 1 9rem;border-color:color-mix(in srgb,var(--m-up,#E0A458) 70%,#000);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}
 #dive .dv-mpib{display:block;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--dv-tone,var(--m-down,#58C4DD));background:transparent;
   color:var(--m-ink,#ECECEC);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
@@ -1184,7 +1186,7 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
     P.au.replaceChildren(P.aul,...n.outs.map(p=>chip(p,RC.down)));P.au.hidden=!n.outs.length;
     const pd=n.parts?partsOf(n.it).filter(shut).length:0;MP.in.hidden=!n.parts;
     if(n.parts)MP.inb.replaceChildren(`Step inside: ${n.parts} part${n.parts===1?'':'s'} ›`,mk('span','',`${pd} / ${n.parts} closed`));
-    if(fresh)dockSay('');
+    if(fresh){dockSay('');MP.nx._ready=null;MP.nx.classList.remove('dv-go')}
     if(M.qpanel!==n){M.qf=Math.max(0,qsOf(n).findIndex(x=>!M.ans.has(ansKey(n.ref,x.id))));buildQs(n)}else syncQs();
     paintLearn(n);paintDone(n);paintNext();if(fresh)P.el.scrollTop=0};
   if(prev===n&&was){fill(false);return}
@@ -1246,14 +1248,23 @@ function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el
   ST.morphs.push({kind:'group',ref:g.ref,at:performance.now()-ST.launchAt,calm:calm()});
   el.el.scrollTop=0;reveal(el.el,true,delay);H.help.classList.add('gone');G.dirty=true}
 function hideGroup(){const M=G.map;M.gpanel=null;clearTimeout(GC.el._rt);if(!GC.el.hidden)reveal(GC.el,false)}
-function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id)));
-  MP.nx.textContent=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`:'Back to the map';MP.nx.title='Enter'}
+// the card's next step: its next question, then the next open decision, then every other open item, until
+// the whole map is closed out; once this card has nothing left to answer it pulses, like a Continue
+function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,rest=M.rank.filter(c=>c!==n).length,
+    mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id))),t=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`
+      :rest?`Next item › (${rest} left)`:n.done?'All closed · back to the map':'Back to the map';
+  const ready=!mine&&(n.done||n.it.questions.length>0||M.ans.has(ansKey(n.ref,SAY.id)));
+  if(ready&&MP.nx._ready===false&&!calm()&&!M.fill){MP.nx.classList.remove('dv-go');void MP.nx.offsetWidth;MP.nx.classList.add('dv-go')}
+  MP.nx._ready=ready;MP.nx.textContent=t;MP.nx.title='Enter'}
 // N, and Enter on a card: the next unanswered question on this card (Enter only), else the next item with an
 // open decision, best first
 function nextDecision(dir,inCard){flushPend();const M=G.map,n=M.panel;dir=dir||1;
   if(n&&inCard){const qs=n.it.questions,open=x=>!M.ans.has(ansKey(n.ref,x.id));
     for(let i=M.qf+1;i<qs.length;i++)if(open(qs[i])){M.qf=i;syncQs();const s=qSec(i);if(s)s.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});return}}
   const list=M.rank.filter(c=>c.dq&&c.dq.k==='open'),i=n?list.indexOf(n):-1;
+  if(inCard&&!list.some(c=>c!==n)){const rest=M.rank.filter(c=>c!==n);   // decisions done: on to every other open item, best first
+    if(rest.length){const j=n?M.rank.indexOf(n):-1;openItem(j<0?rest[0]:M.rank.slice(j+1).concat(M.rank.slice(0,j)).find(c=>c!==n));return}
+    closePanel();toast(M.rank.length?'Every decision on this map is answered':'Everything on this map is closed out');return}
   if(!list.length||list.length===1&&i===0){if(inCard)closePanel();toast('Every decision on this map is answered');return}
   openItem(list[i<0?(dir>0?0:list.length-1):(i+dir+list.length)%list.length])}
 MP.x.addEventListener('click',()=>closePanel());
@@ -1351,7 +1362,7 @@ function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.q===SAY.id?`“${a.other}”`:a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
 function paintDone(n){const P=MP,other=n.done&&n.why!=='ticked';P.done.setAttribute('aria-pressed',String(!!n.done));P.done.disabled=other;
-  P.done.textContent=other?'✓ Closed: '+whyText(n):n.done?'✓ Done':'Mark done'}
+  P.done.textContent=other?'✓ Closed: '+whyText(n):n.done?'✓ Done':'Mark done';if(G.map.panel===n)paintNext()}
 function setAnswers(list,chat){const M=G.map;
   M.ans=new Map((Array.isArray(list)?list:[]).filter(a=>a&&M.every.has(a.item)&&Array.isArray(a.choice)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(Array.isArray(list)?list:[]);
   if(chat!==undefined)M.chat=chat&&typeof chat==='object'?{title:String(chat.title||''),open:chat.open===true}:null;
