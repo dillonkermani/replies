@@ -989,7 +989,7 @@ function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
   drawLayer({intro:true});clearInterval(M.poll);const me=G;M.poll=setInterval(()=>pollMap(me),POLL_MS)}
 function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
   if(M.R.built){clearTimeout(MP.el._rt);flushPend();if(M.panel)hidePanel();hideGroup();if(M.tour)tour(false,true)}
-  Object.assign(M,{panel:null,gpanel:null,qpanel:null,fill:null,tour:null,ring:null,hook:null,all:[],groups:[],items:new Map(),root:null,pulses:[],R:radialState()});
+  Object.assign(M,{panel:null,gpanel:null,qpanel:null,fill:null,tour:null,ring:null,hook:null,lgk:null,all:[],groups:[],items:new Map(),root:null,pulses:[],R:radialState()});
   dv.classList.remove('dv-focused');cv.classList.remove('dv-dof','dv-hot');TIP.classList.remove('on');   // a new layer starts in the open
   // the layer: walk the path while each step still has parts
   let groups=arr(M.full.groups),title=str(M.full.title)||'Map',body=str(M.full.summary);const trail=[];
@@ -1144,7 +1144,7 @@ function whoOf(n,seen){if(n.w)return n.w;const M=G.map,w=n.it.who||{},chat=M.cha
   if(n.need){seen=seen||new Set();seen.add(n);   // what holds it up, followed to the first item that can move
     const first=x=>x.deps.filter(d=>!d.done).sort((a,b)=>b.val-a.val)[0];let p=first(n),root=p;
     while(root&&root.need&&!seen.has(root)){seen.add(root);const q=first(root);if(!q)break;root=q}
-    const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p?` (held up by “${root.it.title}”)`:'';
+    const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p&&root!==n?` (held up by “${root.it.title}”)`:'';
     const why=rw?rw.s:loop?'these items wait on each other':'still open';
     return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${why}`,`waits on ${(root||p).it.title}: ${why}`,rw?rw.dk:'ready')}
   if(n.st==='wait'){const o=w.will||w.decides||'';return R('other',o||'others',o?`Waiting on ${o}`:'Waiting on someone outside this chat: the reply names no one',o?'waiting on '+o:'waiting on others')}
