@@ -3199,6 +3199,61 @@ class NextChat(unittest.TestCase):
         self.evaluate()
         self.assertNotIn(self.C, [r["chat"] for r in self.saved()["chats"]], "answered: nothing waits there")
 
+    def back_after(self, sent_at, reply_at):
+        """Chat A's answers sent at `sent_at` and its reply at `reply_at`, in place of the world's."""
+        os.remove(os.path.join(self.root, "20990101-000100-aaaaaa.json"))
+        self.put_answers("chat-0a0a0a0a", [{"item": "roof", "q": "q", "choice": ["Yes"], "at": sent_at,
+                                            "sent": {"at": sent_at, "rid": "20990101-000000-aaaaaa.resp-0000000a"}}])
+        self.reply("20990101-000200-aaaaaa", self.A, reply_at)
+
+    def row(self, sid):
+        return next(r for r in self.saved()["chats"] if r["chat"] == sid)
+
+    def test_responses_came_back_until_its_map_or_chat_is_seen(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        now = server.time.time()
+        self.back_after(now - 300, now - 60)
+        self.evaluate()
+        self.assertEqual((self.row(self.A)["back"], self.row(self.A)["subtitle"]), (True, "answers came back · 1 ready to start"),
+                         "a reply after the last send: responses came back")
+        # opening its map sees them, and asks for the list again because it said they came back
+        self.assertEqual(self.get_map("chat-0a0a0a0a")[0], 200)
+        self.assertIn("seen", self.queue.reasons)
+        self.evaluate()
+        a = self.row(self.A)
+        self.assertEqual((a["back"], a["subtitle"]), (False, "1 ready to start"))
+        self.assertGreaterEqual(self.saved()["seen"][self.A], now, "kept in the store")
+        self.assertGreaterEqual(server.NextQueue().seen_map()[self.A], now, "and read back after a restart")
+        # so does reading its conversation on the chat page; a chat it doesn't know changes nothing
+        self.queue.looked = {}
+        self.evaluate()
+        self.assertTrue(self.row(self.A)["back"])
+        self.assertEqual(self.call("/api/conversation?chat=" + self.A)[0], 200)
+        self.assertEqual(self.call("/api/conversation?chat=" + self.B)[0], 404)
+        self.assertEqual(list(self.queue.seen_map()), [self.A])
+        self.evaluate()
+        self.assertFalse(self.row(self.A)["back"])
+        # a reply newer than the view came back again
+        self.reply("20990101-000300-aaaaaa", self.A, server.time.time() + 30)
+        self.evaluate()
+        self.assertTrue(self.row(self.A)["back"])
+
+    def test_responses_that_came_back_a_day_ago_no_longer_count(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        now = server.time.time()
+        self.back_after(now - server.NEXT_BACK_AGE - 600, now - server.NEXT_BACK_AGE - 60)
+        self.evaluate()
+        a = self.row(self.A)
+        self.assertEqual((a["back"], a["subtitle"]), (False, "1 ready to start"), "never seen, but too old")
+
+    def test_a_question_card_whose_questions_are_not_a_list_counts_as_one_card(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        card = {"id": "20990101-000200-cccccc", "kind": "questions", "created": server.time.time(), "session": self.C[:8],
+                "session_id": self.C, "tool_use_id": "toolu_01Card", "questions": 7}
+        server.write_json(os.path.join(self.root, card["id"] + ".json"), card)
+        self.assertEqual(self.evaluate(), "rule", "a malformed card must not stop every evaluation")
+        self.assertEqual(self.row(self.C)["subtitle"], "1 question to answer · 1 ready to start · working")
+
     # ---- the model ----
     def test_the_model_ranks_and_words_them_through_the_make_map_call(self):
         self.out = "```json\n" + json.dumps({"chats": [

@@ -1799,6 +1799,7 @@ def get_map(name):
     m = read_map(name)
     if not m:
         return 404, {"error": "Not found."}
+    NEXT.saw(m["chat"])  # the page has this map open: its chat's responses are seen
     ids = _map_ids(m)
     with _maps_lock:
         m["checked"] = [x for x in _map_checks(name) if x in ids]
@@ -2767,7 +2768,8 @@ def automap_loop():
 # beside the other stores. Its inputs are only what the server already has: each chat's maps (open
 # decisions, answers queued, sent and how delivery went, items ready, items whose `who` names you), its
 # title, whether it is open, busy or stopped on a dialog, its unanswered question cards, and whether a
-# reply came after the last answers sent from one of its maps ("responses came back"). The ranking is
+# reply came after the last answers sent from one of its maps and after the operator last had that chat's
+# map or conversation open ("responses came back"; for NEXT_BACK_AGE at most). The ranking is
 # deterministic (next_fallback); the rewrite model, through the same headless call Make map uses
 # (map_claude), then ranks the same chats and words each one's header, subtitle and why. The model's
 # answer is kept until the inputs change, so the same state always reads the same way, and it is asked
@@ -2782,6 +2784,7 @@ NEXT_POLL = 5         # how often the watcher looks for a new reply or a new or 
 NEXT_VIEWED = 1800    # the model ranks only while a page has read the list this recently
 NEXT_MAX_CHATS = 12
 NEXT_CARD_AGE = 24 * 3600  # an unanswered question card older than this is stale, not waiting
+NEXT_BACK_AGE = 24 * 3600  # and a reply older than this no longer counts as responses that came back
 _NEXT_YOU = re.compile(r"you|me", re.I)  # fullmatch: a `who` that names the reader
 NEXT_PROMPT = """You rank a person's Claude Code chats by which one needs them next. They work across \
 several chats, each with a map of decisions. Their rhythm: answer one chat's decisions and send them, \
@@ -2789,8 +2792,8 @@ move to another chat's map while the first one works, and come back to the first
 came back.
 
 You get a JSON list of chats, each with an id and facts about it: whether it is open, busy (working) or \
-asking (stopped on a question for them), whether its responses came back since they last sent answers, \
-unanswered question cards, and per map: open decisions, answers queued but not sent, sends that failed \
+asking (stopped on a question for them), whether its responses came back since they last sent answers \
+and they haven't looked at it since, unanswered question cards, and per map: open decisions, answers queued but not sent, sends that failed \
 or are still on their way, items ready to start, items that name them, who is working on what, and the \
 titles of what is open. `facts` is a plain summary and `fallback_rank` a rule-based order.
 
@@ -2860,8 +2863,10 @@ def _next_map(name, m):
 
 def next_inputs(now=None):
     """Every chat with something that may wait on the operator, summed up: its maps, its title, open,
-    busy or asking, its unanswered question cards, and whether a reply came after its last send."""
+    busy or asking, its unanswered question cards, and whether a reply came after its last send that the
+    operator hasn't seen yet (newer than when its map or conversation was last open, and recent)."""
     now = time.time() if now is None else now
+    seen = NEXT.seen_map()
     live = open_sessions()
     by_chat = {}
     try:
@@ -2892,17 +2897,19 @@ def next_inputs(now=None):
         elif e.get("kind") == "questions" and now - created < NEXT_CARD_AGE:
             tid = e.get("tool_use_id") if isinstance(e.get("tool_use_id"), str) else ""
             if re.fullmatch(r"[A-Za-z0-9_-]{1,100}", tid) and not os.path.exists(os.path.join(ROOT, tid + ".answers.json")):
-                cards[sid] = cards.get(sid, 0) + max(1, len(e.get("questions") or []))
+                qs = e.get("questions")
+                cards[sid] = cards.get(sid, 0) + max(1, len(qs) if isinstance(qs, list) else 0)
     sids = set(by_chat) | {sid for sid in cards if sid in live} | {sid for sid, s in live.items() if s.get("status") == "waiting"}
     out = []
     for sid in sorted(sids):
         s = live.get(sid) or {}
         maps = sorted(by_chat.get(sid, []), key=lambda x: (x["decisions"] + x["queued"] > 0, x["updated"], x["name"]), reverse=True)
         last_sent = max((x["last_sent"] for x in maps), default=0)
+        last_reply = replies.get(sid, 0)
         out.append({"chat": sid, "title": transcript_title(sid) or s.get("name") or os.path.basename((s.get("cwd") or "").rstrip("/"))
                     or sid[:8], "open": sid in live, "busy": s.get("status") == "busy", "asking": s.get("status") == "waiting",
-                    "cards": cards.get(sid, 0), "maps": maps, "last_reply": replies.get(sid, 0), "last_sent": last_sent,
-                    "back": bool(last_sent) and replies.get(sid, 0) > last_sent})
+                    "cards": cards.get(sid, 0), "maps": maps, "last_reply": last_reply, "last_sent": last_sent,
+                    "back": bool(last_sent) and last_reply > max(last_sent, seen.get(sid, 0)) and now - last_reply < NEXT_BACK_AGE})
     return out
 
 
@@ -3055,9 +3062,11 @@ def evaluate_next(reason="", call=None, viewed=0):
     sig = hashlib.sha256(json.dumps([given, where], sort_keys=True).encode()).hexdigest()[:24]
     st = next_state()
     clean = lambda rs: [{k: v for k, v in r.items() if not k.startswith("_") and k != "last_reply"} for r in rs]
-    base = {"v": 1, "at": now, "reason": reason, "sig": sig, "by": "rule", "tried": "", "pending": False, "chats": clean(rows)}
+    seen = {sid: at for sid, at in NEXT.seen_map().items() if now - at < NEXT_BACK_AGE}  # kept across restarts
+    base = {"v": 1, "at": now, "reason": reason, "sig": sig, "by": "rule", "tried": "", "pending": False, "chats": clean(rows),
+            "seen": seen}
     if st.get("sig") == sig and st.get("by") == "model":
-        _next_save(dict(st, at=now, reason=reason, pending=False))  # same inputs, same words: no new call
+        _next_save(dict(st, at=now, reason=reason, pending=False, seen=seen))  # same inputs, same words: no new call
         return "same"
     if not rows or not next_model_on():
         _next_save(dict(base, tried=sig))
@@ -3108,6 +3117,7 @@ class NextQueue:
         self.ran_at = 0
         self.viewed = 0  # when a page last read the list
         self.seen = None  # (newest entry, the maps and their times), for the watcher
+        self.looked = None  # chat -> when its map or conversation was last open; loaded from the store once
 
     def poke(self, reason, now=None):
         now = time.time() if now is None else now
@@ -3162,6 +3172,25 @@ class NextQueue:
             if maps != self.seen[1]:
                 self.poke("map")
         self.seen = (newest, maps)
+
+    def seen_map(self):
+        with self.cv:
+            if self.looked is None:
+                raw = next_state().get("seen")
+                self.looked = {k: v for k, v in raw.items() if SESSION_ID.fullmatch(k) and type(v) in (int, float)} \
+                    if isinstance(raw, dict) else {}
+            return dict(self.looked)
+
+    def saw(self, sid, now=None):
+        """A page has this chat's map or conversation open: responses that came back there are seen. Kept
+        in memory and saved with the next evaluation; one is asked for only if the list says they came back."""
+        if not isinstance(sid, str) or not SESSION_ID.fullmatch(sid):
+            return
+        self.seen_map()
+        with self.cv:
+            self.looked[sid] = time.time() if now is None else now
+        if any(c.get("chat") == sid and c.get("back") is True for c in next_state()["chats"]):
+            self.poke("seen")
 
     def view(self, here=""):
         """A page read the list: the model may rank, and a list it hasn't been tried on is evaluated."""
@@ -4353,6 +4382,8 @@ class Handler(BaseHTTPRequestHandler):
             offset = lambda name: int(query[name][0]) if query.get(name, [""])[0].isdigit() else None
             code, out = chat_conversation((query.get("chat") or [""])[0], offset("after"),
                                           offset("before"))
+            if code == 200:
+                NEXT.saw(query["chat"][0])  # the chat page has this conversation open
             self._send(code, "application/json", json.dumps(out).encode())
             return
         if path in ICON_ROUTES:
