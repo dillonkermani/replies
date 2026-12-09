@@ -315,7 +315,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mwho b{display:block;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dv-who,#9AA4B2)}
 .dv-mwho .t{display:block;font-size:14.5px;line-height:1.45;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
 .dv-mwho small{display:block;margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--m-mute,#9AA4B2);overflow-wrap:anywhere}
-.dv-mwho small:empty{display:none}
+.dv-mwho small:empty,.dv-mwho[hidden]{display:none}
 .dv-mpbody,.dv-gcb{margin:0 0 12px;font-size:14px;line-height:1.58;color:var(--m-body,#C9D1D9);white-space:pre-line;overflow-wrap:anywhere}
 .dv-mpp{margin:0 0 14px;padding-left:18px;font-size:13.5px;line-height:1.5}.dv-mpp li{margin:3px 0}
 .dv-mpa,.dv-mpu{margin:0 0 12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -981,7 +981,7 @@ function paintLegend(){const M=G.map,tones=[...new Set(M.groups.map(g=>g.tone))]
   const key=(t,cl,c)=>{const s=mk('span','',t),i=mk('i',cl);if(c)i.style.background=c;s.prepend(i);return s};
   LGD.replaceChildren(...tones.map(t=>key(TONE_LABEL[t].toLowerCase(),'',RTONE[t])),key('needs a decision','o'),
     ...([...M.items.values()].some(n=>n.parts)?[key('has parts inside','l')]:[]),key('closed','f'),
-    ...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='doing')?[key('agent on it','wd')]:[]),...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='you')?[key('needs you','wy')]:[]))}
+    ...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='doing')?[key('someone on it','wd')]:[]),...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='you')?[key('needs you','wy')]:[]))}
 function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
   M.done=new Set(arrv(m.checked).filter(x=>M.every.has(x)));
   M.chat=m.chat&&typeof m.chat==='object'?{title:strv(m.chat.title),open:m.chat.open===true}:null;
@@ -1102,6 +1102,7 @@ function refreshMap(snap){const M=G.map,R=M.R,f=M.find.split(/\s+/).filter(Boole
       n.hit=f.length>0&&has(n.text);if(n.hit)g.hits++}
     g.hit=f.length>0&&(g.hits>0||has(g.text))}
   M.root.hit=true;derive();for(const n of M.items.values())n.w=null;for(const n of M.items.values())whoOf(n);
+  const lk=['doing','you'].map(k=>[...M.items.values()].some(n=>!n.done&&n.w.dk===k)?1:0).join('');if(lk!==M.lgk){M.lgk=lk;paintLegend()}
   const moved=rSlots(!snap);
   G.nodes=[M.root,...R.groupsV,...R.ring];G.steps=R.ring;
   const cp=new Set(M.critList.slice(1).map((n,i)=>M.critList[i].ref+'>'+n.ref));
@@ -1143,8 +1144,9 @@ function whoOf(n,seen){if(n.w)return n.w;const M=G.map,w=n.it.who||{},chat=M.cha
   if(n.need){seen=seen||new Set();seen.add(n);   // what holds it up, followed to the first item that can move
     const first=x=>x.deps.filter(d=>!d.done).sort((a,b)=>b.val-a.val)[0];let p=first(n),root=p;
     while(root&&root.need&&!seen.has(root)){seen.add(root);const q=first(root);if(!q)break;root=q}
-    const rw=root?root.w||whoOf(root,seen):null,via=root!==p?` (held up by “${root.it.title}”)`:'';
-    return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${rw?rw.s:'still open'}`,`waits on ${root.it.title}: ${rw?rw.s:''}`,rw?rw.dk:'ready')}
+    const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p?` (held up by “${root.it.title}”)`:'';
+    const why=rw?rw.s:loop?'these items wait on each other':'still open';
+    return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${why}`,`waits on ${(root||p).it.title}: ${why}`,rw?rw.dk:'ready')}
   if(n.st==='wait'){const o=w.will||w.decides||'';return R('other',o||'others',o?`Waiting on ${o}`:'Waiting on someone outside this chat: the reply names no one',o?'waiting on '+o:'waiting on others')}
   if(n.st==='hold')return R('hold',w.will||'',`On hold${w.will?`: ${isYou(w.will)?'you pick':w.will+' picks'} it up after`:''}`,'on hold')
   if(w.will)return isYou(w.will)?R('you','you','Yours to do next','yours next'):R('will',w.will,`${w.will} will do it`,w.will+' will do it');
@@ -2307,7 +2309,7 @@ const rNodeR=n=>{const b=n.nQ?4.6:3.2;return b+(6.4-b)*n.chk};
 // a node: a grey dot, or a ring in its group's tone when it holds decisions; answers fill a ring around it,
 // and closing it fills it and writes a check
 function rNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const col=n.group.color,r=rNodeR(n)*grow;x.globalAlpha=alpha;x.beginPath();x.arc(n.sx,n.sy,r,0,TAU);
-  if(!n.nQ&&n.chk<=0){x.fillStyle=RC.grey;x.fill();if(n.parts)rParts(x,n,r,alpha,col,true);return}
+  if(!n.nQ&&n.chk<=0){x.fillStyle=RC.grey;x.fill();if(n.parts)rParts(x,n,r,alpha,col,true);rWhoDot(x,n,r);return}
   if(n.parts&&n.chk<1)rParts(x,n,r+(n.nQ?3.2:0),alpha*(1-n.chk),col,!n.nQ);
   x.fillStyle=RC.bg;x.fill();if(n.chk>0){x.globalAlpha=alpha*n.chk;x.fillStyle=col;x.fill();x.globalAlpha=alpha}
   x.globalAlpha=alpha*(n.nQ?1:n.chk);x.lineWidth=1.5;x.strokeStyle=col;x.stroke();x.globalAlpha=alpha;
@@ -2317,7 +2319,9 @@ function rNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const col=n.group.c
     if(dd<=L1){const t=dd/L1;x.lineTo(n.sx+lerp(P0[0],P1[0],t),n.sy+lerp(P0[1],P1[1],t))}
     else{const t=(dd-L1)/L2;x.lineTo(n.sx+P1[0],n.sy+P1[1]);x.lineTo(n.sx+lerp(P1[0],P2[0],t),n.sy+lerp(P1[1],P2[1],t))}
     x.strokeStyle=RC.bg;x.lineWidth=1.7;x.lineCap='round';x.stroke();x.lineCap='butt'}
-  const wd=!n.done&&n.w&&RC[WHO_DOT[n.w.dk]];if(wd){x.beginPath();x.arc(n.sx+r*.78+2.6,n.sy-r*.78-2.6,2.6,0,TAU);x.fillStyle=wd;x.fill()}}
+  rWhoDot(x,n,r)}
+// someone is on it (blue) or it needs you (amber): a dot at the node's shoulder
+function rWhoDot(x,n,r){const wd=!n.done&&n.w&&RC[WHO_DOT[n.w.dk]];if(wd){x.beginPath();x.arc(n.sx+r*.78+2.6,n.sy-r*.78-2.6,2.6,0,TAU);x.fillStyle=wd;x.fill()}}
 // Manim's Write: the outline sweeps in, the fill follows
 function writeText(x,text,X,Y,w,p,fill){if(p<=0)return;const sw=clamp(p*1.5,0,1),fp=clamp((p-.35)/.65,0,1);
   if(sw<1||fp<1){x.save();x.beginPath();x.rect(X-2,Y-40,(w+4)*sw,80);x.clip();x.lineWidth=.8;x.strokeStyle=fill;x.globalAlpha*=1-fp*.9;x.strokeText(text,X,Y);x.restore()}

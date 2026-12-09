@@ -2078,6 +2078,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual((w["windows"]["k"], w["windows"]["who"]), ("other", "Alex"), "someone else decides")
         self.assertEqual(w["neighbour"]["k"], "other")
         self.assertEqual(w["solar"]["k"], "hold")
+        self.assertIn("someone on it", page.inner_text(".dv-lg"), "the legend follows who")
         # an item that waits knows what holds it up, followed down the chain to the first thing that can move
         self.assertEqual(w["frame"]["k"], "blocked")
         self.assertIn("held up by", w["roof"]["t"])
@@ -2099,6 +2100,18 @@ class DiveEndToEnd(unittest.TestCase):
         page.click(".dv-mq[data-qi='0'] .dv-mqb[data-oi='0']")
         wait_js(page, "__dive.map().who.door.k==='did'", 3000)
         self.assertTrue(who()["door"]["t"].startswith("Decided by you"))
+        self.assertEqual(self.errors, [])
+        # items that wait on each other: the map still opens, and says so
+        loop = {"title": "Loop", "chat": SID, "groups": [{"id": "g", "title": "Do now", "tone": "go", "items": [
+            {"id": "a", "title": "Item A", "action": "Do A", "after": ["b"]}, {"id": "b", "title": "Item B", "action": "Do B", "after": ["a"]},
+            {"id": "c", "title": "Item C", "action": "Do C", "after": ["a"]}]}]}
+        with open(os.path.join(self.data, "maps", "shed-decide-loop.json"), "w") as fh:
+            json.dump(loop, fh)
+        ctx2, page2 = self.sized_page("/#map=shed-decide-loop", 1440, 900)
+        self.addCleanup(ctx2.close)
+        w = page2.evaluate("__dive.map().who")
+        self.assertIn("wait on each other", w["a"]["t"])
+        self.assertEqual(w["c"]["k"], "blocked")
         self.assertEqual(self.errors, [])
 
     def test_radial_decision_card_queues_answers_and_send_composes_them(self):

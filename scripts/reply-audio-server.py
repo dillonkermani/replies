@@ -2261,13 +2261,11 @@ def _model_done(raw):
 
 def _merge_statuses(m, previous):
     """A refreshed map keeps what the old one knew: an item the model kept (same id) but left without
-    a status keeps its old badge, and without a `who` keeps its old one."""
+    a status keeps its old badge."""
     old = {it["id"]: it for it in _all_items(previous.get("groups") or [])}
     for it in _all_items(m["groups"]):
         if not it["badge"] and old.get(it["id"], {}).get("badge"):
             it["badge"] = old[it["id"]]["badge"]
-        if not it.get("who") and old.get(it["id"], {}).get("who"):
-            it["who"] = old[it["id"]]["who"]
 
 
 # Auto maps. THE RULE, and the only place it lives: a chat gets a map when its latest reply carries
