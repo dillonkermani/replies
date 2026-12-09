@@ -1161,7 +1161,7 @@ function setDone(n,on,undo){const M=G.map,R=M.R,was=new Map([...M.items.values()
 // ring turns, its contents a beat behind (reduced motion: a cross-fade).
 function reveal(el,on,delay,before){clearTimeout(el._rt);const R=G&&G.map&&G.map.R,still=calm();
   if(!on){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(()=>{if(!el.classList.contains('dv-open'))el.hidden=true},still?200:560);return}
-  const show=()=>{if(before)before();el.hidden=false;[...el.children].forEach((c,j)=>c.style.transitionDelay=still?'0ms':`${120+j*45}ms`);void el.offsetWidth;
+  const show=()=>{if(before)before();el.hidden=false;if(el._shown)el._shown();[...el.children].forEach((c,j)=>c.style.transitionDelay=still?'0ms':`${120+j*45}ms`);void el.offsetWidth;
     el.classList.add('dv-open');requestAnimationFrame(()=>el.classList.add('dv-in'));if(R)R.cardAt=performance.now()+(still?260:620+el.children.length*45);if(G)G.dirty=true};
   const was=!el.hidden&&el.classList.contains('dv-open');if(R)R.cardAt=performance.now()+(delay||0)+(still?200:1200);
   if(was&&!still){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(show,Math.max(delay||0,260))}
@@ -1405,7 +1405,8 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
     sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});syncSay(fresh);paintNext()}
 // a note box grows with what is written in it, up to about a third of the card, then scrolls
-function grow(t){if(!t||!t.isConnected||!t.offsetParent)return;const sc=MP.el.scrollTop;t.style.height='auto';
+function grow(t){if(!t||!t.isConnected)return;if(!t.offsetParent){t.style.height='';return}   // not shown yet: sized again once it is
+  const sc=MP.el.scrollTop;t.style.height='auto';
   t.style.height=Math.min(t.scrollHeight+2,Math.max(120,MP.el.clientHeight*.38))+'px';MP.el.scrollTop=sc;
   if(t===document.activeElement){const over=t.getBoundingClientRect().bottom+8-MP.dock.getBoundingClientRect().top;if(over>0)MP.el.scrollTop+=over}}   // the line being written stays above the dock
 // the dock's line: what just happened (a send), cleared by the next card or the next answer
@@ -1478,6 +1479,7 @@ SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill
   clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);SAYP.ta.value='';qSave(n,SAY,null);SAYP.ta.focus({preventScroll:true})});
 SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
   const r=await sendAll();if(!r)return;if(G.map.panel)dockSay(r.msg,r.ok);toast(r.ok?'Sent to the chat':'Not sent: still queued')});
+MP.el._shown=()=>{grow(SAYP.ta);MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt').forEach(grow)};
 if(window.ResizeObserver)new ResizeObserver(()=>MP.el.style.setProperty('--dv-dock',MP.dock.offsetHeight+'px')).observe(MP.dock);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
@@ -1488,7 +1490,8 @@ async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.or
   toast(ok?'Link copied: paste it into any window':'Couldn’t copy. The link is '+url)}
 H.linkb.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);copyMapLink()}});
 H.upb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);goUp()}});
-MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi){M.qf=+sec.dataset.qi;syncQs()}});
+// a folded question's line opens on its click, not on the focus the click gives it
+MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi&&!ev.target.matches('.dv-mqh')){M.qf=+sec.dataset.qi;syncQs()}});
 // the toolbar's Send (N), and the queue it opens
 function paintSend(){const M=G&&G.map;if(!M){H.sendb.hidden=true;return}const n=queuedAns().length;
   const live=ansInOrder().some(a=>a.sent&&a.delivery&&a.delivery.status!=='sent');
