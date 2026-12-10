@@ -1845,8 +1845,8 @@ class MapRoutes(unittest.TestCase):
                 "body": "They need the sun.", "points": ["Soak first", 7, ""],
                 "links": [{"label": "Guide", "url": "https://example.com/beans"}, {"label": "Bad", "url": "javascript:alert(1)"},
                           {"label": "Rel", "url": "/etc/passwd"}, "not a link"],
-                "after": ["water", "nowhere", "beans"]},
-               {"id": "water", "title": "Fix the hose", "action": "Buy a washer"},
+                "after": ["water", "nowhere", "beans"], "who": {"will": "Sam", "doing": "", "boss": "ignored", "decides": 7}},
+               {"id": "water", "title": "Fix the hose", "action": "Buy a washer", "who": "not a dict"},
                {"id": "beans", "title": "A second item with the same id"}]},
                {"id": "later", "title": "Later", "tone": "purple", "items": "not a list"}]}
 
@@ -1921,6 +1921,7 @@ class MapRoutes(unittest.TestCase):
         self.assertEqual(beans["links"], [{"label": "Guide", "url": "https://example.com/beans"}])  # http(s) only
         self.assertEqual(beans["points"], ["Soak first"])
         self.assertEqual(beans["after"], ["water"])  # only ids that exist, never itself
+        self.assertEqual(beans["who"], {"will": "Sam"})  # known roles with a name only; none at all leaves it out
         self.assertEqual(water, {"id": "water", "title": "Fix the hose", "subtitle": "", "badge": "", "action": "Buy a washer",
                                  "body": "", "points": [], "links": [], "after": [],
                                  "close": [{"label": "Do it now", "recommended": True, "gist": "Buy a washer"},

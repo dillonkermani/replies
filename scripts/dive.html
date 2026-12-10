@@ -276,6 +276,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   font-size:11.5px;color:var(--m-dim,#5d6672);pointer-events:none;z-index:1}
 .dv-lg[hidden],#dive.dv-narrow .dv-lg{display:none}
 .dv-lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.dv-lg i.wd{width:7px;height:7px;background:#58C4DD}.dv-lg i.wy{width:7px;height:7px;background:#E0A458}
 .dv-lg i.o{border:1.5px solid var(--m-mute,#9AA4B2);width:8px;height:8px}.dv-lg i.f{background:var(--m-mute,#9AA4B2)}.dv-lg i.l{border:1.2px dashed var(--m-mute,#9AA4B2);width:8px;height:8px;background:none}
 /* the cards */
 #dive .dv-mp,#dive .dv-gc{position:absolute;left:auto;right:20px;top:50%;bottom:auto;transform:translateY(-50%);width:var(--dv-cw,380px);max-height:calc(100% - 152px);
@@ -308,6 +309,13 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive .dv-mpn{margin:0 0 14px;padding:9px 12px 10px;border-left:2px solid var(--m-up,#E0A458);border-radius:0 6px 6px 0;background:var(--m-upt,rgba(224,164,88,.07))}
 #dive .dv-mpn b{display:block;margin-bottom:4px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-up,#E0A458)}
 #dive .dv-mpn span{display:block;font:14.5px/1.45 system-ui,-apple-system,sans-serif;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+/* who moves this item: a dot in the ring's colour for it, the role, then how the rest of the map bears on it */
+.dv-mwho{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:var(--m-field,#0f1216);border:1px solid var(--m-line,#262d36)}
+.dv-mwho>i{flex:none;width:10px;height:10px;margin-top:5px;border-radius:50%;background:var(--dv-who,#6f7a87)}
+.dv-mwho b{display:block;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dv-who,#9AA4B2)}
+.dv-mwho .t{display:block;font-size:14.5px;line-height:1.45;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+.dv-mwho small{display:block;margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--m-mute,#9AA4B2);overflow-wrap:anywhere}
+.dv-mwho small:empty,.dv-mwho[hidden]{display:none}
 .dv-mpbody,.dv-gcb{margin:0 0 12px;font-size:14px;line-height:1.58;color:var(--m-body,#C9D1D9);white-space:pre-line;overflow-wrap:anywhere}
 .dv-mpp{margin:0 0 14px;padding-left:18px;font-size:13.5px;line-height:1.5}.dv-mpp li{margin:3px 0}
 .dv-mpa,.dv-mpu{margin:0 0 12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -477,6 +485,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-mpm"><span class="dv-mps"></span><span class="dv-mpb"></span></div>
    <h2 class="dv-mpt"></h2>
    <div class="dv-mpn"><b>Next step</b><span></span></div>
+   <div class="dv-mwho" hidden><i></i><div><b></b><span class="t"></span><small></small></div></div>
    <p class="dv-mpbody"></p><ul class="dv-mpp"></ul>
    <div class="dv-mpa"><span>Waits for</span></div>
    <div class="dv-mpu"><span>Blocks</span></div>
@@ -564,7 +573,7 @@ window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:
   map:()=>{const M=G&&G.map;if(!M||!M.root)return null;const R=M.R,f=R.focus,c=R.cam,end=n=>{const m=n.hot&&f&&!R.narrow?'full':R.mode,L=rNodeR(n)+NGAP+n.lw[m],ca=Math.cos(n.a),sa=Math.sin(n.a);
       return[n.sx+L*ca,n.sy+L*sa]};
     return{name:M.name,path:[...M.path],find:M.find,hide:M.hide,panel:M.panel?M.panel.ref:null,focus:f?f.ref:null,group:R.fgroup?R.fgroup.ref:null,gcard:!GC.el.hidden,done:[...M.done],
-      visible:R.ring.map(n=>n.ref),dec:Object.fromEntries([...M.items].filter(([,n])=>n.dq).map(([k,n])=>[k,n.dq.t])),queued:queuedAns().length,
+      visible:R.ring.map(n=>n.ref),dec:Object.fromEntries([...M.items].filter(([,n])=>n.dq).map(([k,n])=>[k,n.dq.t])),queued:queuedAns().length,who:Object.fromEntries([...M.items].map(([k,n])=>[k,n.w?{k:n.w.k,who:n.w.who,t:n.w.t,dk:n.w.dk}:null])),
       queue:!QD.el.hidden,moved:!!G.moved,toolbar:{steps:TB.filter(c=>dv.classList.contains(c)),need:titleNeed(),title:H.title.getBoundingClientRect().width},safe:G.safe,
       steps:G.steps.map(n=>n.ref),rank:M.rank.map(n=>n.ref),best:bestList().map(n=>n.ref),crit:M.critList.map(n=>n.ref),
       closed:[...M.items.values()].filter(n=>n.done).map(n=>n.ref),card:!MP.el.hidden,moving:rMoving(),
@@ -971,7 +980,8 @@ function indexMap(m){const M=G.map;M.every=new Map();M.paths=new Map();M.ord=new
 function paintLegend(){const M=G.map,tones=[...new Set(M.groups.map(g=>g.tone))];
   const key=(t,cl,c)=>{const s=mk('span','',t),i=mk('i',cl);if(c)i.style.background=c;s.prepend(i);return s};
   LGD.replaceChildren(...tones.map(t=>key(TONE_LABEL[t].toLowerCase(),'',RTONE[t])),key('needs a decision','o'),
-    ...([...M.items.values()].some(n=>n.parts)?[key('has parts inside','l')]:[]),key('closed','f'))}
+    ...([...M.items.values()].some(n=>n.parts)?[key('has parts inside','l')]:[]),key('closed','f'),
+    ...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='doing')?[key('someone on it','wd')]:[]),...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='you')?[key('needs you','wy')]:[]))}
 function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
   M.done=new Set(arrv(m.checked).filter(x=>M.every.has(x)));
   M.chat=m.chat&&typeof m.chat==='object'?{title:strv(m.chat.title),open:m.chat.open===true}:null;
@@ -979,7 +989,7 @@ function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
   drawLayer({intro:true});clearInterval(M.poll);const me=G;M.poll=setInterval(()=>pollMap(me),POLL_MS)}
 function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
   if(M.R.built){clearTimeout(MP.el._rt);flushPend();if(M.panel)hidePanel();hideGroup();if(M.tour)tour(false,true)}
-  Object.assign(M,{panel:null,gpanel:null,qpanel:null,fill:null,tour:null,ring:null,hook:null,all:[],groups:[],items:new Map(),root:null,pulses:[],R:radialState()});
+  Object.assign(M,{panel:null,gpanel:null,qpanel:null,fill:null,tour:null,ring:null,hook:null,lgk:null,all:[],groups:[],items:new Map(),root:null,pulses:[],R:radialState()});
   dv.classList.remove('dv-focused');cv.classList.remove('dv-dof','dv-hot');TIP.classList.remove('on');   // a new layer starts in the open
   // the layer: walk the path while each step still has parts
   let groups=arr(M.full.groups),title=str(M.full.title)||'Map',body=str(M.full.summary);const trail=[];
@@ -998,7 +1008,8 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
         questions:arr(it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:str(x.header),question:x.question,multi:x.multi===true,
           options:arr(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:str(o.gist),
             pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string')}))})),
-        inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it)};
+        inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it),
+        who:Object.fromEntries(['did','doing','will','decides'].map(k=>[k,str(it.who&&it.who[k]).trim()]).filter(([,v])=>v))};
       const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size,parts:partsOf(it).length});
       n.text=[item.title,item.subtitle,item.badge,item.action,item.body,...item.points,...item.links.map(l=>str(l.label)),gn.title,
         ...item.questions.flatMap(x=>[x.header,x.question,...x.options.map(o=>o.label)]),...deep(it)].join('\n').toLowerCase();
@@ -1090,7 +1101,8 @@ function refreshMap(snap){const M=G.map,R=M.R,f=M.find.split(/\s+/).filter(Boole
     for(const n of g.kids){n.why=closedWhy(n);n.done=!!n.why;n.dq=decState(n);if(n.done){M.doneN++;g.doneN++}
       n.hit=f.length>0&&has(n.text);if(n.hit)g.hits++}
     g.hit=f.length>0&&(g.hits>0||has(g.text))}
-  M.root.hit=true;derive();
+  M.root.hit=true;derive();for(const n of M.items.values())n.w=null;for(const n of M.items.values())whoOf(n);
+  const lk=['doing','you'].map(k=>[...M.items.values()].some(n=>!n.done&&n.w.dk===k)?1:0).join('');if(lk!==M.lgk){M.lgk=lk;paintLegend()}
   const moved=rSlots(!snap);
   G.nodes=[M.root,...R.groupsV,...R.ring];G.steps=R.ring;
   const cp=new Set(M.critList.slice(1).map((n,i)=>M.critList[i].ref+'>'+n.ref));
@@ -1101,16 +1113,56 @@ function refreshMap(snap){const M=G.map,R=M.R,f=M.find.split(/\s+/).filter(Boole
     tween(n,'ans',a,snap?0:480);tween(n,'chk',n.done?1:0,snap?0:420,n.done&&!snap&&n.chk<1?380:0)}   // the answered ring, then the fill and the check
   for(const g of M.groups)tween(g,'fr',g.kids.length?g.doneN/g.kids.length:0,snap?0:480);
   rGroupW();
-  for(const n of M.all){const sig=n.kind==='mroot'?String(M.doneN):n.kind==='mgroup'?String(n.doneN):[n.why,n.st,n.need,n.unb,n.crit,n.dq?n.dq.t:''].join('|');n.sig=sig}
+  for(const n of M.all){const sig=n.kind==='mroot'?String(M.doneN):n.kind==='mgroup'?String(n.doneN):[n.why,n.st,n.need,n.unb,n.crit,n.dq?n.dq.t:'',n.w?n.w.s:''].join('|');n.sig=sig}
   if(R.focus&&!R.focus.vis)rOverview(true);
   else if(R.built){if(R.focus)G.fi=Math.max(0,R.ring.indexOf(R.focus));rRel(snap?0:420);if(moved)rRefit(true);else rGMode(R.cam)}
   G.fi=clamp(G.fi,0,Math.max(0,R.ring.length-1));
   paintHook();paintSR();G.dirty=true}
 const ST_LABEL={ready:'Ready',decide:'Decide',wait:'Waiting',hold:'On hold',blocked:'Blocked',done:'Done'};
+// Who moves an item, worked out from the whole map: who the reply names (`who`), what was sent from here (a
+// helper agent dispatched, answers queued or sent, and how delivery went), and for an item that waits, who
+// the first item in its way waits on, followed down the chain. k: did, doing, you, other, will, ready, hold;
+// dk is the dot it gets on the ring (an item that waits takes the dot of what holds it up).
+const isYou=s=>/^(you|me)$/i.test(s||''),capF=s=>s.charAt(0).toUpperCase()+s.slice(1);
+function whoOf(n,seen){if(n.w)return n.w;const M=G.map,w=n.it.who||{},chat=M.chat&&M.chat.title?`“${M.chat.title}”`:'the chat',helper=`a helper agent in ${chat}`;
+  const cl=M.ans.get(ansKey(n.ref,CLOSE_ID)),qa=n.it.questions.map(x=>M.ans.get(ansKey(n.ref,x.id))).filter(Boolean),pick=a=>a.choice[0]||a.other;
+  const sent=[cl,...qa].filter(a=>a&&a.sent),bad=sent.find(a=>a.delivery&&a.delivery.status==='failed');
+  const R=(k,who,t,s,dk)=>n.w={k,who,t,s,dk:dk===undefined?k:dk};
+  if(n.done){
+    if(w.did)return R('did',w.did,isYou(w.did)?'Done by you':`Done by ${w.did}`,'done by '+(isYou(w.did)?'you':w.did));
+    if(cl&&cl.sent)return R('did','helper',`Done by ${helper}, sent “${pick(cl)}” from this map`,'done by a helper agent');
+    if(n.why==='answered')return R('did','you',qa.every(a=>a.sent)?`Decided by you, and sent to ${chat}`:'Decided by you: send it so the chat acts on it','decided by you');
+    if(n.why==='ticked')return R('did','you','Marked done by you','done by you');
+    if(n.why==='parts')return R('did','','Done: every part inside is closed','every part done');
+    return R('did','',`Done (${n.it.badge.trim()}), as ${chat} reported it`,'done')}
+  if(bad)return R('you','you',`Sending to ${chat} failed: retry it from Send`,'send failed: retry');
+  if(cl&&cl.sent)return R('doing','helper',`${capF(helper)} is on it: “${pick(cl)}” · ${dlvText(cl.delivery)}`,'a helper agent is on it');
+  if(w.doing)return R(isYou(w.doing)?'you':'doing',w.doing,isYou(w.doing)?'You are working on it':`${w.doing} is working on it`,(isYou(w.doing)?'you are':w.doing+' is')+' on it');
+  if(cl&&!cl.sent||qa.some(a=>!a.sent))return R('you','you','Your answer is queued: send it so the chat acts on it','queued: send it');
+  if(n.dq&&n.dq.k==='open'){const d=w.decides&&!isYou(w.decides)?w.decides:'';
+    return d?R('other',d,`Waiting on ${d} to decide (${n.dq.t})`,d+' decides'):R('you','you',`Needs your decision (${n.dq.t})`,'needs your decision')}
+  if(n.need){seen=seen||new Set();seen.add(n);   // what holds it up, followed to the first item that can move
+    const first=x=>x.deps.filter(d=>!d.done).sort((a,b)=>b.val-a.val)[0];let p=first(n),root=p;
+    while(root&&root.need&&!seen.has(root)){seen.add(root);const q=first(root);if(!q)break;root=q}
+    const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p&&root!==n?` (held up by “${root.it.title}”)`:'';
+    const why=rw?rw.s:loop?'these items wait on each other':'still open';
+    return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${why}`,`waits on ${(root||p).it.title}: ${why}`,rw?rw.dk:'ready')}
+  if(n.st==='wait'){const o=w.will||w.decides||'';return R('other',o||'others',o?`Waiting on ${o}`:'Waiting on someone outside this chat: the reply names no one',o?'waiting on '+o:'waiting on others')}
+  if(n.st==='hold')return R('hold',w.will||'',`On hold${w.will?`: ${isYou(w.will)?'you pick':w.will+' picks'} it up after`:''}`,'on hold')
+  if(w.will)return isYou(w.will)?R('you','you','Yours to do next','yours next'):R('will',w.will,`${w.will} will do it`,w.will+' will do it');
+  return R('ready','',n.it.closeQ?'Ready, and no one has it yet: dispatch a helper agent below, or do it yourself':'Ready, and no one has it yet','ready: no one has it yet')}
+const WHO_HEAD={did:'Done by',doing:'Working on it',you:'Needs you',other:'Waiting on',will:'Will do it',ready:'Up next',hold:'On hold',blocked:'Held up'};
+const WHO_DOT={doing:'down',you:'up',other:'label',will:'label'};   // RC's keys: the theme sets RC
+function paintWho(n){const el=q('.dv-mwho'),w=n.w;el.hidden=!w;if(!w)return;
+  const name=w.who==='helper'?'a helper agent':w.who==='you'?'':w.who;
+  el.querySelector('b').textContent=WHO_HEAD[w.k]+(name&&w.k!=='blocked'&&w.k!=='ready'?' · '+name:'');el.querySelector('.t').textContent=w.t;
+  const fr=n.done?[]:[...n.frees].sort((a,b)=>a.idx-b.idx).map(o=>o.it.title);
+  el.querySelector('small').textContent=[fr.length?`Moving it frees ${fr.length}: ${fr.slice(0,3).join(', ')}${fr.length>3?'…':''}`:'',n.crit?'on the critical path':''].filter(Boolean).join(' · ');
+  el.style.setProperty('--dv-who',RC[WHO_DOT[w.dk]]||(w.k==='did'?RC.green:RC.grey))}
 function mapLabel(n){const M=G.map;if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} closed`;
   const k=n.kids?n.kids.length:0;if(n.kind==='mgroup')return `${TONE_LABEL[n.tone]}: ${n.title}. ${n.doneN} of ${k} closed`;
   const it=n.it;return `${it.title}. ${n.done?'Closed'+(n.why==='ticked'?'':': '+whyText(n)):n.st==='blocked'?`Waits on ${n.need} first`:ST_LABEL[n.st]||''}${n.crit?', on the critical path':''}${n.unb?`, unblocks ${n.unb}`:''}`
-    +`${it.action?'. Next step: '+it.action:''}${n.dq?'. '+n.dq.t:''}${n.parts?`. ${n.parts} part${n.parts===1?'':'s'} inside`:''}`}
+    +`${it.action?'. Next step: '+it.action:''}${n.dq?'. '+n.dq.t:''}${n.w?'. '+n.w.t:''}${n.parts?`. ${n.parts} part${n.parts===1?'':'s'} inside`:''}`}
 // a resize or rotation: what's focused stays focused, fitted again; a map you've panned or zoomed stays put
 function mapResize(){if(!G||!G.map||G.phase!=='map')return;rRegions();rRefit(false);G.dirty=true}
 function mapGo(i){const n=G.steps[i];if(n)rFocus(n)}
@@ -1244,13 +1296,13 @@ function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el
   el.r.replaceChildren(svg,`${c} / ${k} closed`);el.b.textContent=g.body;el.b.hidden=!g.body;
   el.l.replaceChildren(...g.kids.filter(n=>n.vis).map(n=>{const li=mk('li'),b=mk('button');b.type='button';b.dataset.ref=n.ref;
     const st=n.done?(n.why==='badge'?'✓ '+n.it.badge.trim():n.why==='answered'?'✓ Answered':n.why==='parts'?'✓ Parts done':'✓ Done'):n.dq&&n.dq.k!=='sent'?n.dq.t:ST_LABEL[n.st];
-    b.append(mk('span','t',n.it.title),mk('span','st'+(n.done?' ok':n.dq&&n.dq.k==='open'?' dec':''),st));li.append(b);return li}));
+    b.append(mk('span','t',n.it.title),mk('span','st'+(n.done?' ok':n.dq&&n.dq.k==='open'?' dec':''),st+(n.w&&!n.done?' · '+n.w.s:'')));li.append(b);return li}));
   ST.morphs.push({kind:'group',ref:g.ref,at:performance.now()-ST.launchAt,calm:calm()});
   el.el.scrollTop=0;reveal(el.el,true,delay);H.help.classList.add('gone');G.dirty=true}
 function hideGroup(){const M=G.map;M.gpanel=null;clearTimeout(GC.el._rt);if(!GC.el.hidden)reveal(GC.el,false)}
 // the card's next step: its next question, then the next open decision, then every other open item, until
 // the whole map is closed out; once this card has nothing left to answer it pulses, like a Continue
-function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,rest=M.rank.filter(c=>c!==n).length,
+function paintNext(){const M=G.map,n=M.panel;if(!n)return;paintWho(n);const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,rest=M.rank.filter(c=>c!==n).length,
     mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id))),t=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`
       :rest?`Next item › (${rest} left)`:n.done?'All closed · back to the map':'Back to the map';
   const ready=!mine&&(n.done||n.it.questions.length>0||M.ans.has(ansKey(n.ref,SAY.id)));
@@ -2202,7 +2254,7 @@ function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e
 function rHover(p){const M=G.map,R=M.R,h=rHit(p.x,p.y,false),n=h&&h.n||null,g=h&&!h.sector&&h.g||null;
   cv.classList.toggle('dv-hot',!!h);
   if(n!==R.hover||g!==R.hoverG){R.hover=n;R.hoverG=g;G.dirty=true}
-  if(n&&n!==R.focus){const it=n.it;TIP.replaceChildren(mk('div','',it.title),mk('div','s',[it.badge,n.done?'closed':n.dq&&n.dq.k==='open'?'needs a decision':ST_LABEL[n.st],n.crit?'critical path':'',n.unb?`unblocks ${n.unb}`:''].filter(Boolean).join(' · ')));
+  if(n&&n!==R.focus){const it=n.it;TIP.replaceChildren(mk('div','',it.title),mk('div','s',[it.badge,n.done?'closed':n.dq&&n.dq.k==='open'?'needs a decision':ST_LABEL[n.st],n.crit?'critical path':'',n.unb?`unblocks ${n.unb}`:''].filter(Boolean).join(' · ')),...(n.w?[mk('div','s',n.w.s)]:[]));
     TIP.classList.add('on');const tw=TIP.offsetWidth,th=TIP.offsetHeight;TIP.style.left=clamp(p.x+14,8,G.W-tw-8)+'px';TIP.style.top=clamp(p.y+16,8,G.H-th-8)+'px'}
   else TIP.classList.remove('on')}
 function rTap(x,y,touch){const R=G.map.R,intro=!R.introDone;rIntroEnd();const h=rHit(x,y,touch);
@@ -2257,7 +2309,7 @@ const rNodeR=n=>{const b=n.nQ?4.6:3.2;return b+(6.4-b)*n.chk};
 // a node: a grey dot, or a ring in its group's tone when it holds decisions; answers fill a ring around it,
 // and closing it fills it and writes a check
 function rNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const col=n.group.color,r=rNodeR(n)*grow;x.globalAlpha=alpha;x.beginPath();x.arc(n.sx,n.sy,r,0,TAU);
-  if(!n.nQ&&n.chk<=0){x.fillStyle=RC.grey;x.fill();if(n.parts)rParts(x,n,r,alpha,col,true);return}
+  if(!n.nQ&&n.chk<=0){x.fillStyle=RC.grey;x.fill();if(n.parts)rParts(x,n,r,alpha,col,true);rWhoDot(x,n,r);return}
   if(n.parts&&n.chk<1)rParts(x,n,r+(n.nQ?3.2:0),alpha*(1-n.chk),col,!n.nQ);
   x.fillStyle=RC.bg;x.fill();if(n.chk>0){x.globalAlpha=alpha*n.chk;x.fillStyle=col;x.fill();x.globalAlpha=alpha}
   x.globalAlpha=alpha*(n.nQ?1:n.chk);x.lineWidth=1.5;x.strokeStyle=col;x.stroke();x.globalAlpha=alpha;
@@ -2266,7 +2318,10 @@ function rNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const col=n.group.c
     x.beginPath();x.moveTo(n.sx+P0[0],n.sy+P0[1]);
     if(dd<=L1){const t=dd/L1;x.lineTo(n.sx+lerp(P0[0],P1[0],t),n.sy+lerp(P0[1],P1[1],t))}
     else{const t=(dd-L1)/L2;x.lineTo(n.sx+P1[0],n.sy+P1[1]);x.lineTo(n.sx+lerp(P1[0],P2[0],t),n.sy+lerp(P1[1],P2[1],t))}
-    x.strokeStyle=RC.bg;x.lineWidth=1.7;x.lineCap='round';x.stroke();x.lineCap='butt'}}
+    x.strokeStyle=RC.bg;x.lineWidth=1.7;x.lineCap='round';x.stroke();x.lineCap='butt'}
+  rWhoDot(x,n,r)}
+// someone is on it (blue) or it needs you (amber): a dot at the node's shoulder
+function rWhoDot(x,n,r){const wd=!n.done&&n.w&&RC[WHO_DOT[n.w.dk]];if(wd){x.beginPath();x.arc(n.sx+r*.78+2.6,n.sy-r*.78-2.6,2.6,0,TAU);x.fillStyle=wd;x.fill()}}
 // Manim's Write: the outline sweeps in, the fill follows
 function writeText(x,text,X,Y,w,p,fill){if(p<=0)return;const sw=clamp(p*1.5,0,1),fp=clamp((p-.35)/.65,0,1);
   if(sw<1||fp<1){x.save();x.beginPath();x.rect(X-2,Y-40,(w+4)*sw,80);x.clip();x.lineWidth=.8;x.strokeStyle=fill;x.globalAlpha*=1-fp*.9;x.strokeText(text,X,Y);x.restore()}

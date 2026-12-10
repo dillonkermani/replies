@@ -1543,6 +1543,16 @@ MAP_CLOSE = "_close"
 MAP_MAX_CLOSE = 4
 MAP_CLOSE_FIRST = {"go": "Do it now", "decide": "Do it now", "wait": "Follow it up", "stop": "Unblock it"}  # with its action
 MAP_CLOSE_DEFAULT = (("Check it's done", "Verify it, and say what you found"), ("Not needed", "Drop it from the plan"))
+# Who moves an item: the person, team or agent the reply names for each role ("you" is the reader). The
+# page adds what it knows live (a helper dispatched from the map, answers queued or sent).
+MAP_WHO_ROLES = ("did", "doing", "will", "decides")
+
+
+def _map_who(raw):
+    """An item's `who`: only the known roles, each a short name; {} when there is none."""
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k in MAP_WHO_ROLES if (v := _map_text(raw.get(k), 60))}
 _maps_lock = threading.Lock()
 
 
@@ -1648,6 +1658,9 @@ def _clean_groups(raw, ids, depth):
                           "action": _map_text(it.get("action"), 400), "body": _map_text(it.get("body"), 4000),
                           "points": [p for p in (_map_text(p, 400) for p in _map_list(it.get("points"))) if p][:20],
                           "links": links, "after": [_map_text(a, 80) for a in _map_list(it.get("after"))[:20]]})
+            who = _map_who(it.get("who"))
+            if who:  # only on items that name someone
+                items[-1]["who"] = who
             questions = _map_questions(it.get("questions"))
             if questions:  # only on items that have them, so a map without decisions reads as before
                 items[-1]["questions"] = questions

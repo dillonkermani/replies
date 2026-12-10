@@ -22,7 +22,12 @@ Return ONLY one JSON object, no prose and no code fence:
   check, or "Nothing to do". Optional: "body" (one or two sentences), "points" (up to 4 short facts),
   "badge" (one or two words of status), "links" ([{"label", "url"}], only URLs written in the reply),
   "after" (ids of items the reply says must be done first), "done" (true only when the reply says the
-  item is finished), "inside" (see layers below). Item ids are unique across the map, every layer included.
+  item is finished), "inside" (see layers below), "who" (see below). Item ids are unique across the map,
+  every layer included.
+- "who": {"did": "...", "doing": "...", "will": "...", "decides": "..."}, each at most 4 words: the person,
+  team or agent the reply names as having done the item, working on it now, due to do it, or having to
+  make its decision. "you" is the reader. Only roles the reply states, with the names it uses; leave out
+  "who" when it names nobody. Never guess who.
 - Layers: when an item is a system, a flow or a piece of work the reply explains in parts (components,
   services, the steps data passes through, sub-tasks), give it "inside": {"summary": "...", "groups": [...]}
   with the same group and item shape, so the reader can step inside it and see its parts on their own map.
