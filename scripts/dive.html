@@ -160,7 +160,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map.dv-tb4 .dv-ttl{flex:1 1 0}#dive.dv-map.dv-tb4 .dv-x{order:1}
 #dive.dv-map.dv-tb4 .dv-tools{order:2;flex:1 1 100%;min-width:0;justify-content:flex-end}
 #dive.dv-map.dv-tb4 .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
-.dv-mp,.dv-qd,.dv-nq{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);bottom:max(2vmin,env(safe-area-inset-bottom));
+.dv-mp,.dv-qd,.dv-nq{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:max(calc(max(2vmin,env(safe-area-inset-top)) + 64px),var(--dv-ctop,0px));bottom:max(2vmin,env(safe-area-inset-bottom));
   width:min(420px,40vw);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:14px;background:var(--m-panel,rgba(14,18,28,.97));
   box-shadow:0 0 0 1px var(--m-line,#ffffff1c),0 12px 40px var(--m-shadow,#000c);color:var(--m-ink,#dfe5f0);font:15px/1.45 system-ui,-apple-system,sans-serif;z-index:4;touch-action:pan-y;-webkit-user-select:text;user-select:text}
 .dv-mp[hidden],.dv-mp [hidden],.dv-qd[hidden],.dv-qd [hidden],.dv-nq[hidden],.dv-nq [hidden]{display:none}
@@ -280,7 +280,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-lg i.wd{width:7px;height:7px;background:#58C4DD}.dv-lg i.wy{width:7px;height:7px;background:#E0A458}
 .dv-lg i.o{border:1.5px solid var(--m-mute,#9AA4B2);width:8px;height:8px}.dv-lg i.f{background:var(--m-mute,#9AA4B2)}.dv-lg i.l{border:1.2px dashed var(--m-mute,#9AA4B2);width:8px;height:8px;background:none}
 /* the cards */
-#dive .dv-mp,#dive .dv-gc{position:absolute;left:auto;right:20px;top:50%;bottom:auto;transform:translateY(-50%);width:var(--dv-cw,380px);max-height:calc(100% - 152px);
+#dive .dv-mp,#dive .dv-gc{position:absolute;left:auto;right:20px;top:calc(50% + var(--dv-cd,0px) / 2);bottom:auto;transform:translateY(-50%);width:var(--dv-cw,380px);max-height:calc(100% - 152px - var(--dv-cd,0px));
   overflow:auto;overscroll-behavior:contain;padding:0 18px 20px;border-radius:10px;background:var(--m-card,#14181e);border:1px solid var(--m-line,#2a313b);box-shadow:none;color:var(--m-body,#C9D1D9);
   font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;z-index:6;box-sizing:border-box;touch-action:pan-y;-webkit-user-select:text;user-select:text;
   scrollbar-width:thin;scrollbar-color:var(--m-line,#2a313b) transparent;
@@ -1990,6 +1990,8 @@ function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice
 function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row=H.top.offsetTop+H.top.offsetHeight;
   if(G.map&&(dv.classList.contains('dv-tb4')||matchMedia('(max-width:700px)').matches)&&(!H.upb.hidden||!H.sendb.hidden))
     row=Math.max(row,H.top.offsetTop+H.tools.offsetTop+H.tools.offsetHeight);   // Up or Send sits in the tools' own row: what's below keeps clear of it
+  const ct=row>H.top.offsetTop+H.top.offsetHeight?Math.round(row+8):0;   // and so do the cards at the side
+  dv.style.setProperty('--dv-ctop',ct?ct+'px':'');dv.style.setProperty('--dv-cd',ct?Math.max(0,ct-76)+'px':'');
   let top=row+m;
   if(G.map&&!HK.el.hidden){HK.el.style.top=(row+6)+'px';top=HK.el.offsetTop+HK.el.offsetHeight+m}
   let bot=H.tl.hidden?G.H-m:H.tl.offsetTop-m;

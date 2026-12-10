@@ -1912,6 +1912,14 @@ class DiveEndToEnd(unittest.TestCase):
                     send = page.evaluate("document.querySelector('.dv-sendb').getBoundingClientRect().bottom")
                     self.assertGreaterEqual(page.evaluate("document.querySelector('.dv-hook').getBoundingClientRect().top"), send - .5)
                     self.assertGreaterEqual(page.evaluate("__dive.map().safe.t"), send)
+                self.click_ref(page, "lights")                # an open card keeps clear of Send, wherever the toolbar put it
+                page.wait_for_selector(".dv-mp:not([hidden]) .dv-mph")
+                page.wait_for_timeout(400)
+                card, send = page.evaluate("""[document.querySelector('.dv-mp'),document.querySelector('.dv-sendb')].map(e=>{const r=e.getBoundingClientRect();
+                    return {x:r.x,y:r.y,w:r.width,h:r.height}})""")
+                apart = card["x"] + card["w"] <= send["x"] + .5 or send["x"] + send["w"] <= card["x"] + .5 or card["y"] + card["h"] <= send["y"] + .5 or send["y"] + send["h"] <= card["y"] + .5
+                self.assertTrue(apart, f"the card is under Send at {w}x{h}: {card} {send}")
+                page.keyboard.press("Escape")
                 page.keyboard.press("Slash")                  # a folded filter opens over the toolbar, and works
                 page.keyboard.type("worktop")
                 wait_js(page, "__dive.map().find==='worktop'", 3000)
