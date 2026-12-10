@@ -1607,7 +1607,8 @@ def _map_questions(v):
             labels.add(label)
             lines = lambda k: [p for p in (_map_text(p, 200) for p in _map_list(o.get(k))[:6]) if p]
             opts.append({"label": label, "recommended": o.get("recommended") is True,
-                         "gist": _map_text(o.get("gist"), 300), "pros": lines("pros"), "cons": lines("cons")})
+                         "gist": _map_text(o.get("gist"), 300), "pros": lines("pros"), "cons": lines("cons"),
+                         "when": _map_text(o.get("when"), 300)})
             if len(opts) == MAP_MAX_OPTIONS:
                 break
         out.append({"id": qid, "header": _map_text(q.get("header"), 40), "question": text,
@@ -1624,7 +1625,9 @@ def _map_close(v, action, tone):
         label = _map_text(o.get("label"), 120) if isinstance(o, dict) else ""
         if label and label not in labels:
             labels.add(label)
-            out.append({"label": label, "recommended": o.get("recommended") is True, "gist": _map_text(o.get("gist"), 300)})
+            lines = lambda k: [p for p in (_map_text(p, 200) for p in _map_list(o.get(k))[:6]) if p]
+            out.append({"label": label, "recommended": o.get("recommended") is True, "gist": _map_text(o.get("gist"), 300),
+                        "pros": lines("pros"), "cons": lines("cons"), "when": _map_text(o.get("when"), 300)})
         if len(out) == MAP_MAX_CLOSE:
             break
     if out or tone not in MAP_CLOSE_FIRST:
@@ -1635,7 +1638,7 @@ def _map_close(v, action, tone):
 
 def _close_q(it):
     return {"id": MAP_CLOSE, "header": "Close it out", "question": "", "multi": False,
-            "options": [dict(o, pros=[], cons=[]) for o in it["close"]]}
+            "options": [dict({"pros": [], "cons": [], "when": ""}, **o) for o in it["close"]]}
 
 
 def _clean_groups(raw, ids, depth):
@@ -5083,18 +5086,22 @@ main{max-width:1080px;margin:0 auto;padding:14px max(16px,env(safe-area-inset-ri
 .qtag{display:inline-block;font-size:10px;font-weight:650;color:var(--amber);background:var(--amber-soft);
   padding:1px 6px;border-radius:999px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:3px}
 .qsum{font-weight:600;font-size:12.5px;line-height:1.3}
+.qtext{font-size:11.5px;line-height:1.35;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
+.qtext a{color:var(--accent)}
 .opts{display:flex;flex-direction:column;gap:3px;margin-top:6px}
 .opt{font-size:11.5px;line-height:1.3;padding:3px 6px;border-radius:7px;border:1px solid var(--line);background:var(--panel);
-  display:flex;align-items:center;gap:5px}
+  display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px}
 .opt .l{flex:1;min-width:0}
+.opt .od{flex-basis:100%;font-size:10.5px;color:var(--muted);line-height:1.3}
+.opt .od b{font-weight:650}.opt .od.p b{color:var(--ok)}.opt .od.c b{color:var(--bad)}.opt .od.w b{color:var(--ink)}
+.opt .od.none{font-style:italic}
+.qlean{margin-top:6px;font-size:11px;line-height:1.3;color:var(--muted)}
 @media (max-width:760px){.rail{grid-template-columns:repeat(2,minmax(0,1fr))}.qc::after{display:none}}
-.opt.rec-o{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
 .opt.chosen{border-color:var(--ok);background:var(--ok-soft)}
 button.opt.tap{font:inherit;font-size:11.5px;color:inherit;text-align:left;width:100%;cursor:pointer;min-height:32px}
 button.opt.tap:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .opt.tap.pick{border-color:var(--ok);background:var(--ok-soft)}
 .badge{flex:none;font-size:10px;font-weight:650;border-radius:999px;padding:0 6px}
-.badge.rec{color:var(--accent);background:var(--accent-soft)}
 .badge.ok{color:var(--ok)}
 .other{margin-top:6px;font-size:12px;border-left:3px solid var(--ok);padding:3px 7px;background:var(--ok-soft);border-radius:6px}
 .inchat{margin:8px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -5914,15 +5921,25 @@ async function sendPicks(id,btn){const e=data.entries.find(x=>x.id===id),p=picks
     delete picks[id];buzz('ok');autoAnswered();last='';poll()}
   catch(_){btn.disabled=false;btn.textContent='Couldn’t reach your Mac';buzz('bad')}}
 function qCard(e,q,i){const ch=chosenSet(q,e.answers);const tap=pickable(e),mine=(picks[e.id]||{})[i]||[];
-  const opts=q.options.map((o,oi)=>{const rec=/\(Recommended\)/i.test(o.label);const lab=plain(o.label);
+  // Each option lays out its trade-offs (when to pick it, pros, cons) as the source states them, every
+  // option alike; the assistant's lean comes after all of them, so the pick is made on the trade-offs.
+  const opts=q.options.map((o,oi)=>{const lab=plain(o.label);
     const picked=ch.set.has(o.label),on=mine.includes(oi);
-    const inner=`<span class="l">${esc(lab)}</span>${picked||on?'<span class="badge ok">✓</span>':rec?'<span class="badge rec">Rec</span>':''}`;
-    return tap?`<button type="button" class="opt tap ${rec?'rec-o':''} ${on?'pick':''}" data-pick="${esc(e.id)}" data-q="${i}" data-o="${oi}" aria-pressed="${on}">${inner}</button>`
-      :`<div class="opt ${rec?'rec-o':''} ${picked?'chosen':''}">${inner}</div>`}).join('');
+    const pros=o.pros||[],cons=o.cons||[],laid=!!(o.when||pros.length||cons.length);
+    const trade=laid?(o.when?`<span class="od w"><b>Pick if</b> ${esc(o.when)}</span>`:'')+pros.map(t=>`<span class="od p"><b>+</b> ${esc(t)}</span>`).join('')
+        +cons.map(t=>`<span class="od c"><b>−</b> ${esc(t)}</span>`).join('')
+      :o.description?`<span class="od">${esc(o.description)}</span>`:'<span class="od none">No trade-offs given</span>';
+    const inner=`<span class="l">${esc(lab)}</span>${picked||on?'<span class="badge ok">✓</span>':''}${trade}`;
+    return tap?`<button type="button" class="opt tap ${on?'pick':''}" data-pick="${esc(e.id)}" data-q="${i}" data-o="${oi}" aria-pressed="${on}">${inner}</button>`
+      :`<div class="opt ${picked?'chosen':''}">${inner}</div>`}).join('');
+  const recs=q.options.filter(o=>/\(Recommended\)/i.test(o.label)).map(o=>plain(o.label));
+  const lean=recs.length?`Claude leans <b>${esc(recs.join(' + '))}</b>. Weigh the trade-offs above first.`:'No lean given: your call.';
   return `<div class="qc"><div class="qhead"><div class="grow"><span class="qtag">${esc(q.header||('Q'+(i+1)))}</span>
-    ${q.summary?`<div class="qsum">${esc(q.summary)}</div>`:'<div class="skel" style="width:85%"></div><div class="skel" style="width:60%"></div>'}</div>
+    ${q.summary?`<div class="qsum">${esc(q.summary)}</div>`:'<div class="skel" style="width:85%"></div><div class="skel" style="width:60%"></div>'}
+    ${q.question&&q.question.trim()!==(q.summary||'').trim()?`<div class="qtext">${inline(q.question)}</div>`:''}</div>
     ${playBtn(e.id+'#'+i,q.audio,(q.header||'Question')+': '+(q.summary||''),!q.audio&&(e.status==='failed'||!STATUS[e.status]))}</div>
-    <div class="opts">${opts}</div>${ch.other?`<div class="other">${esc(ch.other)}</div>`:''}</div>`}
+    <div class="opts">${opts}</div><div class="qlean">${lean}${tap?' None fit? Reply with your own.':''}</div>
+    ${ch.other?`<div class="other">${esc(ch.other)}</div>`:''}</div>`}
 const REPLY='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3 2 7.2l4.5 4.2M2.4 7.2h6.8c2.7 0 4.8 1.9 4.8 5"/></svg>';
 const MIC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const HOLD={busy:'Queued until the chat finishes',dialog:'Queued: the chat has a question open',draft:'Queued: the chat’s prompt box has text in it',unreachable:'Queued: can’t see the chat’s terminal',resuming:'Reopening the chat…'};
@@ -6802,7 +6819,7 @@ document.addEventListener('click',ev=>{
     const f=queue.shift();if(f){cur=null;play(f.key,f.file,f.label)}return}
   if(ev.target.closest('#pp')&&cur){if(audio.paused){setWant(null);audio.play()}else audio.pause();return}
   const bo=ev.target.closest('[data-brief]');if(bo){if(!dismissed&&!ev.target.closest('button,a')&&!String(getSelection()))toggleBrief(bo.dataset.brief);return}
-  const o=ev.target.closest('[data-open]');if(!o||dismissed||ev.target.closest('button,.qfold>summary')||String(getSelection()))return;  // a disabled play button, or a drag to select text, isn't a tap on the card
+  const o=ev.target.closest('[data-open]');if(!o||dismissed||ev.target.closest('button,a,.qfold>summary')||String(getSelection()))return;  // a disabled play button, an evidence link, or a drag to select text, isn't a tap on the card
   ev.preventDefault();const ch=data.chats.find(x=>x.id===o.dataset.open);if(!ch)return;
   view=ch.id;want=ch.short;const p=chatPath(ch);if(location.pathname!==p)history.pushState(null,'',p);setTimeout(render)});
 // Haptics. Android has the Vibration API. iPhones don't, but Safari plays the system tick when an

@@ -145,10 +145,11 @@ def fixture(root):
     questions = {
         "id": QID, "kind": "questions", "created": time.time() - 30, "status": "ready", "tool_use_id": "toolu_01DiveTest",
         "session": SID[:8], "session_id": SID, "project": "dive-test",
-        "questions": [{"header": "Eviction", "question": "How should stale entries leave the cache?", "multiSelect": False,
+        "questions": [{"header": "Eviction", "question": "How should stale entries leave the cache? Evidence: https://example.com/notes#d1", "multiSelect": False,
                        "summary": "How stale entries leave the cache", "script": "How should stale entries leave the cache?",
                        "audio": QID + "-q0.mp3",
-                       "options": [{"label": "Five-minute TTL (Recommended)", "description": "Simple, bounded staleness"},
+                       "options": [{"label": "Five-minute TTL (Recommended)", "description": "Simple, bounded staleness",
+                                    "when": "five minutes of staleness is fine", "pros": ["One setting"], "cons": ["Up to five minutes stale"]},
                                    {"label": "Invalidate on write", "description": "Exact, a little more code"},
                                    {"label": "LRU only", "description": "No bound on staleness"}]}],
     }
@@ -575,6 +576,7 @@ class DiveEndToEnd(unittest.TestCase):
         return ctx, page
 
     def hold_and_release(self, page, ms=650):
+        page.locator(f'.play[data-key="{RID}"]').scroll_into_view_if_needed()  # question cards above it can push it below the fold
         b = page.locator(f'.play[data-key="{RID}"]').bounding_box()
         page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
         page.mouse.down()
@@ -714,7 +716,11 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("Tell QA", page.inner_text(".dv-gq"), "a press in a decision's first 350 ms must not choose")
         page.keyboard.press("Space")                      # ... now it chooses "Still open"
         wait_js(page, "document.querySelector('.dv-gq').textContent.includes('stale entries')", 10000)
-        self.assertEqual(page.locator(".dv-o.rec").count(), 1, "the recommended option is marked")
+        self.assertEqual(page.locator(".dv-o.rec").count(), 0, "no option carries a recommended stamp")
+        ttl = page.text_content(".dv-o[data-i='0']")
+        for part in ("Pick if five minutes of staleness is fine", "+ One setting", "− Up to five minutes stale"):
+            self.assertIn(part, ttl, "each option lays out its trade-offs")
+        self.assertIn("Claude leans Five-minute TTL", page.inner_text(".dv-ghint"), "the lean comes after the options")
         # the keys and tap that end a run land the instant the summary appears (no CI round trip)
         page.evaluate("""() => { const end = document.querySelector('.dv-end');
             new MutationObserver((_, o) => { if (end.hidden) return; o.disconnect();
@@ -780,6 +786,7 @@ class DiveEndToEnd(unittest.TestCase):
 
     def test_reduced_motion_and_a_short_tap(self):
         ctx, page = self.page(reduced_motion="reduce")
+        page.locator(f'.play[data-key="{RID}"]').scroll_into_view_if_needed()  # question cards above it can push it below the fold
         b = page.locator(f'.play[data-key="{RID}"]').bounding_box()
         page.mouse.click(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)  # a tap plays, as before
         wait_js(page, "cur!==null&&!audio.paused&&audio.currentTime>0", 10000)  # really playing, so pausing can't cut off play()
@@ -1300,6 +1307,25 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_a_question_card_leads_with_the_question_and_lays_out_every_trade_off_before_the_lean(self):
+        ctx, page = self.page()
+        card = page.locator(".qc").first
+        self.assertEqual(card.locator(".qsum").inner_text(), "How stale entries leave the cache")
+        link = card.locator(".qtext a")
+        self.assertEqual(link.get_attribute("href"), "https://example.com/notes#d1", "the evidence link is clickable")
+        self.assertEqual(link.get_attribute("rel"), "noopener noreferrer")
+        ttl = card.locator(".opt").nth(0).inner_text()
+        for part in ("Five-minute TTL", "Pick if five minutes of staleness is fine", "+ One setting", "− Up to five minutes stale"):
+            self.assertIn(part, ttl)
+        self.assertNotIn("Recommended", ttl)
+        self.assertEqual(card.locator(".badge.rec").count(), 0, "no option is stamped as the answer")
+        self.assertIn("Exact, a little more code", card.locator(".opt").nth(1).inner_text(), "an option without labelled trade-offs shows what it says")
+        lean = card.locator(".qlean")
+        self.assertIn("Claude leans Five-minute TTL", lean.inner_text())
+        self.assertGreater(lean.bounding_box()["y"], card.locator(".opt").nth(2).bounding_box()["y"], "the lean comes after every option")
+        ctx.close()
+        self.assertEqual(self.errors, [])
+
     def test_make_map_turns_a_reply_into_a_map_and_opens_it(self):
         name = "r-" + RID
         made = os.path.join(self.data, "maps", name + ".json")
@@ -1458,7 +1484,7 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_selector(".dv-mp:not([hidden]) .dv-mclose")
         self.assertEqual(page.locator(".dv-mclose .dv-mqb .l").all_inner_texts(), ["Do it now", "Check it's done", "Not needed"])
         self.assertEqual(page.inner_text(".dv-mclose .dv-mqb >> nth=0 >> .g"), "Merge the change")
-        self.assertEqual(page.locator(".dv-mclose .dv-mqb >> nth=0 >> .r").count(), 1, "doing it is recommended")
+        self.assertIn("Claude leans Do it now", page.inner_text(".dv-mclose .dv-mqlean"), "doing it is the lean, said after the options")
         self.assertTrue(page.is_disabled(".dv-mqgo"), "nothing picked yet")
         page.click(".dv-mclose .dv-mqb >> nth=0")
         wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='Queued'", 3000)
@@ -1705,9 +1731,10 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.text_content(f"{q0} .dv-mqc"), "Worktop?")
         self.assertEqual(page.inner_text(f"{q0} .dv-mqq"), "Which worktop should go in?")
         oak = page.text_content(f"{q0} .dv-mqb[data-oi='0']")
-        for part in ("1", "Oak", "Recommended", "Warm, needs oiling", "+ Cheapest", "− Marks easily"):
+        for part in ("1", "Oak", "Warm, needs oiling", "+ Cheapest", "− Marks easily"):
             self.assertIn(part, oak)
-        self.assertNotIn("Recommended", page.text_content(f"{q0} .dv-mqb[data-oi='1']"))
+        self.assertNotIn("Recommended", oak, "the lean is not stamped on an option")
+        self.assertIn("Claude leans Oak", page.inner_text(f"{q0} .dv-mqlean"))
         self.assertTrue(page.locator(f"{q0} .dv-mqt").is_visible(), "Other: write your own, always")
         # one question in hand at a time: the other folds to its line, under a bar that fills as they're answered
         self.assertTrue(page.locator(f"{q1} .dv-mqb").first.is_hidden(), "the second question waits folded")
@@ -2260,10 +2287,10 @@ class DiveEndToEnd(unittest.TestCase):
         boxes = page.evaluate(f"""[...document.querySelectorAll("{q} .dv-mqb,{q} .dv-mqoth")].map(e=>{{const r=e.getBoundingClientRect();return [e.className,r.x,r.y,r.width,r.height]}})""")
         self.assertEqual(len(boxes), 4, "three options and Other")
         self.assertIn("dv-mqoth", boxes[-1][0])
-        self.assertIn("rec", boxes[0][0], "Recommended marked")
+        self.assertIn("Claude leans Ledged and braced", page.inner_text(f"{q} .dv-mqlean"), "the lean, after the options")
         self.assertEqual(len({round(b[1]) for b in boxes}), 1, "one column")
         self.assertEqual([b[2] for b in boxes], sorted(b[2] for b in boxes), "in order, top to bottom")
-        for part in ("Ledged and braced", "Recommended", "Simple and sturdy", "+ Cheapest", "− Can drop over time"):
+        for part in ("Ledged and braced", "Simple and sturdy", "+ Cheapest", "− Can drop over time"):
             self.assertIn(part, page.text_content(f"{q} .dv-mqb[data-oi='0']"))
         for sel in (".dv-mpx", ".dv-mpd", ".dv-mpnx", ".dv-mpv", ".dv-mpw", f"{q} .dv-mqb"):
             b = page.locator(sel).first.bounding_box()
