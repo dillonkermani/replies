@@ -185,6 +185,13 @@ with the item above it. Every control on a phone is at least 44 px, and large te
 window the toolbar makes room for the title: the filter folds to an icon that opens when you click it
 or press `/`, and then the tools take a second row.
 
+The toolbar tucks away so the map has the screen. It shows for a moment when a map opens, then only a
+**⋯** handle stays beside ×. It fades back in when the pointer reaches the top edge, when you press the
+handle (click, tap or Enter), or when you press `/`. It folds away again soon after, unless you're
+typing in the filter or the queue or Tune is open. **‹ Up** (inside a layer) and **Send (N)** (with
+answers queued) stay in view beside the handle. A dot on the handle means a filter is on. The map
+never moves when the tools come and go. Every shortcut works while they're tucked away.
+
 Motion follows a few easing curves over set times: the map draws itself in on opening (the ring, the
 groups, the items fanning out, then the links; any input finishes it), the camera turns and glides
 to what you pick, and cards wipe in with their contents a beat behind. Reduced motion turns all of it
