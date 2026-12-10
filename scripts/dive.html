@@ -318,16 +318,40 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpa button.done,.dv-mpu button.done{opacity:.6}
 .dv-mpl{margin:0 0 6px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px}
 .dv-mpl a{display:inline-block;padding:10px 0;color:var(--m-down,#58C4DD);font-size:13.5px;text-decoration:none;border-bottom:1px solid var(--m-down,rgba(88,196,221,.35));overflow-wrap:anywhere}
-.dv-mpf{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-#dive .dv-mpf .dv-mpd,.dv-mpnx{flex:1 1 10rem;width:auto;margin:0;min-height:44px;padding:4px 12px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
-#dive .dv-mpf .dv-mpd{border:1px solid var(--m-line,#262d36);background:transparent;color:var(--m-ink,#ECECEC)}
+/* the dock: the card's next step, always in sight at its foot however far the card scrolls (a Duolingo-style footer) */
+#dive .dv-mp{scroll-padding-bottom:calc(var(--dv-dock,84px) + 8px)}
+#dive .dv-mpf{position:sticky;bottom:-20px;z-index:2;margin:18px -18px -20px;padding:10px 18px 20px;background:var(--m-card,#14181e);
+  border-top:1px solid var(--m-line,#262d36);box-shadow:0 -12px 16px -14px var(--m-shadow,#000);
+  transition:opacity 420ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.65,0,.35,1),background-color 300ms}
+#dive.dv-narrow .dv-mpf{bottom:calc(-1 * max(18px,env(safe-area-inset-bottom)));margin:18px -16px calc(-1 * max(18px,env(safe-area-inset-bottom)));
+  padding:10px 16px max(18px,env(safe-area-inset-bottom))}
+#dive .dv-mpf.ok{background:color-mix(in srgb,var(--m-green,#83C167) 12%,var(--m-card,#14181e))}
+#dive .dv-mpf.bad{background:color-mix(in srgb,var(--m-red,#d9776d) 12%,var(--m-card,#14181e))}
+.dv-mpfs{margin:0 0 8px;font-size:13.5px;font-weight:600;line-height:1.4;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+.dv-mpf.ok .dv-mpfs{color:var(--m-green,#83C167)}.dv-mpf.bad .dv-mpfs{color:var(--m-red,#d9776d)}
+.dv-mpfb{display:flex;flex-wrap:wrap;gap:8px}
+#dive .dv-mpf .dv-mpd,#dive .dv-mpf .dv-msend,.dv-mpnx{flex:0 1 auto;width:auto;margin:0;min-height:44px;padding:4px 14px;border-radius:12px;font:inherit;font-size:14px;font-weight:650;cursor:pointer;
+  border:1.5px solid var(--m-line,#262d36);border-bottom-width:3px;transition:transform 120ms,border-color 300ms,background-color 300ms}
+#dive .dv-mpf button:active:not(:disabled){transform:translateY(1px);border-bottom-width:2px}
+#dive .dv-mpf .dv-mpd{background:transparent;color:var(--m-ink,#ECECEC)}
 #dive .dv-mpf .dv-mpd[aria-pressed=true]{border-color:var(--m-green,#83C167);background:var(--m-greent,rgba(131,193,103,.12))}
-.dv-mpnx{border:1px solid var(--m-up,#E0A458);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}
+#dive .dv-mpf .dv-msend{border-color:var(--m-green,#83C167);background:var(--m-greent,rgba(131,193,103,.12));color:var(--m-ink,#ECECEC)}
+#dive .dv-mpf .dv-msend:disabled{opacity:.55;cursor:default}
+.dv-mpnx.dv-go{animation:dv-go 900ms cubic-bezier(.3,1.4,.5,1)}
+@keyframes dv-go{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--m-up,#E0A458) 70%,transparent)}35%{transform:scale(1.03)}100%{box-shadow:0 0 0 12px transparent;transform:none}}
+.dv-mpnx{flex:1 1 9rem;border-color:color-mix(in srgb,var(--m-up,#E0A458) 70%,#000);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}
 #dive .dv-mpib{display:block;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--dv-tone,var(--m-down,#58C4DD));background:transparent;
   color:var(--m-ink,#ECECEC);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
 #dive .dv-mpib span{float:right;color:var(--m-mute,#9AA4B2);font-weight:500}
-.dv-msk button[aria-pressed=true]{border-color:var(--dv-tone,var(--m-up,#E0A458));background:var(--m-tint,#ffffff14);color:var(--m-ink,#fff)}
-.dv-msk{margin:8px 0 4px}
+/* Respond: what kind of note, as one segmented row, then the note itself, which grows as it is written */
+.dv-msk{display:flex;margin:10px 0 8px;padding:3px;gap:3px;border-radius:12px;background:var(--m-field,#0f1216);border:1px solid var(--m-line,#262d36)}
+.dv-msk button{flex:1 1 0;min-height:40px;margin:0;border:0;border-radius:9px;background:transparent;color:var(--m-mute,#9AA4B2);font:inherit;font-size:14px;font-weight:650;cursor:pointer;
+  transition:background-color 200ms,color 200ms}
+.dv-msk button[aria-pressed=true]{background:color-mix(in srgb,var(--dv-tone,var(--m-up,#E0A458)) 22%,var(--m-card,#14181e));color:var(--m-ink,#fff);
+  box-shadow:inset 0 0 0 1.5px var(--dv-tone,var(--m-up,#E0A458))}
+#dive.dv-narrow .dv-msk button{min-height:44px}
+.dv-mp .dv-msayt,.dv-mp .dv-mq .dv-mqt{resize:none;overflow-y:auto;min-height:52px;line-height:1.45;transition:border-color 200ms}
+.dv-mp .dv-msay .dv-mqa{margin-top:6px}
 .dv-msent{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--m-mute,#a3aec1);overflow-wrap:anywhere}
 .dv-mpin[hidden],.dv-msent[hidden]{display:none}
 #dive .dv-mlb{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;
@@ -374,6 +398,34 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqoth{display:block;margin:0;padding:9px 12px 10px;border-radius:8px;border:1px dashed var(--m-line,#2a313b)}
 .dv-mp .dv-mqoth .oh{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-mp .dv-mqt,.dv-mp .dv-mqn{background:var(--m-field,#0f1216);border-color:var(--m-line,#262d36);font-size:16px}
+.dv-mqpr{display:flex;align-items:center;gap:10px;margin:14px 0 0}
+.dv-mqpr .dv-mqbar{flex:1;display:flex;gap:4px}
+.dv-mqpr .dv-mqbar i{flex:1;height:8px;border-radius:99px;background:var(--m-line,#262d36);transition:background-color 300ms,box-shadow 300ms}
+.dv-mqpr .dv-mqbar i.on{background:var(--m-green,#83C167)}.dv-mqpr .dv-mqbar i.cur{box-shadow:inset 0 0 0 2px var(--dv-tone,var(--m-up,#E0A458))}
+.dv-mqpr .dv-mqlbl{flex:none;font-size:12px;font-weight:600;color:var(--m-mute,#9AA4B2);font-variant-numeric:tabular-nums}
+.dv-mp button.dv-mqh{width:100%;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:default}
+.dv-mp .dv-mq.dv-qc button.dv-mqh{cursor:pointer;min-height:44px}
+.dv-mqsum{flex:1 1 100%;min-width:0;font-size:13.5px;color:var(--m-body,#C9D1D9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-mq:not(.dv-qc) .dv-mqsum{display:none}
+.dv-mp .dv-mq.dv-qc{padding-bottom:2px}
+.dv-mp .dv-mq.dv-qc>:not(.dv-mqh){display:none}
+@media (hover:hover){.dv-mp .dv-mq.dv-qc button.dv-mqh:hover .dv-mqsum{color:var(--m-ink,#ECECEC)}}
+.dv-mp .dv-mqo{gap:9px}
+.dv-mp .dv-mqb{border-radius:12px;border-width:1.5px;border-bottom-width:3px;padding:10px 12px 11px}
+.dv-mp .dv-mqb:active{transform:translateY(1px)}
+.dv-mp .dv-mqb .k,.dv-mp .dv-mqoth .k{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 5px;border-radius:7px;border:1.5px solid var(--m-line,#262d36);
+  box-sizing:border-box;font-size:12.5px;font-weight:700;color:var(--m-mute,#9AA4B2)}
+.dv-mp .dv-mqb .k::after,.dv-mp .dv-mqoth .k::after{content:none}
+.dv-mp .dv-mqb[aria-pressed=true] .k{border-color:var(--dv-tone,var(--m-up,#E0A458));background:var(--dv-tone,var(--m-up,#E0A458));color:var(--m-on,#111418)}
+.dv-mp .dv-mqb .g,.dv-mp .dv-mqb .p,.dv-mp .dv-mqb .c{margin-left:32px}
+.dv-mp .dv-mqoth{border-radius:12px;border-width:1.5px}
+.dv-mp .dv-mqb.dv-pop{animation:dv-pop 260ms cubic-bezier(.3,1.6,.5,1)}
+@keyframes dv-pop{0%{transform:scale(1)}40%{transform:scale(1.025)}100%{transform:scale(1)}}
+.dv-mp .dv-mqnote[hidden]{display:none}
+/* on a phone the sheet grows while you write, so the note and what it answers stay in view together */
+#dive.dv-narrow .dv-mp{transition:height 260ms cubic-bezier(.65,0,.35,1),clip-path 560ms cubic-bezier(.65,0,.35,1),opacity 260ms}
+#dive.dv-narrow .dv-mp.dv-typing{height:max(var(--dv-sheet,58%),80%)}
+@media (prefers-reduced-motion:reduce){.dv-mp .dv-mqb.dv-pop{animation:none}#dive .dv-mpf button:active:not(:disabled),.dv-mp .dv-mqb:active{transform:none}}
 .dv-gcr{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-gcr .dv-mlr{width:18px;height:18px;margin:0}
 .dv-gcl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
@@ -437,12 +489,13 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-mqs" hidden></div>
    <section class="dv-msay" aria-label="Respond to this item">
     <div class="dv-mqh"><span class="dv-mqc">Respond</span><span class="dv-mqst"></span></div>
-    <div class="dv-mqa dv-msk" role="group" aria-label="What it is"><button type="button" data-k="Reply" aria-pressed="true">Reply</button><button type="button" data-k="Ask" aria-pressed="false">Ask</button><button type="button" data-k="Verify" aria-pressed="false">Verify</button></div>
+    <div class="dv-msk" role="group" aria-label="What it is"><button type="button" data-k="Reply" aria-pressed="true">Reply</button><button type="button" data-k="Ask" aria-pressed="false">Ask</button><button type="button" data-k="Verify" aria-pressed="false">Verify</button></div>
     <p class="dv-msent" hidden></p>
     <textarea class="dv-mqt dv-msayt" rows="2" maxlength="2000" aria-label="Your note on this item"></textarea>
-    <div class="dv-mqa"><button type="button" class="dv-msend">Send now</button><button type="button" class="dv-msx" hidden>Clear</button><span class="dv-mqhint"></span></div>
+    <div class="dv-mqa"><button type="button" class="dv-msx" hidden>Clear</button><span class="dv-mqhint"></span></div>
    </section>
-   <div class="dv-mpf"><button type="button" class="dv-mpd" aria-pressed="false">Mark done</button><button type="button" class="dv-mpnx">Next decision ›</button></div>
+   <div class="dv-mpf"><p class="dv-mpfs" role="status" hidden></p>
+    <div class="dv-mpfb"><button type="button" class="dv-mpd" aria-pressed="false">Mark done</button><button type="button" class="dv-msend" hidden>Send now</button><button type="button" class="dv-mpnx">Next decision ›</button></div></div>
   </aside>
   <aside class="dv-gc" hidden role="dialog" aria-label="Group">
    <div class="dv-mph"><div class="dv-mpg"></div><span class="dv-nav"><button type="button" class="dv-gcv" aria-label="Previous group" title="Previous group ([)">‹</button><span class="dv-gci"></span><button type="button" class="dv-gcw" aria-label="Next group" title="Next group (])">›</button></span><button type="button" class="dv-gcx" aria-label="Back to the map" title="Overview (Esc)">×</button></div>
@@ -871,8 +924,8 @@ const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCas
 const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),v:f('.dv-mpv'),w:f('.dv-mpw'),i:f('.dv-mpi'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
   n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
-  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo')}})();
-const SAYP=(()=>{const el=q('.dv-msay'),f=s=>el.querySelector(s);return{el,st:f('.dv-mqst'),k:f('.dv-msk'),sent:f('.dv-msent'),ta:f('.dv-msayt'),send:f('.dv-msend'),x:f('.dv-msx'),hint:f('.dv-mqhint')}})();
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs')}})();
+const SAYP=(()=>{const el=q('.dv-msay'),f=s=>el.querySelector(s);return{el,st:f('.dv-mqst'),k:f('.dv-msk'),sent:f('.dv-msent'),ta:f('.dv-msayt'),send:q('.dv-msend'),x:f('.dv-msx'),hint:f('.dv-mqhint')}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
 const HK=(()=>{const el=q('.dv-hook'),f=s=>el.querySelector(s);return{el,c:f('.dv-hkc'),q:f('.dv-hkq'),go:f('.dv-hkgo'),b:f('.dv-hkb'),n:f('.dv-hkn'),t:f('.dv-hkt'),h:0,qt:''}})();
@@ -1110,7 +1163,7 @@ function setDone(n,on,undo){const M=G.map,R=M.R,was=new Map([...M.items.values()
 // ring turns, its contents a beat behind (reduced motion: a cross-fade).
 function reveal(el,on,delay,before){clearTimeout(el._rt);const R=G&&G.map&&G.map.R,still=calm();
   if(!on){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(()=>{if(!el.classList.contains('dv-open'))el.hidden=true},still?200:560);return}
-  const show=()=>{if(before)before();el.hidden=false;[...el.children].forEach((c,j)=>c.style.transitionDelay=still?'0ms':`${120+j*45}ms`);void el.offsetWidth;
+  const show=()=>{if(before)before();el.hidden=false;if(el._shown)el._shown();[...el.children].forEach((c,j)=>c.style.transitionDelay=still?'0ms':`${120+j*45}ms`);void el.offsetWidth;
     el.classList.add('dv-open');requestAnimationFrame(()=>el.classList.add('dv-in'));if(R)R.cardAt=performance.now()+(still?260:620+el.children.length*45);if(G)G.dirty=true};
   const was=!el.hidden&&el.classList.contains('dv-open');if(R)R.cardAt=performance.now()+(delay||0)+(still?200:1200);
   if(was&&!still){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(show,Math.max(delay||0,260))}
@@ -1133,7 +1186,8 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
     P.au.replaceChildren(P.aul,...n.outs.map(p=>chip(p,RC.down)));P.au.hidden=!n.outs.length;
     const pd=n.parts?partsOf(n.it).filter(shut).length:0;MP.in.hidden=!n.parts;
     if(n.parts)MP.inb.replaceChildren(`Step inside: ${n.parts} part${n.parts===1?'':'s'} ›`,mk('span','',`${pd} / ${n.parts} closed`));
-    if(M.qpanel!==n){M.qf=0;buildQs(n)}else syncQs();
+    if(fresh){dockSay('');MP.nx._ready=null;MP.nx.classList.remove('dv-go')}
+    if(M.qpanel!==n){M.qf=Math.max(0,qsOf(n).findIndex(x=>!M.ans.has(ansKey(n.ref,x.id))));buildQs(n)}else syncQs();
     paintLearn(n);paintDone(n);paintNext();if(fresh)P.el.scrollTop=0};
   if(prev===n&&was){fill(false);return}
   ST.morphs.push({kind:'open',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});
@@ -1194,14 +1248,23 @@ function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el
   ST.morphs.push({kind:'group',ref:g.ref,at:performance.now()-ST.launchAt,calm:calm()});
   el.el.scrollTop=0;reveal(el.el,true,delay);H.help.classList.add('gone');G.dirty=true}
 function hideGroup(){const M=G.map;M.gpanel=null;clearTimeout(GC.el._rt);if(!GC.el.hidden)reveal(GC.el,false)}
-function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id)));
-  MP.nx.textContent=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`:'Back to the map';MP.nx.title='Enter'}
+// the card's next step: its next question, then the next open decision, then every other open item, until
+// the whole map is closed out; once this card has nothing left to answer it pulses, like a Continue
+function paintNext(){const M=G.map,n=M.panel;if(!n)return;const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,rest=M.rank.filter(c=>c!==n).length,
+    mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id))),t=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`
+      :rest?`Next item › (${rest} left)`:n.done?'All closed · back to the map':'Back to the map';
+  const ready=!mine&&(n.done||n.it.questions.length>0||M.ans.has(ansKey(n.ref,SAY.id)));
+  if(ready&&MP.nx._ready===false&&!calm()&&!M.fill){MP.nx.classList.remove('dv-go');void MP.nx.offsetWidth;MP.nx.classList.add('dv-go')}
+  MP.nx._ready=ready;MP.nx.textContent=t;MP.nx.title='Enter'}
 // N, and Enter on a card: the next unanswered question on this card (Enter only), else the next item with an
 // open decision, best first
 function nextDecision(dir,inCard){flushPend();const M=G.map,n=M.panel;dir=dir||1;
   if(n&&inCard){const qs=n.it.questions,open=x=>!M.ans.has(ansKey(n.ref,x.id));
     for(let i=M.qf+1;i<qs.length;i++)if(open(qs[i])){M.qf=i;syncQs();const s=qSec(i);if(s)s.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});return}}
   const list=M.rank.filter(c=>c.dq&&c.dq.k==='open'),i=n?list.indexOf(n):-1;
+  if(inCard&&!list.some(c=>c!==n)){const rest=M.rank.filter(c=>c!==n);   // decisions done: on to every other open item, best first
+    if(rest.length){const j=n?M.rank.indexOf(n):-1;openItem(j<0?rest[0]:M.rank.slice(j+1).concat(M.rank.slice(0,j)).find(c=>c!==n));return}
+    closePanel();toast(M.rank.length?'Every decision on this map is answered':'Everything on this map is closed out');return}
   if(!list.length||list.length===1&&i===0){if(inCard)closePanel();toast('Every decision on this map is answered');return}
   openItem(list[i<0?(dir>0?0:list.length-1):(i+dir+list.length)%list.length])}
 MP.x.addEventListener('click',()=>closePanel());
@@ -1299,7 +1362,7 @@ function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.q===SAY.id?`“${a.other}”`:a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
 function paintDone(n){const P=MP,other=n.done&&n.why!=='ticked';P.done.setAttribute('aria-pressed',String(!!n.done));P.done.disabled=other;
-  P.done.textContent=other?'✓ Closed: '+whyText(n):n.done?'✓ Done':'Mark done'}
+  P.done.textContent=other?'✓ Closed: '+whyText(n):n.done?'✓ Done':'Mark done';if(G.map.panel===n)paintNext()}
 function setAnswers(list,chat){const M=G.map;
   M.ans=new Map((Array.isArray(list)?list:[]).filter(a=>a&&M.every.has(a.item)&&Array.isArray(a.choice)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(Array.isArray(list)?list:[]);
   if(chat!==undefined)M.chat=chat&&typeof chat==='object'?{title:String(chat.title||''),open:chat.open===true}:null;
@@ -1308,8 +1371,10 @@ async function reloadAnswers(){const M=G&&G.map,me=G;if(!M)return;const seq=M.se
   try{const j=await getJSON('/api/map?name='+encodeURIComponent(M.name));await M.chain;
     if(G===me&&seq===M.seq&&j&&Array.isArray(j.answers))setAnswers(j.answers,j.chat)}catch(_){}}
 function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
-  MP.qs.replaceChildren(...qs.map((x,qi)=>{const sec=mk('section','dv-mq'+(x.close?' dv-mclose':''));sec.dataset.qi=qi;sec.setAttribute('aria-label',x.close?'Close it out':(x.header||'Decision')+': '+x.question);
-    const h=mk('div','dv-mqh');h.append(mk('span','dv-mqc',x.header||'Decision'),mk('span','dv-mqst',''));
+  const pr=mk('div','dv-mqpr'),bar=mk('div','dv-mqbar');pr.append(bar,mk('span','dv-mqlbl',''));pr.hidden=qs.length<2;bar.append(...qs.map(()=>mk('i')));
+  pr.setAttribute('role','progressbar');pr.setAttribute('aria-label','Questions answered');pr.setAttribute('aria-valuemin','0');pr.setAttribute('aria-valuemax',String(qs.length));
+  MP.qs.replaceChildren(pr,...qs.map((x,qi)=>{const sec=mk('section','dv-mq'+(x.close?' dv-mclose':''));sec.dataset.qi=qi;sec.setAttribute('aria-label',x.close?'Close it out':(x.header||'Decision')+': '+x.question);
+    const h=mk('button','dv-mqh');h.type='button';h.append(mk('span','dv-mqc',x.header||'Decision'),mk('span','dv-mqst',''),mk('span','dv-mqsum',''));
     // the options side by side, Other last: one grid row each for the label, the gist, every pro and every con,
     // so pro 1 of each option lines up across, then pro 2, and so on (a phone stacks them)
     const og=mk('div','dv-mqo'),mp=Math.max(0,...x.options.map(o=>o.pros.length)),mc=Math.max(0,...x.options.map(o=>o.cons.length)),row=(e,r)=>{e.style.gridRow=String(r);return e};
@@ -1323,15 +1388,22 @@ function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
     const lo=mk('label','dv-mqf dv-mqoth'),oh=mk('span','oh');
     if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l',x.close?'Another way: say what to do':'Other: write your own'));else oh.append(mk('span','l','Your answer'));
     const ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(oh,ta);og.append(lo);
-    const ln=mk('label','dv-mqf','Note (optional)'),ni=mk('input','dv-mqn');ni.type='text';ni.maxLength=2000;ni.autocomplete='off';ln.append(ni);
+    const ln=mk('label','dv-mqf dv-mqnote','Add a note (optional)'),ni=mk('input','dv-mqn');ni.type='text';ni.maxLength=2000;ni.autocomplete='off';ln.append(ni);
     const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx',x.close?'Clear':'Clear answer');cl.type='button';
     if(x.close){const go=mk('button','dv-mqgo','Dispatch now');go.type='button';acts.append(go)}
     acts.append(cl,mk('span','dv-mqhint',''));
     sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],og,ln,acts);return sec}));
   syncQs(true)}
-// the panel follows the answers, leaving alone a field that is being typed in
-function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;const ae=document.activeElement;
-  MP.qs.querySelectorAll('.dv-mq').forEach(sec=>{const qi=+sec.dataset.qi,x=qsOf(n)[qi],a=M.ans.get(ansKey(n.ref,x.id));
+// the panel follows the answers, leaving alone a field that is being typed in; with several questions one is in
+// hand at a time and the rest fold to a line, under a bar that fills as they are answered
+function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;const ae=document.activeElement,qs=qsOf(n),many=qs.length>1;
+  M.qf=clamp(M.qf,0,Math.max(0,qs.length-1));
+  const pr=MP.qs.querySelector('.dv-mqpr');if(pr){const k=qs.filter(x=>M.ans.has(ansKey(n.ref,x.id))).length;
+    pr.querySelectorAll('.dv-mqbar i').forEach((s,i)=>{s.classList.toggle('on',M.ans.has(ansKey(n.ref,qs[i].id)));s.classList.toggle('cur',i===M.qf)});
+    pr.querySelector('.dv-mqlbl').textContent=`${k} of ${qs.length} answered`;pr.setAttribute('aria-valuenow',String(k))}
+  MP.qs.querySelectorAll('.dv-mq').forEach(sec=>{const qi=+sec.dataset.qi,x=qs[qi],a=M.ans.get(ansKey(n.ref,x.id)),fold=many&&qi!==M.qf,h=sec.querySelector('.dv-mqh');
+    sec.classList.toggle('dv-qc',fold);h.setAttribute('aria-expanded',String(!fold));h.tabIndex=fold?0:-1;
+    sec.querySelector('.dv-mqsum').textContent=a?ansText(a):x.question||'Not answered yet';
     sec.querySelectorAll('.dv-mqb').forEach(b=>b.setAttribute('aria-pressed',String(!!a&&a.choice.includes(x.options[+b.dataset.oi].label))));
     const st=sec.querySelector('.dv-mqst');st.textContent=a?a.sent?(x.close?'✓ Dispatched':'✓ Sent'):'Queued':'';st.className='dv-mqst'+(a?a.sent?' s':' q':'');
     if(x.close){sec.hidden=!!n.done&&!a;const go=sec.querySelector('.dv-mqgo'),k=queuedAns().length;go.disabled=!a||!!a.sent||!M.chat||!!M.sending;
@@ -1340,8 +1412,19 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     const ta=sec.querySelector('.dv-mqt'),ni=sec.querySelector('.dv-mqn');
     if(fresh||ae!==ta&&!M.pend.has(ta))ta.value=a?a.other:'';
     if(fresh||ae!==ni&&!M.pend.has(ni))ni.value=a?a.note:'';
+    sec.querySelector('.dv-mqnote').hidden=!a&&!ni.value&&ae!==ni;   // a note goes with an answer, so it comes once there is one
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
-    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1)});syncSay(fresh);paintNext()}
+    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});syncSay(fresh);paintNext()}
+// a note box grows with what is written in it, up to about a third of the card, then scrolls
+// (measuring forces a layout, so an empty box, or one unchanged since it was last measured, isn't measured)
+function grow(t){if(!t||!t.isConnected)return;if(!t.value){if(t.style.height)t.style.height='';t._gv='';return}
+  if(!t.offsetParent){t.style.height='';t._gv=null;return}   // not shown yet: sized again once it is
+  const w=t.clientWidth;if(t._gv===t.value&&t._gw===w)return;t._gv=t.value;t._gw=w;
+  const sc=MP.el.scrollTop;t.style.height='auto';
+  t.style.height=Math.min(t.scrollHeight+2,Math.max(120,MP.el.clientHeight*.38))+'px';MP.el.scrollTop=sc;
+  if(t===document.activeElement){const over=t.getBoundingClientRect().bottom+8-MP.dock.getBoundingClientRect().top;if(over>0)MP.el.scrollTop+=over}}   // the line being written stays above the dock
+// the dock's line: what just happened (a send), cleared by the next card or the next answer
+function dockSay(msg,ok){MP.fs.textContent=msg;MP.fs.hidden=!msg;MP.dock.classList.toggle('ok',!!msg&&ok===true);MP.dock.classList.toggle('bad',!!msg&&ok===false)}
 function syncSay(fresh){const M=G&&G.map,n=M&&M.panel;if(!n)return;const a=M.ans.get(ansKey(n.ref,SAY.id)),live=a&&!a.sent,ae=document.activeElement,P=SAYP;
   if(live)M.sayKind=a.choice[0]||'Reply';else if(fresh)M.sayKind='Reply';   // a card opens on Reply
   P.k.querySelectorAll('button[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===M.sayKind)));
@@ -1349,8 +1432,8 @@ function syncSay(fresh){const M=G&&G.map,n=M&&M.panel;if(!n)return;const a=M.ans
   P.st.textContent=a?a.sent?'✓ Sent':'Queued':'';P.st.className='dv-mqst'+(a?a.sent?' s':' q':'');
   P.sent.hidden=!(a&&a.sent);if(a&&a.sent)P.sent.textContent=`Sent · ${a.choice[0]||'Reply'}: “${a.other}” · ${dlvText(a.delivery)}`;
   if(fresh||ae!==P.ta&&!M.pend.has(P.ta))P.ta.value=live?a.other:'';
-  P.x.hidden=!live;const k=queuedAns().length;P.send.disabled=!k||!M.chat||M.sending;
-  P.send.textContent=M.sending?'Sending…':k>1?`Send now (${k})`:'Send now';
+  P.x.hidden=!live;const k=queuedAns().length;P.send.disabled=!k||!M.chat||M.sending;P.send.hidden=!k&&!M.sending;
+  P.send.textContent=M.sending?'Sending…':k>1?`Send now (${k})`:'Send now';grow(P.ta);
   P.send.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':k>1?'Sends everything queued on this map, decisions included':'';
   if(fresh)P.hint.textContent=''}
 function saySave(){const M=G.map,n=M.panel;if(!n)return;const a=M.ans.get(ansKey(n.ref,SAY.id)),t=SAYP.ta.value;
@@ -1364,7 +1447,8 @@ function qPick(n,qi,oi){const M=G.map,x=qsOf(n)[qi],o=x&&x.options[oi];if(!o)ret
   let other=ta?ta.value:a?a.other:'',choice;const note=ni?ni.value:a?a.note:'';
   if(x.multi){const cur=a?a.choice:[];choice=cur.includes(o.label)?cur.filter(l=>l!==o.label):[...cur,o.label]}
   else{choice=[o.label];other='';if(ta)ta.value=''}   // one answer: an option replaces your own
-  hz(10);qSave(n,x,choice.length||other.trim()?{choice,other,note}:null)}
+  hz(10);qSave(n,x,choice.length||other.trim()?{choice,other,note}:null);
+  const b=sec&&sec.querySelector(`.dv-mqb[data-oi="${oi}"]`);if(b&&b.getAttribute('aria-pressed')==='true'){b.classList.remove('dv-pop');void b.offsetWidth;b.classList.add('dv-pop')}}
 function qField(f){const M=G.map,n=M.panel;clearTimeout(M.pend.get(f));M.pend.delete(f);if(!n||M.qpanel!==n||!f.isConnected)return;
   if(f===SAYP.ta){saySave();return}
   const sec=f.closest('.dv-mq'),x=qsOf(n)[+sec.dataset.qi],a=M.ans.get(ansKey(n.ref,x.id));
@@ -1376,6 +1460,7 @@ function qField(f){const M=G.map,n=M.panel;clearTimeout(M.pend.get(f));M.pend.de
 function flushPend(){const M=G&&G.map;if(M)for(const f of [...M.pend.keys()])qField(f)}
 function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
   if(v)M.ans.set(k,{item:n.ref,q:x.id,choice:v.choice,other:v.other.trim(),note:v.note.trim(),sent:null,delivery:null});else M.ans.delete(k);
+  if(M.panel&&!MP.fs.hidden)dockSay('');
   refreshMap();syncQs();if(M.panel)paintDone(M.panel);paintSend();if(!QD.el.hidden)paintQueue();
   if(x===SAY)syncSay();
   H.sr.textContent=v?`${x.header||'Decision'}: ${ansText(M.ans.get(k))}. Queued.`:`${x.header||'Decision'}: cleared.`;
@@ -1385,7 +1470,10 @@ function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
     if(G!==me)return;
     if(r&&r.ok&&j){if(seq===M.seq)setAnswers(j.answers);return}
     toast(j&&j.error||'Couldn’t save that on your Mac');M.seq++;await reloadAnswers()})}
-MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.closest('.dv-mq');if(!n||!sec||M.fill||M.qpanel!==n)return;const qi=+sec.dataset.qi;M.qf=qi;
+MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.closest('.dv-mq');if(!n||!sec||M.fill||M.qpanel!==n)return;const qi=+sec.dataset.qi;
+  if(sec.classList.contains('dv-qc')){G.inputTs.push(ev.timeStamp);M.qf=qi;syncQs();const f=sec.querySelector('.dv-mqb[aria-pressed=true]')||sec.querySelector('.dv-mqb,.dv-mqt');
+    if(f)f.focus({preventScroll:true});sec.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});return}
+  M.qf=qi;
   const b=ev.target.closest('.dv-mqb');if(b){G.inputTs.push(ev.timeStamp);qPick(n,qi,+b.dataset.oi);return}
   const go=ev.target.closest('.dv-mqgo');if(go){G.inputTs.push(ev.timeStamp);sendAll().then(r=>{if(!r)return;const hint=sec.querySelector('.dv-mqhint');if(hint)hint.textContent=r.msg;
     toast(r.ok?'Sent: the chat dispatches a helper for it':'Not sent: still queued')});return}
@@ -1393,10 +1481,10 @@ MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.
     for(const f of sec.querySelectorAll('.dv-mqt,.dv-mqn')){clearTimeout(M.pend.get(f));M.pend.delete(f);f.value=''}
     qSave(n,x,null);const nb=sec.querySelector('.dv-mqb,.dv-mqt');if(nb)nb.focus({preventScroll:true});return}
   syncQs()});
-MP.qs.addEventListener('input',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(!f||!M||!M.panel||M.fill)return;M.qf=+f.closest('.dv-mq').dataset.qi;
+MP.qs.addEventListener('input',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(!f||!M||!M.panel||M.fill)return;M.qf=+f.closest('.dv-mq').dataset.qi;if(f.tagName==='TEXTAREA')grow(f);
   clearTimeout(M.pend.get(f));M.pend.set(f,setTimeout(()=>{if(G&&G.map===M)qField(f)},450))});
 MP.qs.addEventListener('change',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(f&&M&&M.pend.has(f))qField(f)});
-SAYP.ta.addEventListener('input',()=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;const f=SAYP.ta;
+SAYP.ta.addEventListener('input',()=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;const f=SAYP.ta;grow(f);
   clearTimeout(M.pend.get(f));M.pend.set(f,setTimeout(()=>{if(G&&G.map===M)qField(f)},450))});
 SAYP.ta.addEventListener('change',()=>{const M=G&&G.map;if(M&&M.pend.has(SAYP.ta))qField(SAYP.ta)});
 SAYP.k.addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]'),M=G&&G.map;if(!b||!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
@@ -1404,7 +1492,12 @@ SAYP.k.addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]')
 SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill)return;G.inputTs.push(ev.timeStamp);
   clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);SAYP.ta.value='';qSave(n,SAY,null);SAYP.ta.focus({preventScroll:true})});
 SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
-  const r=await sendAll();if(!r)return;SAYP.hint.textContent=r.msg;toast(r.ok?'Sent to the chat':'Not sent: still queued')});
+  const r=await sendAll();if(!r)return;if(G.map.panel)dockSay(r.msg,r.ok);toast(r.ok?'Sent to the chat':'Not sent: still queued')});
+// while a field on the card has the focus: a class, so the page keeps no :has() selector
+const typingIn=ev=>MP.el.classList.toggle('dv-typing',ev.type==='focusin'&&ev.target.matches('textarea,input'));
+MP.el.addEventListener('focusin',typingIn);MP.el.addEventListener('focusout',typingIn);
+MP.el._shown=()=>{for(const t of [SAYP.ta,...MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt')])if(t.value){t._gv=null;grow(t)}};
+if(window.ResizeObserver)new ResizeObserver(()=>{const h=MP.dock.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue('--dv-dock'))MP.el.style.setProperty('--dv-dock',h)}).observe(MP.dock);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
 async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;
@@ -1414,7 +1507,8 @@ async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.or
   toast(ok?'Link copied: paste it into any window':'Couldn’t copy. The link is '+url)}
 H.linkb.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);copyMapLink()}});
 H.upb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);goUp()}});
-MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi){M.qf=+sec.dataset.qi;syncQs()}});
+// a folded question's line opens on its click, not on the focus the click gives it
+MP.qs.addEventListener('focusin',ev=>{const sec=ev.target.closest('.dv-mq'),M=G&&G.map;if(sec&&M&&M.qf!==+sec.dataset.qi&&!ev.target.matches('.dv-mqh')){M.qf=+sec.dataset.qi;syncQs()}});
 // the toolbar's Send (N), and the queue it opens
 function paintSend(){const M=G&&G.map;if(!M){H.sendb.hidden=true;return}const n=queuedAns().length;
   const live=ansInOrder().some(a=>a.sent&&a.delivery&&a.delivery.status!=='sent');
