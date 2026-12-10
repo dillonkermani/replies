@@ -10,6 +10,8 @@ only decides what to ask the person and in what order.
   doctor.py open [CHAT8]     start the page if needed, open it in the browser (on a chat), JSON links
   doctor.py play CHAT8       play that chat's newest spoken reply on the page showing on screen
                              (or open the page on the chat and play it there); JSON with the state
+  doctor.py map SESSION_ID   make (or refresh) that chat's map from its whole history, then open it
+                             in the browser; JSON with the map's name and links
   doctor.py cli              add `replies` (terminal panel, for SSH) and `replies-server` to ~/.local/bin
 
 Skills run it as REPLIES_PLUGIN_DATA="${CLAUDE_PLUGIN_DATA}" python3 -I "${CLAUDE_PLUGIN_ROOT}/scripts/doctor.py".
@@ -20,6 +22,7 @@ import importlib.util
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +38,8 @@ DATA, PORT = setup.DATA, setup.PORT
 BREW_PKG = {"ffmpeg": "ffmpeg", "whisper": "whisper-cpp", "tmux": "tmux"}
 VOICEMODE_WHISPER = os.path.expanduser("~/.voicemode/services/whisper/build/bin/whisper-cli")
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+SESSION_ID = re.compile(r"[0-9a-f-]{36}")
+MAP_WAIT = 240  # the server gives the model 180 s, and reads the chat first
 
 
 def item(id_, ok, label, detail="", fix="", optional=False):
@@ -322,6 +327,28 @@ def play(chat):
     return dict(out, ok=state in ("playing", "queued"), state=state)
 
 
+def map_latest(sid):
+    """Make (or refresh) a chat's map from its whole history, then open it in the browser."""
+    if not SESSION_ID.fullmatch(sid or ""):
+        return {"ok": False, "error": "No chat id. Run this from inside a Claude Code chat."}
+    os.makedirs(os.path.join(DATA, "r"), exist_ok=True)
+    if not setup.start_server():
+        return {"ok": False, "error": "The replies page couldn't start. Run /replies-setup."}
+    code, j = api("POST", "/api/map/chat", {"chat": sid}, timeout=MAP_WAIT)
+    if code == 404 and not j.get("error"):
+        return {"ok": False, "error": "The replies page running now is an older version without this. It moves to "
+                                      "the installed version by itself within a minute or two; then run it again."}
+    if code == 0:
+        return {"ok": False, "error": "The replies page didn't answer in time. If the map was still being made, "
+                                      "it may still finish: open the map from the page's Maps list in a minute (running this again makes it afresh)."}
+    if code != 200 or not isinstance(j.get("name"), str):
+        return {"ok": False, "error": j.get("error") or f"The page server answered {code}."}
+    out = {k: (f"{v}&map={j['name']}" if "#k=" in v else f"{v}#map={j['name']}") if v else v
+           for k, v in chat_links(sid[:8]).items()}
+    subprocess.run(["open", out["local"]], capture_output=True)
+    return dict(out, ok=True, name=j["name"], items=j.get("items", 0))
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "check":
@@ -345,6 +372,8 @@ def main():
         print(json.dumps(dict(out, running=up)))
     elif cmd == "play":
         print(json.dumps(play(chat_arg())))
+    elif cmd == "map":
+        print(json.dumps(map_latest(sys.argv[2] if len(sys.argv) > 2 else "")))
     elif cmd == "test":
         print(json.dumps(test()))
     else:
