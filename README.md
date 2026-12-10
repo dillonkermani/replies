@@ -243,6 +243,19 @@ helper agent (a subagent) for each close-out and reports back. Picking never clo
 does, and the chat's next reply marks it done when the map refreshes. An item with questions closes by
 deciding them, so it has no close-out.
 
+**Learn more.** Every card has a **Learn more** button (or I) above its options. It asks the same model
+that writes the spoken summary to explain the card, with the instructions in `scripts/learn-prompt.txt`:
+what it is, how it works, what it's made of, what it depends on and what waits on it, and for a card
+with options, what is really being decided, when to pick each option, what each costs, and which one it
+would pick. It gets the card, the map's title and summary, and the reply the map came from. It can also
+read the folder the chat works in, with Read, Grep and Glob only, in Claude Code's restricted mode: it
+can't run anything, change anything or read outside that folder, and inside it, reads of key, secret
+and credential files (`.env*`, `*.pem`, `*.key`, `*credentials*`, `*secret*` and the like) are refused.
+A chat with no folder, or one started in your home folder (or above it), is explained from the card
+and the reply alone. The answer is kept beside the map
+in `<name>.learn.json` (the newest 15 cards), so opening the card again shows it at once. It's explained
+afresh when the card changes, or when you press **Explain again**.
+
 #### Make map
 
 Click a finished reply to open it, and the opened card has a **Make map** button beside its other

@@ -81,6 +81,7 @@ The `replies` terminal panel (reply-audio-tui.py) is the same thing for SSH. It 
 this server, because cmux refuses connections from processes started outside it.
 """
 import glob
+import hashlib
 import hmac
 import html
 import itertools
@@ -2334,6 +2335,229 @@ def automap_name(sid):
     return "chat-" + sid[:8].lower()
 
 
+# Learn more: one card explained for the person choosing what to do about it. The rewrite model gets
+# the card (what it waits for and blocks, its options), the map's title and summary, the reply the map
+# was made from, and read-only tools (Read, Grep, Glob) in the folder the chat works in, so it can say
+# how the system behind the card really works. Its answer is cleaned like a map and kept per item in
+# <name>.learn.json with a signature of the card: a reworded card is explained afresh, an unchanged one
+# comes back at once.
+LEARN_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "learn-prompt.txt")
+LEARN_TIMEOUT = 300
+LEARN_MAX = 2  # explanations at once, across all maps; one per card
+LEARN_TOOLS = "Read,Grep,Glob"
+LEARN_MAX_SAVED = 15  # explanations kept per map, newest first, so the file stays under MAP_MAX_BYTES
+# Reads are confined to the chat's folder (--restricted and blockReadsOutsideWorkingDirectories); inside it,
+# key, secret and credential files are refused too. `//` anchors a pattern at the filesystem root, so it
+# holds wherever the folder is. Grep and Glob honour Read denies; their own rules are never matched.
+LEARN_DENY = [f"Read(//**/{p})" for p in (
+    ".env*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*", "id_ecdsa*", ".netrc", ".npmrc",
+    ".pypirc", "*credentials*", ".git-credentials", "*secret*", "*.keychain*", "*.tfvars", "kubeconfig*")] + [
+    f"Read({p})" for p in ("~/.ssh/**", "~/.aws/**", "~/.gnupg/**", "~/.kube/**", "~/.docker/**", "~/.config/**",
+                           "~/.claude/projects/**", "~/.claude.json", "~/.claude/settings*.json", "~/.*_history",
+                           "~/Library/**")]
+
+
+def _learn_folder(chat):
+    """The folder the model may read for a chat: where the chat works, if it's a real project. Never the
+    home folder, or one above it (a chat started in ~ would open all of it), so those get no tools."""
+    folder = resume_cwd(chat) if chat else ""
+    if not folder or not os.path.isdir(folder):
+        return ""
+    real, home = os.path.realpath(folder), os.path.realpath(os.path.expanduser("~"))
+    return "" if home == real or home.startswith(real.rstrip(os.sep) + os.sep) or real == os.sep else folder
+_learning = set()
+_learning_lock = threading.Lock()
+
+
+def _find_item(groups, item_id, trail=()):
+    """(item, its group, the titles of the items it sits inside) or None."""
+    for g in groups:
+        for it in g["items"]:
+            if it["id"] == item_id:
+                return it, g, list(trail)
+            if it.get("inside"):
+                hit = _find_item(it["inside"]["groups"], item_id, trail + (it["title"],))
+                if hit:
+                    return hit
+    return None
+
+
+def _learn_card(m, item_id):
+    """What the model is told about one card, or None if the map has no such item."""
+    hit = _find_item(m["groups"], item_id)
+    if not hit:
+        return None
+    it, g, trail = hit
+    titles = {x["id"]: x["title"] for x in _all_items(m["groups"])}
+    card = {"title": it["title"], "group": g["title"] or g.get("tone") or "", "inside": trail,
+            "subtitle": it["subtitle"], "status": it["badge"], "next_step": it["action"], "body": it["body"],
+            "points": it["points"], "links": [ln["url"] for ln in it["links"]],
+            "waits_for": [titles[a] for a in it["after"] if a in titles],
+            "blocks": [x["title"] for x in _all_items(m["groups"]) if item_id in x["after"]]}
+    qs = [{"question": q["question"] or q["header"], "options": [
+        {"label": o["label"], "gist": o.get("gist", ""), "pros": o.get("pros", []), "cons": o.get("cons", [])}
+        for o in q["options"]]} for q in it.get("questions") or []]
+    if qs:
+        card["decisions"] = qs
+    if it.get("close"):
+        card["close_out"] = [{"label": o["label"], "gist": o.get("gist", "")} for o in it["close"]]
+    if it.get("inside"):
+        card["parts"] = [x["title"] for x in _all_items(it["inside"]["groups"])][:30]
+    return {k: v for k, v in card.items() if v not in ("", [], None)}
+
+
+def _map_reply(name, m):
+    """The text of the reply the map was made from (an r- map's own; a chat map's newest), or ""."""
+    e = None
+    if name.startswith("r-") and ENTRY_ID.fullmatch(name[2:]):
+        e = load(os.path.join(ROOT, name[2:] + ".json"))
+    elif m.get("chat"):
+        try:
+            names = [f for f in os.listdir(ROOT) if f.endswith(".json") and ENTRY_ID.fullmatch(f[:-5])]
+        except OSError:
+            names = []
+        for f in sorted(names, reverse=True)[:400]:  # ids start with the time, so newest first
+            x = load(os.path.join(ROOT, f))
+            if isinstance(x, dict) and x.get("kind") == "reply" and x.get("session_id") == m["chat"]:
+                e = x
+                break
+    if not isinstance(e, dict) or e.get("kind") != "reply":
+        return ""
+    text = reply_text(e, reply_session(e)) or (e.get("script") if isinstance(e.get("script"), str) else "")
+    return text[:MAP_TEXT_CHARS]
+
+
+def _learn_pairs(v, cap):
+    out = []
+    for x in _map_list(v)[:cap]:
+        if isinstance(x, dict):
+            name, why = _map_text(x.get("name"), 160), _map_text(x.get("why") or x.get("role"), 400)
+            if name:
+                out.append({"name": name, "why": why})
+    return out
+
+
+def clean_learn(raw, labels):
+    """The model's explanation with only the known fields, each the right type and length; None if
+    nothing in it is usable. An option is kept only under a label the card really has."""
+    if not isinstance(raw, dict):
+        return None
+    out = {"what": _map_text(raw.get("what"), 1500),
+           "how": [t for t in (_map_text(x, 500) for x in _map_list(raw.get("how"))[:8]) if t],
+           "parts": _learn_pairs(raw.get("parts"), 8), "needs": _learn_pairs(raw.get("needs"), 8),
+           "unblocks": _learn_pairs(raw.get("unblocks"), 8), "ask": _map_text(raw.get("ask"), 1200),
+           "options": [], "pick": _map_text(raw.get("pick"), 800),
+           "sources": [t for t in (_map_text(x, 240) for x in _map_list(raw.get("sources"))[:10]) if t]}
+    seen = set()
+    for o in _map_list(raw.get("options"))[:12]:
+        label = _map_text(o.get("label"), 200) if isinstance(o, dict) else ""
+        if label in labels and label not in seen:
+            seen.add(label)
+            out["options"].append({"label": label, "when": _map_text(o.get("when"), 500), "cost": _map_text(o.get("cost"), 500)})
+    if not labels:
+        out["ask"] = out["pick"] = ""
+    return out if any(out[k] for k in ("what", "how", "parts", "needs", "unblocks", "ask", "options")) else None
+
+
+def _learn_claude(prompt, user_input, folder):
+    """Headless Claude with read-only tools in `folder` (none without one). (stdout, "") or (None, why)."""
+    env = {k: v for k, v in os.environ.items() if k not in SESSION_ENV and not k.startswith("CMUX_")}
+    env["REPLY_AUDIO_CHILD"] = "1"
+    tools = LEARN_TOOLS if folder else ""
+    deny = LEARN_DENY + [f"Read(/{os.path.dirname(ROOT)}/**)"]  # this plugin's own data and key
+    settings = {"disableAllHooks": True, "permissions": {"blockReadsOutsideWorkingDirectories": True, "deny": deny}}
+    args = [CLAUDE, "-p", "--model", map_model(), "--tools", tools, "--strict-mcp-config",
+            "--disable-slash-commands", "--no-session-persistence", "--safe-mode",
+            "--settings", json.dumps(settings), "--system-prompt", prompt]
+    if folder:  # no allow rule: in dontAsk, reads in the working folder run and everything else is refused
+        args[4:4] = ["--restricted", "--permission-mode", "dontAsk"]
+    try:
+        res = subprocess.run(args, input=user_input, capture_output=True, text=True, timeout=LEARN_TIMEOUT,
+                             cwd=folder or os.path.dirname(ROOT), env=env)
+    except subprocess.TimeoutExpired:
+        print("learn more: claude call timed out", file=sys.stderr)
+        return None, "timeout"
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"learn more: claude call failed: {type(exc).__name__}", file=sys.stderr)
+        return None, "failed"
+    if res.returncode != 0:
+        print(f"learn more: claude rc={res.returncode} {res.stderr.strip()[-200:]!r}", file=sys.stderr)
+        return None, "failed"
+    return res.stdout.strip(), ""
+
+
+def _learn_saved(name):
+    """A map's saved explanations, {item id: {"sig", "at", "learn"}}. Caller holds _maps_lock."""
+    data = _map_bytes(name, ".learn.json")
+    try:
+        got = json.loads(data) if data is not None else {}
+    except (ValueError, RecursionError):
+        got = {}
+    return got if isinstance(got, dict) else {}
+
+
+def learn_map(name, item_id, again=False):
+    """Explain one card: the saved explanation when the card hasn't changed (unless `again`), else a
+    fresh one from the model, saved beside the map."""
+    if not isinstance(item_id, str) or not item_id or not isinstance(again, bool):
+        return 400, {"error": "Bad request."}
+    m = read_map(name)
+    if not m:
+        return 404, {"error": "Not found."}
+    card = _learn_card(m, item_id)
+    if card is None:
+        return 400, {"error": "Bad request."}
+    sig = hashlib.sha256(json.dumps(card, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:20]
+    labels = {o["label"] for q in card.get("decisions", []) for o in q["options"]} | {o["label"] for o in card.get("close_out", [])}
+    with _maps_lock:
+        had = _learn_saved(name).get(item_id)
+    kept = clean_learn(had.get("learn"), labels) if isinstance(had, dict) and had.get("sig") == sig else None
+    if not again and kept:
+        return 200, {"learn": kept, "at": had.get("at"), "fresh": False}
+    key = name + "/" + item_id
+    with _learning_lock:
+        if key in _learning:
+            return 409, {"error": "This card is already being explained."}
+        if len(_learning) >= LEARN_MAX:
+            return 429, {"error": "Other cards are being explained. Try again in a moment."}
+        _learning.add(key)
+    try:
+        try:
+            with open(LEARN_PROMPT_FILE, encoding="utf-8") as fh:
+                prompt = fh.read()
+        except OSError:
+            return 500, {"error": "The Learn more prompt is missing from this install."}
+        folder = _learn_folder(m.get("chat"))
+        parts = [f"<map>\n{json.dumps({'title': m.get('title', ''), 'summary': m.get('summary', '')}, ensure_ascii=False)}\n</map>",
+                 f"<card>\n{json.dumps(card, ensure_ascii=False)}\n</card>"]
+        text = _map_reply(name, m)
+        if text:
+            parts.append(f"<reply>\n{text}\n</reply>")
+        parts.append(f"<project>{folder}</project>" if folder else "<project>none: explain from the card and reply only</project>")
+        out, why = _learn_claude(prompt, "\n".join(parts), folder)
+        if out is None:
+            return 504 if why == "timeout" else 502, {
+                "error": "Explaining this took too long." if why == "timeout" else "Couldn't reach Claude to explain this."}
+        learn = clean_learn(_map_from_model(out), labels)
+        if not learn:
+            return 502, {"error": "Claude's answer wasn't a usable explanation. Try again."}
+        at = datetime.now().astimezone().isoformat(timespec="seconds")
+        os.makedirs(MAPS_DIR, exist_ok=True)
+        with _maps_lock:
+            ids, saved = _map_ids(read_map(name) or m), _learn_saved(name)
+            saved = {k: v for k, v in saved.items() if k in ids and k != item_id and isinstance(v, dict)}  # dropped items go
+            keep = sorted(saved, key=lambda k: str(saved[k].get("at") or ""), reverse=True)[:LEARN_MAX_SAVED - 1]
+            saved = {k: saved[k] for k in keep}
+            saved[item_id] = {"sig": sig, "at": at, "learn": learn}
+            while len(saved) > 1 and len(json.dumps(saved).encode()) > MAP_MAX_BYTES:  # oldest go first
+                saved.pop(keep.pop())
+            write_json(os.path.join(MAPS_DIR, name + ".learn.json"), saved)
+        return 200, {"learn": learn, "at": at, "fresh": True}
+    finally:
+        with _learning_lock:
+            _learning.discard(key)
+
+
 def chat_map(sid):
     """(name, map) of the map a chat's new replies refresh: its auto map, else the newest map made
     from one of its replies; (auto map's name, None) when it has none."""
@@ -3717,7 +3941,7 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send", "/api/map/make",
+                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn",
                       "/api/play", "/api/play/claim", "/api/play/result") \
                 or path in TODO_POSTS:
             try:
@@ -3743,6 +3967,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = answer_map(req.get("name"), req)
             elif path == "/api/map/send":
                 code, out = send_map(req.get("name"))
+            elif path == "/api/map/learn":
+                code, out = learn_map(req.get("name"), req.get("id"), req.get("again", False))
             elif path == "/api/map/make":
                 code, out = make_map(req.get("entry"), req.get("remake", False))
             elif path == "/api/newchat":
