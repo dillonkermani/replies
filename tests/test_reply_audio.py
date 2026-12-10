@@ -3048,6 +3048,412 @@ class AutoMaps(unittest.TestCase):
 
 
 
+class NextChat(unittest.TestCase):
+    """Next chat: the ranked list of chats waiting on the operator (next.json), the rule that ranks it
+    when the model can't, the model's ranking through the same headless call Make map uses (only that
+    call is replaced, at the subprocess boundary), the events and timer that re-evaluate it, and its
+    routes. Every chat, map and answer here is made up."""
+    A, B, C, D, E = (c * 4 + "-1111-2222-3333-444455556666" for c in ("0a", "0b", "0c", "0d", "0e"))
+    T = 4_070_000_000.0
+    KEY, MAP = MapRoutes.KEY, MapRoutes.MAP
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+    MODEL = "claude-test-model"
+
+    def setUp(self):
+        MapRoutes.setUp(self)
+        os.remove(os.path.join(self.maps, "garden.json"))
+        self.root = os.path.join(self.home, "data", "r")
+        os.makedirs(self.root)
+        self.sessions = os.path.join(self.home, "sessions")
+        os.makedirs(self.sessions)
+        self.projects = os.path.join(self.home, "projects")
+        self.store = os.path.join(self.home, "data", "next.json")
+        self.queue = server.NextQueue(evaluate=lambda reason, viewed=0: self.runs.append(reason) or "rule")
+        self.runs = []
+        for p in (mock.patch.object(server, "ROOT", self.root), mock.patch.object(server, "SESSIONS", self.sessions),
+                  mock.patch.object(server, "PROJECTS", self.projects), mock.patch.object(server, "NEXT_FILE", self.store),
+                  mock.patch.object(server, "NEXT", self.queue),
+                  mock.patch.dict(os.environ, {"REPLIES_MODEL": self.MODEL, "REPLIES_NEXT_MODEL": ""})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.calls, self.out = [], ""
+        self.world()
+
+    # ---- a made-up world of five chats ----
+    def put_map(self, name, chat, title, groups):
+        with open(os.path.join(self.maps, name + ".json"), "w") as fh:
+            json.dump({"title": title, "updated": "2099-01-01T09:00:00Z", "chat": chat, "groups": groups}, fh)
+
+    def put_answers(self, name, answers):
+        server.write_json(os.path.join(self.maps, name + ".answers.json"), {"answers": answers})
+
+    def session(self, sid, status, n):
+        server.write_json(os.path.join(self.sessions, f"{n}.json"), {"pid": os.getpid(), "sessionId": sid, "status": status,
+                                                                      "cwd": "/tmp/project-" + sid[:2]})
+
+    def resp(self, rid, status):
+        server.write_json(os.path.join(self.root, rid + ".json"), {"id": rid, "status": status, "session_id": ""})
+
+    def reply(self, rid, sid, at):
+        server.write_json(os.path.join(self.root, rid + ".json"), {"id": rid, "kind": "reply", "created": at, "status": "ready",
+                                                                    "session": sid[:8], "session_id": sid, "script": "Done."})
+
+    def world(self):
+        q = lambda qid, text: {"id": qid, "header": "", "question": text, "options": [{"label": "Yes"}, {"label": "No"}]}
+        # A: its answers were sent, then a reply came back; one item is ready to start
+        self.put_map("chat-0a0a0a0a", self.A, "Shed build", [
+            {"id": "d", "title": "Decide", "tone": "decide", "items": [{"id": "roof", "title": "Pick a roof", "questions": [q("q", "Felt?")]}]},
+            {"id": "g", "title": "Go", "tone": "go", "items": [{"id": "screws", "title": "Order screws"}]}])
+        self.put_answers("chat-0a0a0a0a", [{"item": "roof", "q": "q", "choice": ["Yes"], "at": self.T,
+                                            "sent": {"at": self.T, "rid": "20990101-000000-aaaaaa.resp-0000000a"}}])
+        self.resp("20990101-000000-aaaaaa.resp-0000000a", "sent")
+        self.reply("20990101-000100-aaaaaa", self.A, self.T + 100)
+        self.session(self.A, "idle", 1)
+        os.makedirs(os.path.join(self.projects, "-shed"))
+        with open(os.path.join(self.projects, "-shed", self.A + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "custom-title", "customTitle": "Shed work"}) + "\n")
+        # B: three open decisions, the chat closed
+        self.put_map("chat-0b0b0b0b", self.B, "Garden plan", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": f"bed{i}", "title": f"Bed {i}", "questions": [q("q", f"Bed {i}?")]} for i in range(3)]}])
+        # C: busy, with only items ready to start: working, nothing waits on you
+        self.put_map("chat-0c0c0c0c", self.C, "Fence repair", [{"id": "g", "title": "Go", "tone": "go", "items": [
+            {"id": "posts", "title": "Set the posts", "who": {"doing": "Sam"}}]}])
+        self.session(self.C, "busy", 3)
+        # D: a send that failed
+        self.put_map("chat-0d0d0d0d", self.D, "Paint shed", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "colour", "title": "Colour", "questions": [q("q", "Green?")]}]}])
+        self.put_answers("chat-0d0d0d0d", [{"item": "colour", "q": "q", "choice": ["No"], "at": self.T,
+                                            "sent": {"at": self.T, "rid": "20990101-000000-dddddd.resp-0000000d"}}])
+        self.resp("20990101-000000-dddddd.resp-0000000d", "failed")
+        self.session(self.D, "idle", 4)
+        # E: answered, not sent
+        self.put_map("chat-0e0e0e0e", self.E, "Water butt", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "size", "title": "Size", "questions": [q("q", "Big?")], "who": {"decides": "you"}}]}])
+        self.put_answers("chat-0e0e0e0e", [{"item": "size", "q": "q", "choice": ["Yes"], "at": self.T, "sent": None}])
+        self.session(self.E, "idle", 5)
+        # a map that names no chat is nobody's
+        self.put_map("loose", "", "Loose ends", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "x", "title": "X", "questions": [q("q", "X?")]}]}])
+
+    def fake_run(self, args, **kw):
+        self.calls.append((args, kw))
+        if isinstance(self.out, BaseException):
+            raise self.out
+        return mock.Mock(returncode=0, stdout=self.out, stderr="")
+
+    def evaluate(self, viewed=None):
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run), contextlib.redirect_stderr(io.StringIO()):
+            return server.evaluate_next("test", viewed=server.time.time() if viewed is None else viewed)
+
+    def saved(self):
+        with open(self.store) as fh:
+            return json.load(fh)
+
+    # ---- the rule ----
+    def test_the_rule_ranks_the_chats_waiting_on_you_and_says_why(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        self.assertEqual(self.evaluate(), "rule")
+        self.assertEqual(self.calls, [], "the model is off: no call at all")
+        st = self.saved()
+        self.assertEqual((st["v"], st["by"], st["reason"]), (1, "rule", "test"))
+        rows = st["chats"]
+        self.assertEqual([r["chat"] for r in rows], [self.A, self.D, self.E, self.B],
+                         "responses back, then a failed send, then answers not sent, then plain decisions; the busy chat isn't listed")
+        a, d, e, b = rows
+        self.assertEqual((a["header"], a["subtitle"], a["why"]),
+                         ("Shed build", "answers came back · 1 ready to start", "Its responses came back since you last sent answers"))
+        self.assertEqual((a["map"], a["maps"], a["page"], a["open"], a["back"]), ("chat-0a0a0a0a", ["chat-0a0a0a0a"], "/c/shed-work-0a0a0a0a", True, True))
+        self.assertEqual((d["subtitle"], d["why"]), ("a send failed", "A send to it failed: retry it from Send"))
+        self.assertEqual((e["subtitle"], e["why"]), ("1 answer not sent", "You answered, but the answers aren't sent yet"))
+        self.assertEqual((b["header"], b["subtitle"], b["why"], b["open"]), ("Garden plan", "3 decisions open · closed", "3 decisions wait on you", False))
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.store))), ["maps", "next.json", "r"], "one atomic write, no temp file left")
+        # the same state ranks the same way, every time
+        first = [(r["chat"], r["header"], r["subtitle"], r["why"]) for r in rows]
+        self.evaluate()
+        self.assertEqual([(r["chat"], r["header"], r["subtitle"], r["why"]) for r in self.saved()["chats"]], first)
+
+    def test_the_rule_weighs_a_busy_chat_after_a_waiting_one_and_lists_chats_stopped_on_a_question(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        q = {"id": "q", "question": "Now?", "options": [{"label": "Yes"}]}
+        self.put_map("chat-0c0c0c0c", self.C, "Fence repair", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "gate", "title": "Gate", "questions": [q]}, {"id": "hinge", "title": "Hinge", "questions": [q]},
+            {"id": "latch", "title": "Latch", "questions": [q]}]}])
+        f = "0f" * 4 + "-1111-2222-3333-444455556666"
+        self.session(f, "waiting", 6)  # stopped on a dialog, with no map at all
+        self.evaluate()
+        rows = {r["chat"]: r for r in self.saved()["chats"]}
+        self.assertEqual(rows[self.C]["subtitle"], "3 decisions open · working", "open decisions wait on you even while it works")
+        self.assertLess(rows[self.C]["score"], rows[self.B]["score"], "but a busy chat comes after a closed one with the same")
+        self.assertEqual((rows[f]["map"], rows[f]["page"], rows[f]["subtitle"]), ("", "/c/project-0f-" + f[:8], "asking you now"))
+
+    def test_a_question_card_waiting_in_an_open_chat_counts(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        now = server.time.time()
+        card = {"id": "20990101-000200-cccccc", "kind": "questions", "created": now, "session": self.C[:8], "session_id": self.C,
+                "tool_use_id": "toolu_01Card", "questions": [{"question": "Which way?"}, {"question": "When?"}]}
+        server.write_json(os.path.join(self.root, card["id"] + ".json"), card)
+        self.evaluate()
+        row = next(r for r in self.saved()["chats"] if r["chat"] == self.C)
+        self.assertEqual(row["subtitle"], "2 questions to answer · 1 ready to start · working")
+        server.write_json(os.path.join(self.root, "toolu_01Card.answers.json"), {"tool_use_id": "toolu_01Card"})
+        self.evaluate()
+        self.assertNotIn(self.C, [r["chat"] for r in self.saved()["chats"]], "answered: nothing waits there")
+
+    def back_after(self, sent_at, reply_at):
+        """Chat A's answers sent at `sent_at` and its reply at `reply_at`, in place of the world's."""
+        os.remove(os.path.join(self.root, "20990101-000100-aaaaaa.json"))
+        self.put_answers("chat-0a0a0a0a", [{"item": "roof", "q": "q", "choice": ["Yes"], "at": sent_at,
+                                            "sent": {"at": sent_at, "rid": "20990101-000000-aaaaaa.resp-0000000a"}}])
+        self.reply("20990101-000200-aaaaaa", self.A, reply_at)
+
+    def row(self, sid):
+        return next(r for r in self.saved()["chats"] if r["chat"] == sid)
+
+    def test_responses_came_back_until_its_map_or_chat_is_seen(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        now = server.time.time()
+        self.back_after(now - 300, now - 60)
+        self.evaluate()
+        self.assertEqual((self.row(self.A)["back"], self.row(self.A)["subtitle"]), (True, "answers came back · 1 ready to start"),
+                         "a reply after the last send: responses came back")
+        # opening its map sees them, and asks for the list again because it said they came back
+        self.assertEqual(self.get_map("chat-0a0a0a0a")[0], 200)
+        self.assertIn("seen", self.queue.reasons)
+        self.evaluate()
+        a = self.row(self.A)
+        self.assertEqual((a["back"], a["subtitle"]), (False, "1 ready to start"))
+        self.assertGreaterEqual(self.saved()["seen"][self.A], now, "kept in the store")
+        self.assertGreaterEqual(server.NextQueue().seen_map()[self.A], now, "and read back after a restart")
+        # so does reading its conversation on the chat page; a chat it doesn't know changes nothing
+        self.queue.looked = {}
+        self.evaluate()
+        self.assertTrue(self.row(self.A)["back"])
+        self.assertEqual(self.call("/api/conversation?chat=" + self.A)[0], 200)
+        self.assertEqual(self.call("/api/conversation?chat=" + self.B)[0], 404)
+        self.assertEqual(list(self.queue.seen_map()), [self.A])
+        self.evaluate()
+        self.assertFalse(self.row(self.A)["back"])
+        # a reply newer than the view came back again
+        self.reply("20990101-000300-aaaaaa", self.A, server.time.time() + 30)
+        self.evaluate()
+        self.assertTrue(self.row(self.A)["back"])
+
+    def test_responses_that_came_back_a_day_ago_no_longer_count(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        now = server.time.time()
+        self.back_after(now - server.NEXT_BACK_AGE - 600, now - server.NEXT_BACK_AGE - 60)
+        self.evaluate()
+        a = self.row(self.A)
+        self.assertEqual((a["back"], a["subtitle"]), (False, "1 ready to start"), "never seen, but too old")
+
+    def test_a_question_card_whose_questions_are_not_a_list_counts_as_one_card(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        card = {"id": "20990101-000200-cccccc", "kind": "questions", "created": server.time.time(), "session": self.C[:8],
+                "session_id": self.C, "tool_use_id": "toolu_01Card", "questions": 7}
+        server.write_json(os.path.join(self.root, card["id"] + ".json"), card)
+        self.assertEqual(self.evaluate(), "rule", "a malformed card must not stop every evaluation")
+        self.assertEqual(self.row(self.C)["subtitle"], "1 question to answer · 1 ready to start · working")
+
+    # ---- the model ----
+    def test_the_model_ranks_and_words_them_through_the_make_map_call(self):
+        self.out = "```json\n" + json.dumps({"chats": [
+            {"id": "c4", "header": "Garden beds", "subtitle": "3 decisions open", "why": "Three beds wait on you"},
+            {"id": "c1", "header": "Shed: the roof is in", "subtitle": "", "why": "x" * 400},
+            {"id": "c1", "header": "a duplicate"}, {"id": "c9", "header": "not a chat it was given"}, "junk"]}) + "\n```"
+        self.assertEqual(self.evaluate(), "model")
+        (args, kw), = self.calls
+        self.assertEqual(args[0], server.CLAUDE)
+        self.assertEqual(args[args.index("--model") + 1], self.MODEL)
+        self.assertEqual(args[args.index("--tools") + 1], "")
+        self.assertEqual(args[args.index("--system-prompt") + 1], server.NEXT_PROMPT)
+        self.assertEqual(kw["env"]["REPLY_AUDIO_CHILD"], "1")
+        sent = kw["input"]
+        for sid in (self.A, self.B, self.D, self.E):
+            self.assertNotIn(sid, sent, "the model never sees a session id")
+            self.assertNotIn(sid[:8], sent)
+        given = json.loads(sent[sent.index("["):sent.rindex("]") + 1])
+        self.assertEqual([c["id"] for c in given], ["c1", "c2", "c3", "c4"])
+        self.assertEqual((given[0]["responses_came_back"], given[3]["maps"][0]["open_decisions"]), (True, 3))
+        st = self.saved()
+        self.assertEqual(st["by"], "model")
+        self.assertEqual([r["chat"] for r in st["chats"]], [self.B, self.A, self.D, self.E], "its order, then the rest in the rule's")
+        b, a = st["chats"][:2]
+        self.assertEqual((b["header"], b["subtitle"], b["why"]), ("Garden beds", "3 decisions open", "Three beds wait on you"))
+        self.assertEqual((a["header"], a["subtitle"], len(a["why"])), ("Shed: the roof is in", "answers came back · 1 ready to start", 160),
+                         "a missing text keeps the rule's, a long one is cut")
+        # the same inputs read the same way: no new call; a change asks again
+        self.assertEqual(self.evaluate(), "same")
+        self.assertEqual(len(self.calls), 1)
+        self.put_answers("chat-0b0b0b0b", [{"item": "bed0", "q": "q", "choice": ["Yes"], "at": self.T, "sent": None}])
+        self.evaluate()
+        self.assertEqual(len(self.calls), 2)
+
+    def test_a_failed_or_unusable_model_answer_keeps_the_rule_and_is_not_retried_for_the_same_state(self):
+        for out in (subprocess.TimeoutExpired("claude", server.MAP_TIMEOUT), OSError("no claude"), "Sorry.", "{not json}",
+                    json.dumps({"chats": [{"id": "c99", "header": "?"}]}), json.dumps({"chats": "no"})):
+            self.out = out
+            if os.path.exists(self.store):
+                os.remove(self.store)
+            n = len(self.calls)
+            self.assertEqual(self.evaluate(), "rule", repr(out)[:40])
+            self.assertEqual(len(self.calls), n + 1)
+            st = self.saved()
+            self.assertEqual((st["by"], st["tried"], st["pending"]), ("rule", st["sig"], False))
+            self.assertEqual([r["chat"] for r in st["chats"]], [self.A, self.D, self.E, self.B])
+            self.assertEqual(self.evaluate(), "rule")
+            self.assertEqual(len(self.calls), n + 1, "tried once for this state")
+        with mock.patch.object(server.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="{}", stderr="auth")), \
+                contextlib.redirect_stderr(io.StringIO()):
+            os.remove(self.store)
+            self.assertEqual(server.evaluate_next("x", viewed=server.time.time()), "rule")
+
+    def test_the_model_is_asked_only_while_a_page_reads_the_list(self):
+        self.out = json.dumps({"chats": [{"id": "c1", "header": "Shed", "subtitle": "back", "why": "back"}]})
+        self.assertEqual(self.evaluate(viewed=0), "rule")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.saved()["tried"], "")
+        code, out = self.call("/api/next")  # a page reads it: the list is evaluated again, now with the model
+        self.assertEqual(code, 200)
+        self.assertEqual(self.queue.reasons, ["viewed"])
+        self.assertGreater(self.queue.viewed, 0)
+        self.assertEqual(self.evaluate(viewed=self.queue.viewed), "model")
+        self.queue.reasons = []
+        self.call("/api/next")
+        self.assertEqual(self.queue.reasons, [], "ranked by the model already: nothing to do")
+
+    def test_nobody_waiting_is_an_empty_list_and_no_call(self):
+        shutil.rmtree(self.maps)
+        os.makedirs(self.maps)
+        self.assertEqual(self.evaluate(), "empty")
+        self.assertEqual((self.saved()["chats"], self.calls), ([], []))
+
+    # ---- the events and the timer ----
+    def test_events_are_debounced_and_a_burst_is_one_evaluation(self):
+        q, t = self.queue, 1000.0
+        q.ran_at = t
+        self.assertIsNone(q.run_if_due(t + 1), "no event, timer not due")
+        q.poke("reply", t + 10)
+        q.poke("map", t + 12)
+        q.poke("reply", t + 13)
+        self.assertIsNone(q.run_if_due(t + 13 + server.NEXT_QUIET - 1), "still settling")
+        self.assertEqual(q.run_if_due(t + 13 + server.NEXT_QUIET), "rule")
+        self.assertEqual(self.runs, ["reply, map"], "one evaluation for the burst, each reason once")
+        self.assertIsNone(q.run_if_due(t + 100))
+        # events that never settle still run at the cap
+        q.ran_at = t
+        for k in range(0, server.NEXT_MAX_WAIT + 1, 2):
+            q.poke("reply", t + 200 + k)
+        self.assertEqual(q.run_if_due(t + 200 + server.NEXT_MAX_WAIT), "rule")
+        self.assertEqual(len(self.runs), 2)
+        # and the timer runs on its own
+        q.ran_at = t
+        self.assertIsNone(q.run_if_due(t + server.NEXT_EVERY - 1))
+        self.assertEqual(q.run_if_due(t + server.NEXT_EVERY), "rule")
+        self.assertEqual(self.runs[-1], "timer")
+
+    def test_one_evaluation_at_a_time_and_events_during_it_wait_for_the_next(self):
+        entered, release, results = threading.Event(), threading.Event(), []
+
+        def slow(reason, viewed=0):
+            self.runs.append(reason)
+            entered.set()
+            release.wait(5)
+            return "rule"
+        q = server.NextQueue(evaluate=slow)
+        q.poke("sent", 0)
+        t = threading.Thread(target=lambda: results.append(q.run_if_due(100)))
+        t.start()
+        self.assertTrue(entered.wait(5))
+        q.poke("answered", 100)
+        self.assertIsNone(q.run_if_due(1000), "single flight: never two at once")
+        release.set()
+        t.join(5)
+        self.assertEqual(results, ["rule"])
+        self.assertEqual(q.reasons, ["answered"], "kept for the next run")
+        self.assertEqual(q.run_if_due(server.time.time() + 60), "rule")
+        self.assertEqual(self.runs, ["sent", "answered"])
+
+    def test_the_watcher_sees_a_new_reply_and_a_map_made_or_refreshed(self):
+        q = self.queue
+        q.look()
+        self.assertEqual(q.reasons, [], "the first look only takes stock")
+        server.write_json(os.path.join(self.maps, "chat-0b0b0b0b.answers.json"), {"answers": []})
+        q.look()
+        self.assertEqual(q.reasons, [], "answers and ticks aren't map changes: their own routes say when they matter")
+        self.reply("20990101-000500-bbbbbb", self.B, self.T + 500)
+        q.look()
+        self.assertEqual(q.reasons, ["reply"])
+        self.put_map("r-20990101-000500-bbbbbb", self.B, "New", [{"id": "g", "items": [{"id": "a", "title": "A"}]}])
+        q.look()
+        self.assertEqual(q.reasons, ["reply", "map"])
+
+    def test_answering_the_last_decision_and_sending_are_events(self):
+        for i in range(3):
+            self.assertEqual(self.queue.reasons, [], i)
+            self.assertEqual(self.call("/api/map/answer", {"name": "chat-0b0b0b0b", "item": f"bed{i}", "q": "q", "choice": ["Yes"]})[0], 200)
+        self.assertEqual(self.queue.reasons, ["answered"], "only once nothing is left to decide on the map")
+        self.queue.reasons = []
+        self.call("/api/map/answer", {"name": "chat-0b0b0b0b", "item": "bed0", "q": "q", "clear": True})
+        self.assertEqual(self.queue.reasons, [])
+
+        def queue(entry_id, text, chat=None):
+            return 200, {"id": "20990101-000000-abcdef.resp-0000bbbb", "status": "queued"}
+        with mock.patch.object(server, "queue_response", side_effect=queue):
+            self.assertEqual(self.call("/api/map/send", {"name": "chat-0b0b0b0b"})[0], 200)
+        self.assertEqual(self.queue.reasons, ["sent"])
+
+    # ---- the routes ----
+    def test_the_routes_keep_the_map_protections(self):
+        os.environ["REPLIES_NEXT_MODEL"] = "0"
+        self.evaluate()
+        with mock.patch.object(server, "REQUIRE_KEY", True):
+            for args in (("/api/next",), ("/api/next", {})):
+                self.assertEqual(self.call(*args)[0], 401, args)
+                self.assertEqual(self.call(*args, headers={"X-Replies-Key": "x" * 43})[0], 401, args)
+            self.assertEqual(self.queue.reasons, [], "refused before anything is asked for")
+            self.assertEqual(self.call("/api/next", headers={"X-Replies-Key": self.KEY})[0], 200)
+            self.assertEqual(self.call("/api/next", {}, headers={"X-Replies-Key": self.KEY})[0], 200)
+        self.queue.reasons = []
+        self.assertEqual(self.call("/api/next", {}, headers={"X-Replies": "0"})[0], 403)
+        for site in ("cross-site", "same-site"):
+            self.assertEqual(self.call("/api/next", {}, headers={"Sec-Fetch-Site": site})[0], 403)
+            self.assertEqual(self.call("/api/next", headers={"Sec-Fetch-Site": site})[0], 403)
+        self.assertEqual(self.call("/api/next", raw=b"{" + b" " * server.MAX_JSON_BODY + b"}")[0], 413)
+        self.assertEqual(self.call("/api/next", ["again"])[0], 400)
+        self.assertEqual(self.queue.reasons, [])
+        # a POST asks for a ranking and answers at once with the list as it stands: no model call in the request
+        with mock.patch.object(server.subprocess, "run", side_effect=AssertionError("no model call in a request")):
+            code, out = self.call("/api/next", {})
+            self.assertEqual(code, 200)
+            code2, got = self.call("/api/next")
+        self.assertEqual(self.queue.reasons, ["asked"])
+        self.assertTrue(out["queued"])
+        self.assertEqual((code2, got["by"], [c["header"] for c in got["chats"]]),
+                         (200, "rule", ["Shed build", "Paint shed", "Water butt", "Garden plan"]))
+        self.assertEqual(set(got["chats"][0]), {"title", "header", "subtitle", "why", "map", "maps", "page", "open", "busy", "back", "here"})
+        # the open map's own chat is marked, from the map itself: here a map the list has never seen
+        self.put_map("r-20990101-000900-eeeeee", self.D, "Just made", [{"id": "g", "items": [{"id": "a", "title": "A"}]}])
+        got = self.call("/api/next?map=r-20990101-000900-eeeeee")[1]["chats"]
+        self.assertEqual([c["header"] for c in got if c["here"]], ["Paint shed"])
+        self.assertEqual([c["here"] for c in self.call("/api/next", {"map": "chat-0a0a0a0a"})[1]["chats"]], [True, False, False, False])
+        for bad in ("../x", "nope", "Loose"):
+            self.assertFalse(any(c["here"] for c in self.call("/api/next?map=" + bad)[1]["chats"]), bad)
+        self.assertFalse(any(c["here"] for c in self.call("/api/next?map=loose")[1]["chats"]), "a map naming no chat is nobody's")
+        text = json.dumps(got)
+        for sid in (self.A, self.B, self.D, self.E):
+            self.assertNotIn(sid, text, "the page never learns a session id")
+
+    def test_a_broken_or_tampered_store_reads_safely(self):
+        with open(self.store, "w") as fh:
+            fh.write("{not json")
+        self.assertEqual(self.call("/api/next")[1], {"at": 0, "by": "", "pending": False, "chats": []})
+        server.write_json(self.store, {"at": "x", "by": "evil", "chats": [7, {"header": 3, "map": "../etc", "maps": ["ok-map", "../x", 5],
+                                                                            "page": "javascript:alert(1)", "open": "yes"}]})
+        self.assertEqual(self.call("/api/next")[1]["chats"], [
+            {"title": "", "header": "", "subtitle": "", "why": "", "map": "", "maps": ["ok-map"], "page": "", "open": False, "busy": False,
+             "back": False, "here": False}])
+
+
 class PlayLatest(unittest.TestCase):
     """/replies:play-latest: a chat asks (POST /api/play), the feed carries the request, the first page
     claims it and reports what happened. Real handler on a real socket, real entry files."""

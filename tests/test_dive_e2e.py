@@ -524,7 +524,9 @@ class DiveEndToEnd(unittest.TestCase):
                 fh.write("#!/bin/sh\n" + script)
             os.chmod(os.path.join(fake, tool), 0o755)
         cls.fake = fake
-        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", PATH=fake + os.pathsep + os.environ.get("PATH", ""))
+        # Next chat ranks by rule here (REPLIES_NEXT_MODEL=0): its model call would share the stand-in claude with Make map
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0",
+                   PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
         cls.base = f"http://127.0.0.1:{cls.port}"
@@ -1971,6 +1973,127 @@ class DiveEndToEnd(unittest.TestCase):
     def shed_answers(self):
         with urllib.request.urlopen(f"{self.base}/api/map?name=shed-decide") as r:
             return [(a["item"], a["q"], a["choice"], bool(a["sent"])) for a in json.loads(r.read())["answers"]]
+
+    def next_list(self):
+        with urllib.request.urlopen(f"{self.base}/api/next") as r:
+            return json.loads(r.read())["chats"]
+
+    def wait_next(self, ok, timeout=30):
+        """The server re-ranks a few seconds after a map changes: wait for the list to say what `ok` wants."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if ok(self.next_list()):
+                return
+            time.sleep(.25)
+        raise AssertionError(f"the next-chat list never settled: {self.next_list()}")
+
+    def test_next_chat_is_offered_once_nothing_is_left_to_decide(self):
+        other = "77777777-6666-4555-8444-333333333333"   # a second, made-up chat
+        maps = os.path.join(self.data, "maps")
+        here = {"title": "Porch light", "updated": "2099-01-05T08:00:00Z", "chat": SID, "groups": [
+            {"id": "d", "title": "Decide", "tone": "decide", "items": [
+                {"id": "bulb", "title": "Pick a bulb", "action": "Choose warm or cool", "questions": [
+                    {"id": "tone", "header": "Bulb", "question": "Warm or cool light?", "options": [{"label": "Warm"}, {"label": "Cool"}]}]}]}]}
+        there = {"title": "Pond pump", "updated": "2099-01-05T08:00:00Z", "chat": other, "groups": [
+            {"id": "d", "title": "Decide", "tone": "decide", "items": [
+                {"id": "flow", "title": "Flow rate", "questions": [{"id": "q", "question": "Which pump?", "options": [{"label": "Small"}, {"label": "Large"}]}]},
+                {"id": "cable", "title": "Cable run", "questions": [{"id": "q", "question": "Bury the cable?", "options": [{"label": "Yes"}, {"label": "No"}]}]}]}]}
+        for name, m in (("nx-here", here), ("nx-there", there)):
+            with open(os.path.join(maps, name + ".json"), "w") as fh:
+                json.dump(m, fh)
+
+        def tidy():
+            for f in os.listdir(maps):
+                if f.startswith(("nx-here.", "nx-there.")):
+                    os.remove(os.path.join(maps, f))
+            self.wait_next(lambda cs: not any("nx-there" in c["maps"] or "nx-here" in c["maps"] for c in cs))  # later tests see no other chat
+        self.addCleanup(tidy)
+        self.wait_next(lambda cs: any(c["map"] == "nx-there" for c in cs) and any("nx-here" in c["maps"] for c in cs))
+        ctx, page = self.sized_page("/#map=nx-here", 1440, 900)
+        self.addCleanup(ctx.close)
+        # the hook says another chat is waiting; nothing is offered while a decision is open here
+        wait_js(page, "!document.querySelector('.dv-hknx').hidden", 5000)
+        self.assertEqual(page.get_attribute(".dv-hknx", "aria-label"), "Next chat: 1 other chat waiting on you")
+        self.assertTrue(page.locator(".dv-nxp").is_hidden())
+        page.keyboard.press("KeyN")
+        page.wait_for_selector(".dv-mp.dv-open .dv-mq")
+        page.keyboard.press("1")
+        wait_js(page, "__dive.map().closed.includes('bulb')", 3000)
+        self.assertTrue(page.locator(".dv-nxp").is_hidden(), "answering alone offers nothing: the card is still up")
+        # nothing left: Next closes the card, and the top other chat is offered where it was, without taking focus
+        page.keyboard.press("Enter")
+        page.wait_for_selector(".dv-nxp:not([hidden])", timeout=5000)
+        wait_js(page, "document.querySelector('.dv-nxp').classList.contains('dv-in')", 3000)
+        self.assertEqual(page.text_content(".dv-nxk"), "Next: Pond pump")
+        self.assertEqual(page.inner_text(".dv-nxs"), "2 decisions open · closed")
+        self.assertEqual(page.inner_text(".dv-nxw"), "2 decisions wait on you")
+        self.assertIn("Everything on this map is closed out", page.text_content(".dv-toast"))
+        self.assertEqual(page.evaluate("document.activeElement && document.activeElement.id"), "dive", "the offer never takes focus")
+        self.assertIn("Next: Pond pump", page.text_content(".dv-sr"), "announced politely instead")
+        self.assertEqual(page.get_attribute(".dv-nxp", "role"), "group")
+        for sel in (".dv-nxgo", ".dv-nxst"):
+            b = page.locator(sel).bounding_box()
+            self.assertGreaterEqual(min(b["width"], b["height"]), 44 - .5, sel)
+        self.assertEqual(page.inner_text(".dv-nxgo"), "Go to it")
+        self.assertEqual(page.inner_text(".dv-nxst"), "Stay")
+        # it blocks nothing: the map still takes keys, and Esc puts the offer away before anything else
+        page.keyboard.press("KeyO")
+        self.assertFalse(page.locator(".dv-nxp").is_hidden())
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-nxp", state="hidden")
+        self.assertTrue(page.locator("#dive").is_visible(), "Esc dismissed the offer, not the map")
+        # N with nothing to decide offers it again; Stay keeps you here
+        page.keyboard.press("KeyN")
+        page.wait_for_selector(".dv-nxp:not([hidden])", timeout=5000)
+        page.click(".dv-nxst")
+        page.wait_for_selector(".dv-nxp", state="hidden")
+        self.assertEqual(page.evaluate("location.hash"), "#map=nx-here")
+        # a card opening puts the offer away too
+        page.keyboard.press("KeyN")
+        page.wait_for_selector(".dv-nxp:not([hidden])", timeout=5000)
+        self.click_ref(page, "bulb")
+        page.wait_for_selector(".dv-mp.dv-open")
+        self.assertTrue(page.locator(".dv-nxp").is_hidden())
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-mp", state="hidden")
+        # Go to it: that chat's map opens in place of this one
+        page.keyboard.press("KeyN")
+        page.wait_for_selector(".dv-nxp:not([hidden])", timeout=5000)
+        page.click(".dv-nxgo")
+        wait_js(page, "location.hash==='#map=nx-there'&&!!__dive.map()&&__dive.map().name==='nx-there'", 5000)
+        self.wait_map(page)
+        self.assertEqual(page.inner_text(".dv-title"), "Pond pump")
+        self.assertTrue(page.locator(".dv-nxp").is_hidden())
+        # and back: the hook's Next chat lists every chat waiting on you, this one marked
+        wait_js(page, "!document.querySelector('.dv-hknx').hidden", 5000)
+        page.click(".dv-hknx")
+        page.wait_for_selector(".dv-nq:not([hidden])")
+        self.assertEqual(page.get_attribute(".dv-hknx", "aria-expanded"), "true")
+        rows = page.evaluate("[...document.querySelectorAll('.dv-nq .dv-qdl li')].map(li=>li.textContent)")
+        self.assertTrue(any(r.startswith("Pond pump") and "This map’s chat" in r for r in rows), rows)
+        self.assertTrue(any(r.startswith("Porch light") and "Open its map" in r for r in rows), rows)
+        page.keyboard.press("Escape")
+        page.wait_for_selector(".dv-nq", state="hidden")
+        page.click(".dv-hknx")
+        page.click(".dv-nq button[data-ni]")
+        wait_js(page, "location.hash==='#map=nx-here'&&!!__dive.map()&&__dive.map().name==='nx-here'", 5000)
+        self.assertEqual(self.errors, [])
+        # reduced motion: it fades, it doesn't move
+        ctx2, calm = self.sized_page("/#map=nx-here", 1440, 900, reduced_motion="reduce")
+        self.addCleanup(ctx2.close)
+        calm.keyboard.press("KeyN")
+        calm.wait_for_selector(".dv-nxp:not([hidden])", timeout=5000)
+        st = calm.evaluate("(s=>({tf:s.transform,tp:s.transitionProperty}))(getComputedStyle(document.querySelector('.dv-nxp')))")
+        self.assertEqual((st["tf"], st["tp"]), ("none", "opacity"))
+        # on a phone, with another chat waiting: the toolbar is as it was, and Next chat is a full-size button on screen
+        ctx3, phone = self.sized_page("/#map=nx-here", 390, 844, 2)
+        self.addCleanup(ctx3.close)
+        wait_js(phone, "!document.querySelector('.dv-hknx').hidden", 5000)
+        self.check_toolbar(phone)
+        b = phone.locator(".dv-hknx").bounding_box()
+        self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5)
+        self.assertTrue(b["x"] >= 0 and b["x"] + b["width"] <= 390 and b["y"] + b["height"] <= 844, b)
+        self.assertEqual(self.errors, [])
 
     def test_radial_links_critical_path_hook_and_next_decision(self):
         ctx, page = self.sized_page(f"/#map={SHED_NAME}", 1440, 900)

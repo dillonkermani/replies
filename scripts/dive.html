@@ -159,10 +159,10 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map.dv-tb4 .dv-ttl{flex:1 1 0}#dive.dv-map.dv-tb4 .dv-x{order:1}
 #dive.dv-map.dv-tb4 .dv-tools{order:2;flex:1 1 100%;min-width:0;justify-content:flex-end}
 #dive.dv-map.dv-tb4 .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
-.dv-mp,.dv-qd{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);bottom:max(2vmin,env(safe-area-inset-bottom));
+.dv-mp,.dv-qd,.dv-nq{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:calc(max(2vmin,env(safe-area-inset-top)) + 64px);bottom:max(2vmin,env(safe-area-inset-bottom));
   width:min(420px,40vw);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:14px;background:var(--m-panel,rgba(14,18,28,.97));
   box-shadow:0 0 0 1px var(--m-line,#ffffff1c),0 12px 40px var(--m-shadow,#000c);color:var(--m-ink,#dfe5f0);font:15px/1.45 system-ui,-apple-system,sans-serif;z-index:4;touch-action:pan-y;-webkit-user-select:text;user-select:text}
-.dv-mp[hidden],.dv-mp [hidden],.dv-qd[hidden],.dv-qd [hidden]{display:none}
+.dv-mp[hidden],.dv-mp [hidden],.dv-qd[hidden],.dv-qd [hidden],.dv-nq[hidden],.dv-nq [hidden]{display:none}
 .dv-mpx,.dv-qdx{float:right;font:inherit;font-size:20px;line-height:1;width:40px;height:40px;margin:-6px -8px 0 8px;border-radius:10px;border:1px solid var(--m-line,#ffffff24);background:var(--m-btn,#1a2130);color:var(--m-ink,#fff);cursor:pointer}
 .dv-mpg,.dv-qdg{font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--dv-tone,var(--dv-acc))}
 .dv-mpt,.dv-qdt{margin:6px 0 2px;font-size:21px;font-weight:750;line-height:1.25;color:var(--m-ink,#fff)}
@@ -181,9 +181,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpl a{color:var(--dv-acc);font-weight:600;word-break:break-word}
 .dv-mpd,.dv-qds{display:block;width:100%;margin-top:16px;min-height:44px;font-size:15px}
 .dv-mpd[aria-pressed=true]{background:color-mix(in srgb,#4fd18b 22%,var(--m-btn,#1a2130));border-color:var(--m-green,#4fd18b)}
-.dv-mp button:focus-visible,.dv-mp a:focus-visible,.dv-qd button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+.dv-mp button:focus-visible,.dv-mp a:focus-visible,.dv-qd button:focus-visible,.dv-nq button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
 @media (max-width:700px){
-  .dv-mp,.dv-qd{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:16px 16px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  .dv-mp,.dv-qd,.dv-nq{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:16px 16px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
   /* a phone: the title and × on one row, the filter and map tools on the next */
   #dive.dv-map .dv-top{flex-wrap:wrap;row-gap:1.2vmin}
   #dive.dv-map .dv-ttl{flex:1 1 0}#dive.dv-map .dv-x{order:1}
@@ -433,6 +433,27 @@ html.dv-open,html.dv-open body{overflow:hidden}
 /* on a phone the sheet grows while you write, so the note and what it answers stay in view together */
 #dive.dv-narrow .dv-mp{transition:height 260ms cubic-bezier(.65,0,.35,1),clip-path 560ms cubic-bezier(.65,0,.35,1),opacity 260ms}
 #dive.dv-narrow .dv-mp.dv-typing{height:max(var(--dv-sheet,58%),80%)}
+/* Next chat: once nothing is left to decide on this map, a quiet offer of the chat that needs you next. It sits
+   where the card was, takes no focus and blocks nothing; Stay (or Esc) puts it away. Its buttons look like the dock's. */
+.dv-nxp{position:absolute;right:20px;bottom:calc(max(1.4vmin,env(safe-area-inset-bottom)) + 30px);width:var(--dv-cw,380px);max-width:calc(100% - 40px);box-sizing:border-box;z-index:6;
+  padding:12px 16px 14px;border-radius:10px;background:var(--m-card,#14181e);border:1px solid var(--m-line,#2a313b);border-top:2px solid var(--m-up,#E0A458);color:var(--m-body,#C9D1D9);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 12px 32px -18px var(--m-shadow,#000);
+  opacity:0;transform:translateY(6px);transition:opacity 320ms cubic-bezier(.65,0,.35,1),transform 320ms cubic-bezier(.65,0,.35,1)}
+.dv-nxp.dv-in{opacity:1;transform:none}
+.dv-nxp[hidden]{display:none}
+#dive.dv-narrow .dv-nxp{left:0;right:0;bottom:0;width:auto;max-width:none;border-radius:14px 14px 0 0;border-bottom:0;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
+.dv-nxk{margin:0;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-up,#E0A458)}
+.dv-nxh{display:block;margin-top:3px;font:500 18px/1.3 "Iowan Old Style","Charter",Georgia,serif;letter-spacing:0;text-transform:none;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+.dv-nxs{margin:6px 0 0;font-size:13.5px;font-weight:600;line-height:1.4;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+.dv-nxw{margin:2px 0 0;font-size:12.5px;line-height:1.4;color:var(--m-mute,#9AA4B2);overflow-wrap:anywhere}
+.dv-nxs:empty,.dv-nxw:empty{display:none}
+.dv-nxa{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dv-nxa button{flex:0 1 auto;min-height:44px;margin:0;padding:4px 14px;border-radius:12px;font:inherit;font-size:14px;font-weight:650;cursor:pointer;
+  border:1.5px solid var(--m-line,#262d36);border-bottom-width:3px;background:transparent;color:var(--m-ink,#ECECEC);transition:transform 120ms}
+.dv-nxa .dv-nxgo{flex:1 1 9rem;border-color:color-mix(in srgb,var(--m-up,#E0A458) 70%,#000);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}
+.dv-nxa button:active{transform:translateY(1px);border-bottom-width:2px}
+.dv-nxa button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.dv-nxp{transform:none;transition:opacity 200ms linear}.dv-nxp.dv-in{transform:none}.dv-nxa button:active{transform:none}}
 @media (prefers-reduced-motion:reduce){.dv-mp .dv-mqb.dv-pop{animation:none}#dive .dv-mpf button:active:not(:disabled),.dv-mp .dv-mqb:active{transform:none}}
 .dv-gcr{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-gcr .dv-mlr{width:18px;height:18px;margin:0}
@@ -478,7 +499,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   <div class="dv-hook" hidden>
    <div class="dv-hkc"></div>
    <div class="dv-hkl"><div class="dv-hkq"></div>
-    <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button></div></div>
+    <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button><button type="button" class="dv-hknx" hidden aria-haspopup="dialog" aria-expanded="false" title="Chats waiting on you">Next chat</button></div></div>
   </div>
   <aside class="dv-mp" hidden role="dialog" aria-label="Item">
    <div class="dv-mph"><div class="dv-mpg"></div><span class="dv-nav"><button type="button" class="dv-mpv" aria-label="Previous item" title="Previous (←)">‹</button><span class="dv-mpi"></span><button type="button" class="dv-mpw" aria-label="Next item" title="Next (→)">›</button></span><button type="button" class="dv-mpx" aria-label="Back to the map" title="Overview (Esc)">×</button></div>
@@ -521,6 +542,15 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <div class="dv-qdm" role="status" aria-live="polite"></div>
    <h3 class="dv-qdhh" hidden>Sent</h3><ul class="dv-qdh" hidden></ul>
   </aside>
+  <aside class="dv-nq" hidden role="dialog" aria-label="Chats waiting on you">
+   <button type="button" class="dv-qdx" aria-label="Close the chat list">×</button>
+   <div class="dv-qdg">Next chat</div><h2 class="dv-qdt">Waiting on you</h2><div class="dv-qdc"></div>
+   <ol class="dv-qdl"></ol>
+  </aside>
+  <div class="dv-nxp" hidden role="group" aria-label="Next chat">
+   <p class="dv-nxk">Next: <b class="dv-nxh"></b></p><p class="dv-nxs"></p><p class="dv-nxw"></p>
+   <div class="dv-nxa"><button type="button" class="dv-nxgo">Go to it</button><button type="button" class="dv-nxst">Stay</button></div>
+  </div>
   <div class="dv-help"></div>
   <div class="dv-cap" aria-hidden="true"></div>
   <div class="dv-gate" hidden role="group" aria-label="Decision"><div class="dv-gk"></div><div class="dv-gq"></div><div class="dv-gopts"></div><div class="dv-ghint"></div></div>
@@ -545,7 +575,7 @@ const q=s=>dv.querySelector(s);
 const H={title:q('.dv-title'),help:q('.dv-help'),cap:q('.dv-cap'),gate:q('.dv-gate'),gk:q('.dv-gk'),gq:q('.dv-gq'),gopts:q('.dv-gopts'),
   ghint:q('.dv-ghint'),toast:q('.dv-toast'),end:q('.dv-end'),card:q('.dv-card'),x:q('.dv-x'),sr:q('.dv-sr'),tl:q('.dv-tl'),tlp:q('.dv-tlp'),
   top:q('.dv-top'),prevb:q('.dv-prevb'),playb:q('.dv-playb'),nextb:q('.dv-nextb'),followb:q('.dv-followb'),overb:q('.dv-overb'),doneb:q('.dv-doneb'),tuneb:q('.dv-tuneb'),
-  tag:q('.dv-tag'),find:q('.dv-find'),findw:q('.dv-findw'),hideb:q('.dv-hideb'),upb:q('.dv-upb'),linkb:q('.dv-linkb'),sendb:q('.dv-sendb'),tools:q('.dv-tools'),tgl:q('.dv-tgl')};
+  tag:q('.dv-tag'),find:q('.dv-find'),findw:q('.dv-findw'),hideb:q('.dv-hideb'),upb:q('.dv-upb'),linkb:q('.dv-linkb'),sendb:q('.dv-sendb'),chatb:q('.dv-hknx'),tools:q('.dv-tools'),tgl:q('.dv-tgl')};
 const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,lerp=(a,b,t)=>a+(b-a)*t;
 const escH=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -653,6 +683,7 @@ function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],
 function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
   HK.el.hidden=true;GC.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';
+  NX.el.hidden=true;H.chatb.hidden=true;H.chatb.setAttribute('aria-expanded','false');hideOffer();
   dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');MP.el.classList.remove('dv-open','dv-in');GC.el.classList.remove('dv-open','dv-in');
   H.prevb.title=map?'Previous decision (Shift+N)':'Previous (←)';H.nextb.title=map?'Next decision (N)':'Next (→)';
   H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=H.linkb.hidden=!map;
@@ -707,12 +738,13 @@ function fitTitle(){if(!G||!G.map||dv.hidden){H.title.style.maxWidth='';return}
     else for(const e of [H.upb,H.sendb])if(!e.hidden)edge=Math.min(edge,tr.left+e.offsetLeft)}
   H.title.style.maxWidth=Math.max(0,edge-gap-H.title.getBoundingClientRect().left)+'px'}
 function stopAudio(g){try{g.player&&g.player.stop()}catch(_){}try{g.qsrc&&g.qsrc.stop()}catch(_){}try{g.ac&&g.ac.close()}catch(_){}}
-function exitDive(){if(!G)return;clearTimeout(TT.t);TT.hover=TT.byHover=TT.block=false;dv.classList.remove('dv-tshow');H.title.style.maxWidth='';if(G.map){flushPend();clearInterval(G.map.poll)}const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
+function exitDive(){if(!G)return;clearTimeout(TT.t);TT.hover=TT.byHover=TT.block=false;dv.classList.remove('dv-tshow');H.title.style.maxWidth='';if(G.map){flushPend();clearInterval(G.map.poll);clearInterval(G.map.npoll)}const g=G;G=null;cancelAnimationFrame(g.raf);stopAudio(g);
   dv.hidden=true;document.documentElement.classList.remove('dv-open');stage.style.cssText='';
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
   if(g.map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);MP.el.hidden=true;H.upb.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('');
+    NX.el.hidden=true;H.chatb.hidden=true;hideOffer();
     dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');
     const fy=fx.getContext('2d');fy.setTransform(1,0,0,1,0,0);fy.clearRect(0,0,fx.width,fx.height);applyMapLook()}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
@@ -937,6 +969,8 @@ const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-
 const SAYP=(()=>{const el=q('.dv-msay'),f=s=>el.querySelector(s);return{el,st:f('.dv-mqst'),k:f('.dv-msk'),sent:f('.dv-msent'),ta:f('.dv-msayt'),send:q('.dv-msend'),x:f('.dv-msx'),hint:f('.dv-mqhint')}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
+const NX=(()=>{const el=q('.dv-nq'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),list:[],at:0,by:'',backs:null}})();
+const NXP=(()=>{const el=q('.dv-nxp'),f=s=>el.querySelector(s);return{el,h:f('.dv-nxh'),s:f('.dv-nxs'),w:f('.dv-nxw'),go:f('.dv-nxgo'),stay:f('.dv-nxst'),c:null}})();
 const HK=(()=>{const el=q('.dv-hook'),f=s=>el.querySelector(s);return{el,c:f('.dv-hkc'),q:f('.dv-hkq'),go:f('.dv-hkgo'),b:f('.dv-hkb'),n:f('.dv-hkn'),t:f('.dv-hkt'),h:0,qt:''}})();
 const SRL={el:q('.dv-srl'),sig:''},TIP=q('.dv-tip'),LGD=q('.dv-lg');
 function hashMap(){const m=location.hash.match(/(?:^#|&)map=([^&]*)/);let v='';try{v=m?decodeURIComponent(m[1]):''}catch(_){}return MAPNAME.test(v)?v:''}
@@ -986,7 +1020,8 @@ function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
   M.done=new Set(arrv(m.checked).filter(x=>M.every.has(x)));
   M.chat=m.chat&&typeof m.chat==='object'?{title:strv(m.chat.title),open:m.chat.open===true}:null;
   M.ans=new Map(arrv(m.answers).filter(a=>a&&M.every.has(a.item)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(arrv(m.answers));
-  drawLayer({intro:true});clearInterval(M.poll);const me=G;M.poll=setInterval(()=>pollMap(me),POLL_MS)}
+  drawLayer({intro:true});clearInterval(M.poll);const me=G;M.poll=setInterval(()=>pollMap(me),POLL_MS);
+  NX.backs=null;loadNext(false);clearInterval(M.npoll);M.npoll=setInterval(()=>{if(G===me&&!document.hidden)loadNext(false)},NEXT_POLL_MS)}
 function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
   if(M.R.built){clearTimeout(MP.el._rt);flushPend();if(M.panel)hidePanel();hideGroup();if(M.tour)tour(false,true)}
   Object.assign(M,{panel:null,gpanel:null,qpanel:null,fill:null,tour:null,ring:null,hook:null,lgk:null,all:[],groups:[],items:new Map(),root:null,pulses:[],R:radialState()});
@@ -1221,8 +1256,9 @@ function reveal(el,on,delay,before){clearTimeout(el._rt);const R=G&&G.map&&G.map
   if(was&&!still){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(show,Math.max(delay||0,260))}
   else if(delay>0)el._rt=setTimeout(show,delay);else show()}
 function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t),prev=M.panel,was=!P.el.hidden&&P.el.classList.contains('dv-open');
-  if(prev!==n)flushPend();M.panel=n;
+  if(prev!==n)flushPend();M.panel=n;hideOffer();
   if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
+  if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);hideGroup();
   const fill=fresh=>{P.el.style.setProperty('--dv-tone',n.group.color);const ri=M.rank.indexOf(n);
     P.g.textContent=n.group.title||TONE_LABEL[n.tone];P.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;
@@ -1286,7 +1322,8 @@ MP.lb.addEventListener('click',()=>{const M=G&&G.map;if(M&&M.panel)learn(M.panel
 function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt);flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
-function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
+function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();hideOffer();if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
+  if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);
   const gs=M.R.groupsV,k=g.kids.length,c=g.doneN;
   el.el.style.setProperty('--dv-tone',g.color);el.g.textContent=TONE_LABEL[g.tone];el.i.textContent=`group ${gs.indexOf(g)+1} / ${gs.length}`;el.t.textContent=g.title;
@@ -1316,8 +1353,8 @@ function nextDecision(dir,inCard){flushPend();const M=G.map,n=M.panel;dir=dir||1
   const list=M.rank.filter(c=>c.dq&&c.dq.k==='open'),i=n?list.indexOf(n):-1;
   if(inCard&&!list.some(c=>c!==n)){const rest=M.rank.filter(c=>c!==n);   // decisions done: on to every other open item, best first
     if(rest.length){const j=n?M.rank.indexOf(n):-1;openItem(j<0?rest[0]:M.rank.slice(j+1).concat(M.rank.slice(0,j)).find(c=>c!==n));return}
-    closePanel();toast(M.rank.length?'Every decision on this map is answered':'Everything on this map is closed out');return}
-  if(!list.length||list.length===1&&i===0){if(inCard)closePanel();toast('Every decision on this map is answered');return}
+    closePanel();toast(M.rank.length?'Every decision on this map is answered':'Everything on this map is closed out');offerNext();return}
+  if(!list.length||list.length===1&&i===0){if(inCard)closePanel();toast('Every decision on this map is answered');offerNext();return}
   openItem(list[i<0?(dir>0?0:list.length-1):(i+dir+list.length)%list.length])}
 MP.x.addEventListener('click',()=>closePanel());
 MP.v.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);rStep(-1)}});
@@ -1588,7 +1625,7 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
     li.append(mk('span','',`${r.n} answer${r.n===1?'':'s'} · ${fmtWhen(r.at*1000)} · `),mk('span',bad?'bad':'',dlvText(r.d)));
     if(r.d&&r.d.retryable&&(r.d.status==='failed'||r.d.hold==='draft')){const b=mk('button','','Retry');b.type='button';b.dataset.retry=r.id;li.append(' ',b)}return li}))}
 function showQueue(on){const M=G&&G.map;if(!M)return;
-  if(on){if(M.panel)closePanel(true);if(!T.panel.hidden)showTune(false);QD.m.textContent='';QD.m.className='dv-qdm';paintQueue();QD.el.hidden=false;QD.el.scrollTop=0;
+  if(on){if(M.panel)closePanel(true);if(!T.panel.hidden)showTune(false);hideOffer();if(!NX.el.hidden)showChats(false,true);QD.m.textContent='';QD.m.className='dv-qdm';paintQueue();QD.el.hidden=false;QD.el.scrollTop=0;
     H.help.classList.add('gone');(QD.send.disabled?QD.x:QD.send).focus({preventScroll:true});reloadAnswers().then(watchDelivery)}
   else{QD.el.hidden=true;dv.focus({preventScroll:true})}
   H.sendb.setAttribute('aria-expanded',String(on));computeSafe();paintSend()}
@@ -1619,6 +1656,60 @@ QD.send.addEventListener('click',async ev=>{if(!G||!G.map)return;G.inputTs.push(
 QD.h.addEventListener('click',async ev=>{const b=ev.target.closest('button[data-retry]');if(!b||!G||!G.map)return;b.disabled=true;let r=null;
   try{r=await post('/api/respond/retry',JSON.stringify({id:b.dataset.retry}),{'Content-Type':'application/json'})}catch(_){}
   if(!r||!r.ok)toast(r&&typeof reason==='function'?await reason(r,'Couldn’t retry'):'Couldn’t reach your Mac');await reloadAnswers();watchDelivery()});
+// ---------- next chat: which of your chats needs you next, ranked on the Mac across every chat ----------
+// GET /api/next is the list as it stands (polled while a map is open); POST /api/next asks the Mac to rank it
+// again and answers at once with the same. The page never learns a chat's id: a row names its maps and its
+// chat page. "Next chat" beside Tour opens the list; once nothing is left to decide on this map, the top
+// chat that isn't this one is offered quietly where the card was (Go to it, or Stay).
+const NEXT_POLL_MS=20000,CHATPATH=/^\/c\/[A-Za-z0-9-]{1,120}$/;
+const isHere=c=>c.here||c.maps.includes(G.map.name);
+const nextOthers=()=>G&&G.map?NX.list.filter(c=>!isHere(c)):[];
+function setNext(j){if(!j||!Array.isArray(j.chats))return;
+  NX.list=j.chats.filter(c=>c&&typeof c==='object').map(c=>({header:strv(c.header),subtitle:strv(c.subtitle),why:strv(c.why),title:strv(c.title),
+    map:MAPNAME.test(strv(c.map))?c.map:'',maps:arrv(c.maps).filter(x=>typeof x==='string'),page:CHATPATH.test(strv(c.page))?c.page:'',back:c.back===true,busy:c.busy===true,here:c.here===true}));
+  NX.at=typeof j.at==='number'?j.at:0;NX.by=strv(j.by);
+  // responses that came back in another chat while you're here: say so once
+  const backs=new Set(nextOthers().filter(c=>c.back).map(c=>c.maps.join()+'|'+c.title));
+  if(NX.backs){const fresh=nextOthers().find(c=>c.back&&!NX.backs.has(c.maps.join()+'|'+c.title));if(fresh)toast(`Responses came back in “${fresh.header||fresh.title}”`)}
+  NX.backs=backs;paintChatB();if(!NX.el.hidden)paintChats()}
+async function loadNext(ask){const me=G,name=G&&G.map?G.map.name:'';let j=null;
+  try{if(ask){const r=await post('/api/next',JSON.stringify({map:name}),{'Content-Type':'application/json'});if(r.ok)j=await r.json()}
+    else j=await getJSON('/api/next?map='+encodeURIComponent(name))}catch(_){}
+  if(G===me&&G&&G.map)setNext(j);return G===me&&!!j}
+// the hook's Next chat button: there whenever no card is open, while another chat waits on you
+function paintChatB(){const M=G&&G.map,n=nextOthers().length,hid=!M||!n&&NX.el.hidden,txt=n?`Next chat (${n})`:'Next chat';
+  H.chatb.hidden=hid;H.chatb.textContent=txt;H.chatb.title=n?`${n} other chat${n===1?'':'s'} waiting on you`:'Chats waiting on you';
+  H.chatb.setAttribute('aria-label',n?`Next chat: ${n} other chat${n===1?'':'s'} waiting on you`:'Next chat');
+  if(M&&!HK.el.hidden&&HK.el.offsetHeight!==HK.h){HK.h=HK.el.offsetHeight;computeSafe()}}
+function paintChats(){const M=G.map;
+  NX.c.textContent=NX.list.length?`Best first, across your chats${NX.at?' · ranked '+fmtWhen(NX.at*1000):''}${NX.by==='rule'?' by rule':''}.`:'Nothing is waiting on you in any chat right now.';
+  NX.l.replaceChildren(...NX.list.map((c,i)=>{const li=mk('li');li.append(mk('b','',c.header||c.title),mk('i','',c.subtitle));if(c.why)li.append(mk('span','n',c.why));
+    if(isHere(c))li.append(mk('span','a','This map’s chat'));
+    else{const acts=mk('div','acts'),b=mk('button','',c.map?'Open its map':'Open its chat');b.type='button';b.dataset.ni=String(i);b.setAttribute('aria-label',`Go to ${c.header||c.title}`);acts.append(b);li.append(acts)}
+    return li}))}
+function showChats(on,quiet){const M=G&&G.map;if(!M)return;
+  if(on){if(M.panel||M.gpanel)closePanel(true);if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false')}if(!T.panel.hidden)showTune(false);hideOffer();
+    paintChats();NX.el.hidden=false;NX.el.scrollTop=0;H.help.classList.add('gone');(NX.l.querySelector('button')||NX.x).focus({preventScroll:true});loadNext(true)}
+  else{NX.el.hidden=true;if(!quiet)dv.focus({preventScroll:true})}
+  H.chatb.setAttribute('aria-expanded',String(on));computeSafe();paintChatB()}
+// once nothing is left to decide here: the top chat that isn't this one, offered without taking focus
+async function offerNext(){const M=G&&G.map,me=G;if(!M)return;await loadNext(true);
+  if(G!==me||M.panel||M.gpanel||!QD.el.hidden||!NX.el.hidden||!T.panel.hidden)return;   // you moved on meanwhile
+  const c=nextOthers()[0];if(!c)return;NXP.c=c;
+  NXP.h.textContent=c.header||c.title;NXP.s.textContent=c.subtitle;NXP.w.textContent=c.why;NXP.go.title=c.map?'Open its map':'Open its chat';
+  if(NXP.el.hidden){NXP.el.hidden=false;void NXP.el.offsetWidth;requestAnimationFrame(()=>{if(NXP.c===c)NXP.el.classList.add('dv-in')})}
+  H.sr.textContent=`Next: ${c.header||c.title}. ${c.subtitle?c.subtitle+'. ':''}Go to it, or stay.`}
+function hideOffer(){NXP.c=null;NXP.el.classList.remove('dv-in');NXP.el.hidden=true}
+// its map, in place of this one; a chat without a map opens on its own page
+function goChat(c){if(!c||!G||!G.map)return;hideOffer();
+  if(c.map){exitDive();launchMap(c.map,null);return}
+  if(c.page)location.assign(c.page)}
+H.chatb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);showChats(NX.el.hidden)}});
+NX.x.addEventListener('click',()=>showChats(false));
+NX.l.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ni]');if(!b||!G||!G.map)return;G.inputTs.push(ev.timeStamp);goChat(NX.list[+b.dataset.ni])});
+NXP.go.addEventListener('click',ev=>{if(!G||!G.map)return;G.inputTs.push(ev.timeStamp);goChat(NXP.c)});
+NXP.stay.addEventListener('click',ev=>{if(!G||!G.map)return;G.inputTs.push(ev.timeStamp);hideOffer();dv.focus({preventScroll:true})});
+window.__dive.next=()=>({list:NX.list,others:nextOthers().map(c=>c.header),offer:NXP.el.hidden?null:{header:NXP.h.textContent,subtitle:NXP.s.textContent,why:NXP.w.textContent},open:!NX.el.hidden});
 // the header's Maps list: shown only when there is a map to open
 const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const mk=(t,c)=>{const e=document.createElement(t);e.className=c;return e};
   const w=mk('div','dv-mw'),b=mk('button','dv-mb'),p=mk('div','panel dv-ml'),l=mk('div','plist');w.hidden=true;
@@ -1664,13 +1755,14 @@ addEventListener('keydown',ev=>{
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
   if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}
     else if(a==='ok'&&(ev.metaKey||ev.ctrlKey)&&ev.target===SAYP.ta){ev.preventDefault();flushPend();SAYP.send.click()}return}  // and so do the answer fields (⌘/Ctrl+Enter sends a note)
-  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
+  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&!NX.el.hidden)showChats(false);else if(G.map&&!NXP.el.hidden)hideOffer();
+    else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
     else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
   if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link'||a==='learn')))return;  // map-only keys pass through in a reply dive, as before
   if(/^Key/.test(ev.code)&&(ev.metaKey||ev.ctrlKey))return;  // ⌘/Ctrl+letter stays the browser's (copy, the address bar, find)
-  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
-  if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
+  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-nq button,.dv-nxp button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
+  if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd,.dv-nq')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
   ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a==='best'&&ev.shiftKey?'bestback':a,ev.timeStamp)},true);
 addEventListener('keyup',ev=>{if(G)ev.stopImmediatePropagation()},true);
 let shiftDown=false;addEventListener('keydown',ev=>{shiftDown=ev.shiftKey},true);
@@ -1811,7 +1903,7 @@ T.panel.addEventListener('click',ev=>{if(!G)return;if(ev.target.closest('.dv-tx'
   if(ev.target.closest('.dv-sm')){nudgeSync(-.05);return}if(ev.target.closest('.dv-sp')){nudgeSync(.05);return}if(ev.target.closest('.dv-castb')){setCast(!G.cast);return}
   const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
   for(const k in TUNE_DEF)setTune(k,k in pre?pre[k]:TUNE_DEF[k]);applyTune();saveTune();toast(b.dataset.pre+' look')});
-function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();if(on&&G.map){closePanel();if(!QD.el.hidden)showQueue(false)}T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
+function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();if(on&&G.map){closePanel();if(!QD.el.hidden)showQueue(false);if(!NX.el.hidden)showChats(false,true);hideOffer()}T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
   if(on){H.help.classList.add('gone');paintSync();paintLook();setCast(G.cast,true);const f=T.panel.querySelector('input,button');if(f)f.focus({preventScroll:true})}else dv.focus({preventScroll:true})}
 applyTune();
 function loadNum(k,d){try{const v=parseFloat(localStorage.getItem(k));return isFinite(v)?v:d}catch(_){return d}}
@@ -1888,7 +1980,7 @@ function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;
   else if(G.phase==='narr'||G.phase==='load')bot-=Math.min(G.W,G.H)*(.06*T.v.cap*1.18+.04)+m;
   let right=G.W-m*1.5;
-  const side=!G.map?null:!QD.el.hidden?QD.el:null;   // a map's focus card sits over the map: it doesn't move the camera
+  const side=!G.map?null:!QD.el.hidden?QD.el:!NX.el.hidden?NX.el:null;   // a map's focus card sits over the map: it doesn't move the camera
   if(side){if(side.offsetTop>G.H*.3)bot=Math.min(bot,side.offsetTop-m);else right=Math.max(G.W*.3,side.offsetLeft-m)}  // a bottom sheet, or a side panel
   G.safe={l:m*1.5,t:top,r:right,b:Math.max(top+80,bot)};G.dirty=true;
   if(G.map&&G.map.R&&rRegions())rRefit(true)}
@@ -2110,7 +2202,7 @@ function rRegions(){const M=G&&G.map,R=M&&M.R;if(!R||!G.W)return false;const w=G
   const m=14,bar=H.top.offsetTop+H.top.offsetHeight;let y0=bar+8,x1=w-m,y1=h-(nar?16:30),av=null;R.bar=bar;
   if(!HK.el.hidden&&HK.el.offsetHeight){const e=HK.el,b={x0:e.offsetLeft-8,y0:e.offsetTop-8,x1:e.offsetLeft+e.offsetWidth+8,y1:e.offsetTop+e.offsetHeight+8};
     if(nar||b.x1>w*.55)y0=Math.max(y0,b.y1);else av=b}
-  if(!QD.el.hidden){if(QD.el.offsetTop>h*.3)y1=Math.min(y1,QD.el.offsetTop-m);else x1=Math.min(x1,QD.el.offsetLeft-m)}
+  for(const p of [QD.el,NX.el])if(!p.hidden){if(p.offsetTop>h*.3)y1=Math.min(y1,p.offsetTop-m);else x1=Math.min(x1,p.offsetLeft-m)}
   const r={x0:m,y0,x1,y1:Math.max(y0+120,y1),av},key=JSON.stringify(r);if(key===R.rk)return false;R.rk=key;R.rect=r;if(R.laid)rAutoK();return true}
 function rLw(){const M=G.map;for(const m of LM){MX.font=`${LF(m)}px ${SANS}`;for(const n of M.items.values())n.lw[m]=MX.measureText(n.lab[m]).width}}
 function rMeasure(){const M=G.map;rLw();for(const n of M.items.values())n.spr=null;rGroupW()}
