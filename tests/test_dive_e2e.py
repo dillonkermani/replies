@@ -801,6 +801,33 @@ class DiveEndToEnd(unittest.TestCase):
         ctx.close()
 
     # ---- maps: a radial map from <data folder>/maps/<name>.json, no voice ----
+    def test_a_long_todo_list_scrolls_in_its_card_so_the_replies_show_on_the_first_screen(self):
+        """On a square window the open TODO list used to fill the whole first screen and push every reply
+        thousands of pixels down. A long list now scrolls inside its own card."""
+        tdir = os.path.join(self.tmp, "home", ".claude", "todo")
+        os.makedirs(tdir, exist_ok=True)
+        path = os.path.join(tdir, "master.md")
+        with open(path, "w") as fh:
+            fh.write("# Week\n\n## Now\n" + "".join(f"- [ ] Item {i}\n  - a note on item {i}\n" for i in range(80)))
+        self.addCleanup(os.remove, path)
+        ctx = self.browser.new_context(viewport={"width": 1000, "height": 1000})
+        page = ctx.new_page()
+        page.goto(self.base + "/")
+        page.wait_for_selector("details.td[open] .tdi")
+        page.wait_for_selector("#tree .day")
+        card, feed, scrolls = page.evaluate("""[document.querySelector('details.td').getBoundingClientRect().bottom,
+            document.querySelector('#tree').getBoundingClientRect().top,
+            document.querySelector('.tdm').scrollHeight > document.querySelector('.tdm').clientHeight]""")
+        self.assertTrue(scrolls, "the list scrolls inside its card")
+        self.assertLess(feed, 800, "the replies start on the first screen")
+        self.assertLess(card, feed)
+        inside = """(t=>{const r=[...document.querySelectorAll('.tdi')].find(e=>e.textContent.includes(t)).getBoundingClientRect(),
+            b=document.querySelector('.tdm').getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1})"""
+        self.assertFalse(page.evaluate(inside + "('Item 79')"), "the last item starts out of view")
+        page.evaluate("document.querySelector('.tdm').scrollTop = 1e6")
+        self.assertTrue(page.evaluate(inside + "('Item 79')"), "every item can still be reached")
+        ctx.close()
+
     def map_page(self, url, init=None):
         ctx = self.browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5)
         if init:

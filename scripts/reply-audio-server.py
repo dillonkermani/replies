@@ -4528,6 +4528,8 @@ body.chatv #todo{display:none}
 .td .tbar i{display:block;height:100%;background:var(--ok);transition:width .3s ease}
 .td .cnt{margin-left:auto;color:var(--muted);font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
 .tdb{padding:0 14px 10px}
+/* a long list scrolls inside its card, so the replies below still show on the first screen */
+.tdm{max-height:min(34vh,380px);overflow-y:auto;overscroll-behavior:contain;margin:-3px -6px -3px -4px;padding:3px 6px 3px 4px}
 .tdn{color:var(--muted);font-size:12px;margin:0 0 4px}
 .tds{margin-top:6px}
 .tds>summary{list-style:none;cursor:pointer;font-size:12px;font-weight:650;text-transform:uppercase;
@@ -6370,7 +6372,7 @@ function tdOpenEdit(l){const row=$(`#todo [data-row="${l}"]`),cb=row&&row.queryS
   if(tdEdit)tdCloseEdit();const x=tdAi(cb.dataset.t);tdEdit={l,t:cb.dataset.t};
   const r=$(`#todo [data-row="${l}"]`);r.querySelector('input').disabled=true;r.querySelector('.acts').hidden=true;
   r.querySelector('.tx').innerHTML=`<div class="tded"><input class="tdin" maxlength="500" value="${esc(x.text)}" aria-label="Item text" enterkeyhint="done"><div class="tdrow"><button class="tdbt pri" type="button" data-a="save">Save</button><button class="tdbt" type="button" data-a="cancel">Cancel</button><button class="tdbt dng" type="button" data-a="rm">Remove</button></div></div>`;
-  const inp=r.querySelector('.tded input');inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}
+  const inp=r.querySelector('.tded input');inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length);r.scrollIntoView({block:'nearest'})}   // Save and Cancel too, in a scrolled list
 async function tdSaveEdit(){const inp=$('#todo .tded input');if(!tdEdit||!inp)return;const v=inp.value.trim();
   if(!v){tdSay('Empty text. Use Remove to drop the item.',true);return}
   if(v===tdAi(tdEdit.t).text){tdCloseEdit();return}
