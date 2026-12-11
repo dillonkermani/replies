@@ -303,6 +303,13 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpx,.dv-gcx{font-size:20px}
 @media (hover:hover){.dv-mpv:hover,.dv-mpw:hover,.dv-mpx:hover,.dv-gcv:hover,.dv-gcw:hover,.dv-gcx:hover{border-color:var(--m-line,#262d36);color:var(--m-ink,#ECECEC)}}
 #dive.dv-narrow .dv-mpv,#dive.dv-narrow .dv-mpw,#dive.dv-narrow .dv-mpx,#dive.dv-narrow .dv-gcv,#dive.dv-narrow .dv-gcw,#dive.dv-narrow .dv-gcx{width:44px;height:44px}
+.dv-mp .dv-mph{flex-wrap:wrap}
+/* back to the card you jumped from: a row of its own in the header, so it stays in sight as the card scrolls */
+.dv-mpbk{flex:1 1 100%;display:flex;align-items:center;gap:8px;min-width:0;min-height:36px;margin:0 0 0 -10px;padding:2px 10px;border-radius:8px;border:1px solid transparent;background:transparent;
+  color:var(--m-mute,#9AA4B2);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:pointer}
+.dv-mpbk .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (hover:hover){.dv-mpbk:hover{border-color:var(--m-line,#262d36);color:var(--m-ink,#ECECEC)}}
+#dive.dv-narrow .dv-mpbk{min-height:44px}
 .dv-mpm{font-size:12.5px;color:var(--m-mute,#9AA4B2);line-height:1.5;overflow-wrap:anywhere}
 .dv-mpm .dv-mpb{display:inline;margin:0 0 0 .5em;padding:0;background:none;border-radius:0;font-size:inherit;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-mpm .dv-mps{font-size:inherit;color:inherit}.dv-mpm .dv-mps:empty+.dv-mpb{margin-left:0}
@@ -328,7 +335,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpl{margin:0 0 6px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px}
 .dv-mpl a{display:inline-block;padding:10px 0;color:var(--m-down,#58C4DD);font-size:13.5px;text-decoration:none;border-bottom:1px solid var(--m-down,rgba(88,196,221,.35));overflow-wrap:anywhere}
 /* the dock: the card's next step, always in sight at its foot however far the card scrolls (a Duolingo-style footer) */
-#dive .dv-mp{scroll-padding-bottom:calc(var(--dv-dock,84px) + 8px)}
+#dive .dv-mp{scroll-padding:calc(var(--dv-head,51px) + 4px) 0 calc(var(--dv-dock,84px) + 8px)}   /* clear of the sticky header, taller with Back in it, and of the dock */
 #dive .dv-mpf{position:sticky;bottom:-20px;z-index:2;margin:18px -18px -20px;padding:10px 18px 20px;background:var(--m-card,#14181e);
   border-top:1px solid var(--m-line,#262d36);box-shadow:0 -12px 16px -14px var(--m-shadow,#000);
   transition:opacity 420ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.65,0,.35,1),background-color 300ms}
@@ -352,17 +359,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive .dv-mpib{display:block;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--dv-tone,var(--m-down,#58C4DD));background:transparent;
   color:var(--m-ink,#ECECEC);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
 #dive .dv-mpib span{float:right;color:var(--m-mute,#9AA4B2);font-weight:500}
-/* Respond: what kind of note, as one segmented row, then the note itself, which grows as it is written */
-.dv-msk{display:flex;margin:10px 0 8px;padding:3px;gap:3px;border-radius:12px;background:var(--m-field,#0f1216);border:1px solid var(--m-line,#262d36)}
-.dv-msk button{flex:1 1 0;min-height:40px;margin:0;border:0;border-radius:9px;background:transparent;color:var(--m-mute,#9AA4B2);font:inherit;font-size:14px;font-weight:650;cursor:pointer;
-  transition:background-color 200ms,color 200ms}
-.dv-msk button[aria-pressed=true]{background:color-mix(in srgb,var(--dv-tone,var(--m-up,#E0A458)) 22%,var(--m-card,#14181e));color:var(--m-ink,#fff);
-  box-shadow:inset 0 0 0 1.5px var(--dv-tone,var(--m-up,#E0A458))}
-#dive.dv-narrow .dv-msk button{min-height:44px}
-.dv-mp .dv-msayt,.dv-mp .dv-mq .dv-mqt{resize:none;overflow-y:auto;min-height:52px;line-height:1.45;transition:border-color 200ms}
-.dv-mp .dv-msay .dv-mqa{margin-top:6px}
-.dv-msent{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--m-mute,#a3aec1);overflow-wrap:anywhere}
-.dv-mpin[hidden],.dv-msent[hidden]{display:none}
+/* a box for your own words grows as it is written */
+.dv-mp .dv-mq .dv-mqt{resize:none;overflow-y:auto;min-height:52px;line-height:1.45;transition:border-color 200ms}
+.dv-mpin[hidden]{display:none}
 #dive .dv-mlb{display:flex;align-items:center;gap:10px;width:100%;margin-top:14px;min-height:44px;padding:4px 12px;border-radius:8px;border:1px solid var(--m-line,#262d36);background:transparent;
   color:var(--m-ink,#ECECEC);font:inherit;font-size:14px;font-weight:600;text-align:left;cursor:pointer}
 #dive .dv-mlb::before{content:"?";flex:none;align-self:center;width:18px;height:18px;border-radius:50%;border:1px solid var(--dv-tone,var(--m-down,#58C4DD));color:var(--dv-tone,var(--m-down,#58C4DD));font-size:11.5px;line-height:16px;text-align:center}
@@ -387,7 +386,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqs{margin-top:4px;gap:0}
 .dv-mp .dv-mclose[hidden]{display:none}
 .dv-mp .dv-mqgo{border-color:var(--m-up,#E0A458);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}.dv-mp .dv-mqgo:disabled{opacity:.5;cursor:default}
-.dv-mp .dv-mq,.dv-mp .dv-msay{padding:14px 0 0;margin-top:14px;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--m-line,#262d36)}
+.dv-mp .dv-mq{padding:14px 0 0;margin-top:14px;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--m-line,#262d36)}
 .dv-mp .dv-mq.dv-qf .dv-mqc{box-shadow:0 0 0 1px var(--dv-tone,var(--m-up,#E0A458))}
 .dv-mp .dv-mqc{margin:0;padding:0;background:none;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute,#9AA4B2);border-radius:3px}
 .dv-mp .dv-mqq{margin:2px 0 10px;font:16px/1.4 "Iowan Old Style","Charter",Georgia,serif;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
@@ -431,6 +430,22 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqb[aria-pressed=true] .k{border-color:var(--dv-tone,var(--m-up,#E0A458));background:var(--dv-tone,var(--m-up,#E0A458));color:var(--m-on,#111418)}
 .dv-mp .dv-mqb .g,.dv-mp .dv-mqb .p,.dv-mp .dv-mqb .c{margin-left:32px}
 .dv-mp .dv-mqoth{border-radius:12px;border-width:1.5px}
+/* answered or not, said the same way everywhere on the card: amber and "Not answered" until it is, then green with
+   a check on the strip at its top, on the question and on the option picked, while the others step back */
+.dv-mpst{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:8px 12px;border-radius:10px;border:1.5px dashed var(--m-up,#E0A458);font-size:13.5px;font-weight:650;line-height:1.4;color:var(--m-ink,#ECECEC)}
+.dv-mpst>i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--m-up,#E0A458);font-style:normal;font-size:12px;font-weight:800;line-height:1}
+.dv-mpst>div{min-width:0;flex:1}.dv-mpst b{display:block;font-weight:650}
+.dv-mpst small{display:block;font-size:13px;font-weight:500;color:var(--m-body,#C9D1D9);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dv-mpst small:empty{display:none}
+.dv-mpst.ok{border-style:solid;border-color:var(--m-green,#83C167);background:color-mix(in srgb,var(--m-green,#83C167) 14%,var(--m-card,#14181e))}
+.dv-mpst.ok>i{border-color:var(--m-green,#83C167);background:var(--m-green,#83C167);color:var(--m-on,#111418)}
+.dv-mp .dv-mqst{padding:1px 9px;border-radius:99px;border:1.5px dashed var(--m-up,#E0A458);font-size:12px;color:var(--m-ink,#ECECEC)}
+.dv-mp .dv-mqst:empty{display:none}.dv-mp .dv-mq:not(.dv-qc) .dv-mqh{margin-bottom:8px}
+.dv-mp .dv-mqst.q,.dv-mp .dv-mqst.s{border-style:solid;border-color:var(--m-green,#83C167);background:color-mix(in srgb,var(--m-green,#83C167) 14%,transparent);color:var(--m-ink,#ECECEC)}
+.dv-mp .dv-mqb[aria-pressed=true],.dv-mp .dv-mqoth.on{border-style:solid;border-color:var(--m-green,#83C167);background:color-mix(in srgb,var(--m-green,#83C167) 14%,transparent)}
+.dv-mp .dv-mqb[aria-pressed=true] .k,.dv-mp .dv-mqoth.on .k{border-color:var(--m-green,#83C167);background:var(--m-green,#83C167);color:var(--m-on,#111418);font-size:0}
+.dv-mp .dv-mqb[aria-pressed=true] .k::after,.dv-mp .dv-mqoth.on .k::after{content:"✓";font-size:14px}
+.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]:not(:hover,:focus-visible){border-color:color-mix(in srgb,var(--m-line,#262d36) 55%,transparent)}
+.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]:not(:hover,:focus-visible) :is(.l,.g,.w){color:var(--m-mute,#9AA4B2);font-weight:500}   /* quieter, still readable: you may want to compare again */
 .dv-mp .dv-mqb.dv-pop{animation:dv-pop 260ms cubic-bezier(.3,1.6,.5,1)}
 @keyframes dv-pop{0%{transform:scale(1)}40%{transform:scale(1.025)}100%{transform:scale(1)}}
 .dv-mp .dv-mqnote[hidden]{display:none}
@@ -506,7 +521,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
     <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button><button type="button" class="dv-hknx" hidden aria-haspopup="dialog" aria-expanded="false" title="Chats waiting on you">Next chat</button></div></div>
   </div>
   <aside class="dv-mp" hidden role="dialog" aria-label="Item">
-   <div class="dv-mph"><div class="dv-mpg"></div><span class="dv-nav"><button type="button" class="dv-mpv" aria-label="Previous item" title="Previous (←)">‹</button><span class="dv-mpi"></span><button type="button" class="dv-mpw" aria-label="Next item" title="Next (→)">›</button></span><button type="button" class="dv-mpx" aria-label="Back to the map" title="Overview (Esc)">×</button></div>
+   <div class="dv-mph"><div class="dv-mpg"></div><span class="dv-nav"><button type="button" class="dv-mpv" aria-label="Previous item" title="Previous (←)">‹</button><span class="dv-mpi"></span><button type="button" class="dv-mpw" aria-label="Next item" title="Next (→)">›</button></span><button type="button" class="dv-mpx" aria-label="Back to the map" title="Overview (Esc)">×</button>
+    <button type="button" class="dv-mpbk" hidden title="Back to the card you came from (B)"><span aria-hidden="true">↩</span><span class="t"></span></button></div>
+   <div class="dv-mpst" hidden><i aria-hidden="true"></i><div><b></b><small></small></div></div>
    <div class="dv-mpm"><span class="dv-mps"></span><span class="dv-mpb"></span></div>
    <h2 class="dv-mpt"></h2>
    <div class="dv-mpn"><b>Next step</b><span></span></div>
@@ -521,13 +538,6 @@ html.dv-open,html.dv-open body{overflow:hidden}
    </section>
    <div class="dv-mpin" hidden><button type="button" class="dv-mpib"></button></div>
    <div class="dv-mqs" hidden></div>
-   <section class="dv-msay" aria-label="Respond to this item">
-    <div class="dv-mqh"><span class="dv-mqc">Respond</span><span class="dv-mqst"></span></div>
-    <div class="dv-msk" role="group" aria-label="What it is"><button type="button" data-k="Reply" aria-pressed="true">Reply</button><button type="button" data-k="Ask" aria-pressed="false">Ask</button><button type="button" data-k="Verify" aria-pressed="false">Verify</button></div>
-    <p class="dv-msent" hidden></p>
-    <textarea class="dv-mqt dv-msayt" rows="2" maxlength="2000" aria-label="Your note on this item"></textarea>
-    <div class="dv-mqa"><button type="button" class="dv-msx" hidden>Clear</button><span class="dv-mqhint"></span></div>
-   </section>
    <div class="dv-mpf"><p class="dv-mpfs" role="status" hidden></p>
     <div class="dv-mpfb"><button type="button" class="dv-mpd" aria-pressed="false">Mark done</button><button type="button" class="dv-msend" hidden>Send now</button><button type="button" class="dv-mpnx">Next decision ›</button></div></div>
   </aside>
@@ -974,8 +984,7 @@ const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCas
 const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),v:f('.dv-mpv'),w:f('.dv-mpw'),i:f('.dv-mpi'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
   n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
-  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs')}})();
-const SAYP=(()=>{const el=q('.dv-msay'),f=s=>el.querySelector(s);return{el,st:f('.dv-mqst'),k:f('.dv-msk'),sent:f('.dv-msent'),ta:f('.dv-msayt'),send:q('.dv-msend'),x:f('.dv-msx'),hint:f('.dv-mqhint')}})();
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs'),send:f('.dv-msend'),st:f('.dv-mpst'),hd:f('.dv-mph'),bk:f('.dv-mpbk')}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
 const NX=(()=>{const el=q('.dv-nq'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),list:[],at:0,by:'',backs:null}})();
@@ -992,7 +1001,7 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   dv.hidden=false;document.documentElement.classList.add('dv-open');
   G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,gpanel:null,fill:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
     ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
-    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,cpend:0,poll:0,polling:false,sayKind:'Reply',
+    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,cpend:0,poll:0,polling:false,trail:[],
     rank:[],crit:new Set(),critList:[],critTail:null,hook:null,ring:null,tour:null,pulses:[],counts:{},R:radialState()}});
   applyMapLook();   // the theme from the first frame, before the map arrives
   const me=G;setMode(true);setHashMap(name);
@@ -1065,6 +1074,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
   refreshMap(true);computeSafe();rAutoK();rMeasure();rIntro();if(!o.intro)rIntroEnd();M.R.built=true;
   G.fi=0;setFollow(false);G.moved=false;rApply(rOverT(),false);paintUp();paintSend();
   const f=o.focus&&M.items.get(o.focus);
+  if(!o.live||!f)M.trail=[];
   if(f&&f.vis)rFocus(f);else{H.sr.textContent=mapLabel(M.root);if(T.panel.hidden&&!o.live)dv.focus({preventScroll:true})}
   G.dirty=true}
 // stepping into an item's parts, and back out: the layer branches out from its centre as a map does
@@ -1220,6 +1230,7 @@ function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
     else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
   if(M.fill){const f=M.fill;M.fill=null;f()}   // a card waiting to wipe in is filled now, so a key acts on what it shows
   if(a==='learn'){if(M.panel)learn(M.panel,false);return}
+  if(a==='back'){goBack();return}
   if(a==='best'||a==='bestback'){nextDecision(a==='best'?1:-1);return}
   if(a==='gnext'||a==='gprev'){const gs=R.groupsV;if(!gs.length)return;const cur=R.focus?R.focus.group:R.fgroup,i=gs.indexOf(cur),d=a==='gnext'?1:-1;
     rFocusGroup(gs[i<0?(d>0?0:gs.length-1):(i+d+gs.length)%gs.length]);return}
@@ -1270,7 +1281,7 @@ function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElem
   if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);hideGroup();
   const fill=fresh=>{P.el.style.setProperty('--dv-tone',n.group.color);const ri=M.rank.indexOf(n);
-    P.g.textContent=n.group.title||TONE_LABEL[n.tone];P.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;
+    paintBack();P.g.textContent=n.group.title||TONE_LABEL[n.tone];P.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;
     P.s.textContent=[it.subtitle,n.done?'':ri>=0?`${ri+1} of ${M.rank.length} open`:'',n.crit?'critical path':'',n.unb?`unblocks ${n.unb}`:''].filter(Boolean).join(' · ');
     P.t.textContent=it.title;P.b.textContent=it.badge;P.b.hidden=!it.badge;
     P.nv.textContent=it.action;P.n.hidden=!it.action;P.body.textContent=it.body;P.body.hidden=!it.body;
@@ -1328,6 +1339,16 @@ async function learn(n,again){const M=G&&G.map,me=G;if(!M)return;const L=lrnOf(n
   if(r&&r.ok&&j&&j.learn){L.data=j.learn;L.at=j.at||''}else{L.err=(j&&j.error)||'Couldn’t reach your Mac.';if(!L.data)L.open=false}
   if(cur)paintLearn(cur)}
 MP.lb.addEventListener('click',()=>{const M=G&&G.map;if(M&&M.panel)learn(M.panel,false)});
+// Back: M.trail holds the cards jumped away from (a label on the map, a Waits for or Blocks chip, the next
+// decision), newest last. ‹ and › undo themselves, so a step adds nothing, and one that lands on the card Back
+// points at uses it up. Closing to the overview, or changing layer, starts a new trail.
+function trailTo(prev,n,step){const t=G.map.trail;if(prev===n)return;
+  if(prev&&!step){t.push(prev.ref);if(t.length>50)t.shift()}else if(t[t.length-1]===n.ref)t.pop()}
+function trailTop(){const M=G.map,t=M.trail;while(t.length&&(!M.items.has(t[t.length-1])||M.panel&&t[t.length-1]===M.panel.ref))t.pop();   // gone from the map since
+  return t.length?M.items.get(t[t.length-1]):null}
+function paintBack(){const b=MP.bk,p=trailTop();if(!p&&document.activeElement===b)dv.focus({preventScroll:true});
+  b.hidden=!p;b.querySelector('.t').textContent=p?'Back to '+p.it.title:''}
+function goBack(){const M=G.map,p=M.panel&&trailTop();if(!p)return;M.trail.pop();if(showItem(p)>=0)rFocus(p,{back:true})}
 function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt);flushPend();M.panel=null;M.fill=null;   // a card still waiting to wipe in never does
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
@@ -1351,7 +1372,7 @@ function hideGroup(){const M=G.map;M.gpanel=null;clearTimeout(GC.el._rt);if(!GC.
 function paintNext(){const M=G.map,n=M.panel;if(!n)return;paintWho(n);const left=M.rank.filter(c=>c.dq&&c.dq.k==='open'&&c!==n).length,rest=M.rank.filter(c=>c!==n).length,
     mine=n.it.questions.some(x=>!M.ans.has(ansKey(n.ref,x.id))),t=mine&&n.it.questions.length>1?'Next question ›':left?`Next decision › (${left} left)`
       :rest?`Next item › (${rest} left)`:n.done?'All closed · back to the map':'Back to the map';
-  const ready=!mine&&(n.done||n.it.questions.length>0||M.ans.has(ansKey(n.ref,SAY.id)));
+  const ready=!mine&&(n.done||n.it.questions.length>0);
   if(ready&&MP.nx._ready===false&&!calm()&&!M.fill){MP.nx.classList.remove('dv-go');void MP.nx.offsetWidth;MP.nx.classList.add('dv-go')}
   MP.nx._ready=ready;MP.nx.textContent=t;MP.nx.title='Enter'}
 // N, and Enter on a card: the next unanswered question on this card (Enter only), else the next item with an
@@ -1368,6 +1389,7 @@ function nextDecision(dir,inCard){flushPend();const M=G.map,n=M.panel;dir=dir||1
 MP.x.addEventListener('click',()=>closePanel());
 MP.v.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);rStep(-1)}});
 MP.w.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);rStep(1)}});
+MP.bk.addEventListener('click',ev=>{if(G&&G.map){G.inputTs.push(ev.timeStamp);goBack()}});
 MP.done.addEventListener('click',ev=>{const n=G&&G.map&&G.map.panel;if(!n||G.map.fill)return;G.inputTs.push(ev.timeStamp);toggleDone(n)});
 MP.nx.addEventListener('click',ev=>{if(!G||!G.map||!G.map.panel)return;G.inputTs.push(ev.timeStamp);nextDecision(1,true)});
 for(const box of [MP.af,MP.au,GC.l])box.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ref]'),M=G&&G.map;if(!b||!M)return;const n=M.items.get(b.dataset.ref);if(!n)return;
@@ -1441,8 +1463,6 @@ function decState(n){const M=G.map,qs=n.it.questions;if(!qs.length)return null;l
   if(qd)return{k:'queued',t:`${qd} answered · queued`};
   if(open)return{k:'open',t:`${open} decision${open===1?'':'s'}${sent?` · ${sent} sent`:''}`};
   return{k:'sent',t:'Sent'}}
-// Respond: every item's card takes one note (Reply, Ask or Verify), kept and sent as the answer to this
-// question, which only the page and the server know; it never closes the item
 // Close it out: an item without decisions has a few ways to finish it, picked like a decision; sending one asks
 // the chat to dispatch a helper agent to do it. It never closes the item: the work does, at the next refresh.
 const CLOSE_ID='_close';
@@ -1451,8 +1471,8 @@ function closeQ(it){const c=arrv(it&&it.close).filter(o=>o&&typeof o.label==='st
     options:c.slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),
       pros:arrv(o.pros).filter(p=>typeof p==='string'),cons:arrv(o.cons).filter(p=>typeof p==='string'),when:strv(o.when)}))}:null}
 const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
-const SAY={id:'_say',header:'Note',question:'',multi:false,options:['Reply','Ask','Verify'].map(l=>({label:l,rec:false,gist:'',pros:[],cons:[]}))};
-const SAY_PH={Reply:'Reply about this item…',Ask:'Ask Claude something about this item…',Verify:'What should Claude check? e.g. that it reached test'};
+// a note queued from a card before cards lost their Respond box: it is still listed, sent or removed in the queue
+const SAY={id:'_say',header:'Note',question:'',multi:false,options:[]};
 // an answer's item and question, on any layer: n is its node when it is on the layer shown
 function ansRef(a){const M=G.map,it=M.every.get(a.item);if(!it)return null;
   const x=a.q===SAY.id?SAY:a.q===CLOSE_ID?closeQ(it):arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
@@ -1508,9 +1528,10 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     pr.querySelector('.dv-mqlbl').textContent=`${k} of ${qs.length} answered`;pr.setAttribute('aria-valuenow',String(k))}
   MP.qs.querySelectorAll('.dv-mq').forEach(sec=>{const qi=+sec.dataset.qi,x=qs[qi],a=M.ans.get(ansKey(n.ref,x.id)),fold=many&&qi!==M.qf,h=sec.querySelector('.dv-mqh');
     sec.classList.toggle('dv-qc',fold);h.setAttribute('aria-expanded',String(!fold));h.tabIndex=fold?0:-1;
-    sec.querySelector('.dv-mqsum').textContent=a?ansText(a):x.question||'Not answered yet';
+    sec.querySelector('.dv-mqsum').textContent=a?ansText(a):x.question;
     sec.querySelectorAll('.dv-mqb').forEach(b=>b.setAttribute('aria-pressed',String(!!a&&a.choice.includes(x.options[+b.dataset.oi].label))));
-    const st=sec.querySelector('.dv-mqst');st.textContent=a?a.sent?(x.close?'✓ Dispatched':'✓ Sent'):'Queued':'';st.className='dv-mqst'+(a?a.sent?' s':' q':'');
+    const st=sec.querySelector('.dv-mqst');st.textContent=a?a.sent?(x.close?'✓ Dispatched':'✓ Answered · sent'):(x.close?'✓ Picked':'✓ Answered')+' · not sent yet':x.close?'':'Not answered';st.className='dv-mqst'+(a?a.sent?' s':' q':'');
+    sec.classList.toggle('dv-one',!!a&&!x.multi);sec.querySelector('.dv-mqoth').classList.toggle('on',!!(a&&a.other));
     if(x.close){sec.hidden=!!n.done&&!a;const go=sec.querySelector('.dv-mqgo'),k=queuedAns().length;go.disabled=!a||!!a.sent||!M.chat||!!M.sending;
       go.textContent=M.sending?'Sending…':a&&!a.sent&&k>1?`Dispatch now (${k})`:'Dispatch now';
       go.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':'Sends it to the chat, which dispatches a helper agent to do it'+(k>1?'; everything else queued goes too':'')}
@@ -1519,7 +1540,14 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     if(fresh||ae!==ni&&!M.pend.has(ni))ni.value=a?a.note:'';
     sec.querySelector('.dv-mqnote').hidden=!a&&!ni.value&&ae!==ni;   // a note goes with an answer, so it comes once there is one
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
-    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});syncSay(fresh);paintNext()}
+    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});paintAns(n);syncSend();paintNext()}
+// the strip at the top of a card with something to answer: not answered, part way, or answered and with what
+function paintAns(n){const M=G.map,el=MP.st,qs=n.it.questions.length?n.it.questions:qsOf(n),as=qs.map(x=>M.ans.get(ansKey(n.ref,x.id))).filter(Boolean),all=qs.length>0&&as.length===qs.length,
+    close=!n.it.questions.length;el.hidden=!qs.length||(close||n.done)&&!all;if(el.hidden)return;   // a way to close it out is an offer, not a question: nothing is owed, nor on a closed item
+  const sent=as.filter(a=>a.sent).length,left=as.length-sent,open=qs.length-as.length;el.classList.toggle('ok',all);el.querySelector('i').textContent=all?'✓':'';
+  el.querySelector('b').textContent=all?`${close?'Picked':qs.length>1?`All ${qs.length} answered`:'Answered'} · ${!left?close?'dispatched':'sent':sent?`${left} not sent yet`:'not sent yet'}`
+    :as.length?`${as.length} of ${qs.length} answered · ${open} to go`:qs.length>1?`Not answered yet · ${qs.length} questions`:'Not answered yet';
+  el.querySelector('small').textContent=all?as.map(ansText).join(' · '):''}
 // a note box grows with what is written in it, up to about a third of the card, then scrolls
 // (measuring forces a layout, so an empty box, or one unchanged since it was last measured, isn't measured)
 function grow(t){if(!t||!t.isConnected)return;if(!t.value){if(t.style.height)t.style.height='';t._gv='';return}
@@ -1530,21 +1558,10 @@ function grow(t){if(!t||!t.isConnected)return;if(!t.value){if(t.style.height)t.s
   if(t===document.activeElement){const over=t.getBoundingClientRect().bottom+8-MP.dock.getBoundingClientRect().top;if(over>0)MP.el.scrollTop+=over}}   // the line being written stays above the dock
 // the dock's line: what just happened (a send), cleared by the next card or the next answer
 function dockSay(msg,ok){MP.fs.textContent=msg;MP.fs.hidden=!msg;MP.dock.classList.toggle('ok',!!msg&&ok===true);MP.dock.classList.toggle('bad',!!msg&&ok===false)}
-function syncSay(fresh){const M=G&&G.map,n=M&&M.panel;if(!n)return;const a=M.ans.get(ansKey(n.ref,SAY.id)),live=a&&!a.sent,ae=document.activeElement,P=SAYP;
-  if(live)M.sayKind=a.choice[0]||'Reply';else if(fresh)M.sayKind='Reply';   // a card opens on Reply
-  P.k.querySelectorAll('button[data-k]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.k===M.sayKind)));
-  P.ta.placeholder=SAY_PH[M.sayKind]||SAY_PH.Reply;
-  P.st.textContent=a?a.sent?'✓ Sent':'Queued':'';P.st.className='dv-mqst'+(a?a.sent?' s':' q':'');
-  P.sent.hidden=!(a&&a.sent);if(a&&a.sent)P.sent.textContent=`Sent · ${a.choice[0]||'Reply'}: “${a.other}” · ${dlvText(a.delivery)}`;
-  if(fresh||ae!==P.ta&&!M.pend.has(P.ta))P.ta.value=live?a.other:'';
-  P.x.hidden=!live;const k=queuedAns().length;P.send.disabled=!k||!M.chat||M.sending;P.send.hidden=!k&&!M.sending;
-  P.send.textContent=M.sending?'Sending…':k>1?`Send now (${k})`:'Send now';grow(P.ta);
-  P.send.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':k>1?'Sends everything queued on this map, decisions included':'';
-  if(fresh)P.hint.textContent=''}
-function saySave(){const M=G.map,n=M.panel;if(!n)return;const a=M.ans.get(ansKey(n.ref,SAY.id)),t=SAYP.ta.value;
-  if(!t.trim()){if(a&&!a.sent)qSave(n,SAY,null);return}
-  if(a&&!a.sent&&a.other===t.trim()&&a.choice[0]===M.sayKind)return;
-  qSave(n,SAY,{choice:[M.sayKind],other:t,note:''})}
+// the dock's Send now: everything queued on this map, shown once there is something to send
+function syncSend(){const M=G&&G.map;if(!M)return;const k=queuedAns().length,b=MP.send;b.disabled=!k||!M.chat||M.sending;b.hidden=!k&&!M.sending;
+  b.textContent=M.sending?'Sending…':k>1?`Send now (${k})`:'Send now';
+  b.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':k>1?'Sends everything queued on this map':''}
 function qSec(qi){return MP.qs.querySelector(`.dv-mq[data-qi="${qi}"]`)}
 function qPick(n,qi,oi){const M=G.map,x=qsOf(n)[qi],o=x&&x.options[oi];if(!o)return;M.qf=qi;
   const a=M.ans.get(ansKey(n.ref,x.id)),sec=qSec(qi),ta=sec&&sec.querySelector('.dv-mqt'),ni=sec&&sec.querySelector('.dv-mqn');
@@ -1555,7 +1572,6 @@ function qPick(n,qi,oi){const M=G.map,x=qsOf(n)[qi],o=x&&x.options[oi];if(!o)ret
   hz(10);qSave(n,x,choice.length||other.trim()?{choice,other,note}:null);
   const b=sec&&sec.querySelector(`.dv-mqb[data-oi="${oi}"]`);if(b&&b.getAttribute('aria-pressed')==='true'){b.classList.remove('dv-pop');void b.offsetWidth;b.classList.add('dv-pop')}}
 function qField(f){const M=G.map,n=M.panel;clearTimeout(M.pend.get(f));M.pend.delete(f);if(!n||M.qpanel!==n||!f.isConnected)return;
-  if(f===SAYP.ta){saySave();return}
   const sec=f.closest('.dv-mq'),x=qsOf(n)[+sec.dataset.qi],a=M.ans.get(ansKey(n.ref,x.id));
   const other=sec.querySelector('.dv-mqt').value,note=sec.querySelector('.dv-mqn').value,mine=f.classList.contains('dv-mqt');
   let choice=a?a.choice.slice():[];if(mine&&!x.multi&&other.trim())choice=[];   // one answer: your own replaces the option
@@ -1567,7 +1583,6 @@ function qSave(n,x,v){const M=G.map,me=G,k=ansKey(n.ref,x.id);
   if(v)M.ans.set(k,{item:n.ref,q:x.id,choice:v.choice,other:v.other.trim(),note:v.note.trim(),sent:null,delivery:null});else M.ans.delete(k);
   if(M.panel&&!MP.fs.hidden)dockSay('');
   refreshMap();syncQs();if(M.panel)paintDone(M.panel);paintSend();if(!QD.el.hidden)paintQueue();
-  if(x===SAY)syncSay();
   H.sr.textContent=v?`${x.header||'Decision'}: ${ansText(M.ans.get(k))}. Queued.`:`${x.header||'Decision'}: cleared.`;
   const body=JSON.stringify(v?{name:M.name,item:n.ref,q:x.id,choice:v.choice,other:v.other,note:v.note}:{name:M.name,item:n.ref,q:x.id,clear:true}),seq=++M.seq;
   M.chain=M.chain.then(async()=>{let r=null,j=null;
@@ -1589,20 +1604,13 @@ MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.
 MP.qs.addEventListener('input',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(!f||!M||!M.panel||M.fill)return;M.qf=+f.closest('.dv-mq').dataset.qi;if(f.tagName==='TEXTAREA')grow(f);
   clearTimeout(M.pend.get(f));M.pend.set(f,setTimeout(()=>{if(G&&G.map===M)qField(f)},450))});
 MP.qs.addEventListener('change',ev=>{const f=ev.target.closest('.dv-mqt,.dv-mqn'),M=G&&G.map;if(f&&M&&M.pend.has(f))qField(f)});
-SAYP.ta.addEventListener('input',()=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;const f=SAYP.ta;grow(f);
-  clearTimeout(M.pend.get(f));M.pend.set(f,setTimeout(()=>{if(G&&G.map===M)qField(f)},450))});
-SAYP.ta.addEventListener('change',()=>{const M=G&&G.map;if(M&&M.pend.has(SAYP.ta))qField(SAYP.ta)});
-SAYP.k.addEventListener('click',ev=>{const b=ev.target.closest('button[data-k]'),M=G&&G.map;if(!b||!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
-  M.sayKind=b.dataset.k;clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);if(SAYP.ta.value.trim())saySave();syncSay()});
-SAYP.x.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill)return;G.inputTs.push(ev.timeStamp);
-  clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta);SAYP.ta.value='';qSave(n,SAY,null);SAYP.ta.focus({preventScroll:true})});
-SAYP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
+MP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.fill)return;G.inputTs.push(ev.timeStamp);
   const r=await sendAll();if(!r)return;if(G.map.panel)dockSay(r.msg,r.ok);toast(r.ok?'Sent to the chat':'Not sent: still queued')});
 // while a field on the card has the focus: a class, so the page keeps no :has() selector
 const typingIn=ev=>MP.el.classList.toggle('dv-typing',ev.type==='focusin'&&ev.target.matches('textarea,input'));
 MP.el.addEventListener('focusin',typingIn);MP.el.addEventListener('focusout',typingIn);
-MP.el._shown=()=>{for(const t of [SAYP.ta,...MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt')])if(t.value){t._gv=null;grow(t)}};
-if(window.ResizeObserver)new ResizeObserver(()=>{const h=MP.dock.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue('--dv-dock'))MP.el.style.setProperty('--dv-dock',h)}).observe(MP.dock);
+MP.el._shown=()=>{for(const t of MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt'))if(t.value){t._gv=null;grow(t)}};
+if(window.ResizeObserver)for(const [k,e] of [['--dv-dock',MP.dock],['--dv-head',MP.hd]])new ResizeObserver(()=>{const h=e.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue(k))MP.el.style.setProperty(k,h)}).observe(e);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
 async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;
@@ -1629,9 +1637,9 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
       what=x===SAY?(a.choice[0]||'Reply'):x.close?'Close it out':(x.header?x.header+': ':'')+x.question;
     li.append(mk('b','',t),mk('i','',what),mk('span','a',ansText(a)));if(a.note)li.append(mk('span','n','Note: '+a.note));
     const acts=mk('div','acts'),e=mk('button','','Edit'),rm=mk('button','','Remove');e.type=rm.type='button';e.dataset.edit=rm.dataset.rm=k;
-    e.setAttribute('aria-label',`Edit on its card: ${t}, ${x===SAY?what:x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY?what:x.header||x.question}`);
-    acts.append(e,rm);li.append(acts);return li}));
-  if(!qd.length)QD.l.replaceChildren(mk('li','','Nothing queued. Answer a decision or write a note on a card and it waits here.'));
+    e.setAttribute('aria-label',`Edit on its card: ${t}, ${x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY?what:x.header||x.question}`);
+    acts.append(...x===SAY?[rm]:[e,rm]);li.append(acts);return li}));
+  if(!qd.length)QD.l.replaceChildren(mk('li','','Nothing queued. Answer a decision or pick a way to close an item out, and it waits here.'));
   QD.send.disabled=!qd.length||!M.chat||M.sending;QD.send.textContent=M.sending?'Sending…':qd.length?`Send all (${qd.length})`:'Send all';
   if(document.activeElement===QD.send&&QD.send.disabled)QD.x.focus({preventScroll:true});
   // each send so far, newest first, with what the chat has done with it
@@ -1653,19 +1661,17 @@ H.sendb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.pu
 QD.x.addEventListener('click',()=>showQueue(false));
 QD.l.addEventListener('click',ev=>{const M=G&&G.map;if(!M)return;const e=ev.target.closest('button[data-edit]'),rm=ev.target.closest('button[data-rm]');
   const a=M.ans.get((e||rm||{}).dataset?(e||rm).dataset.edit||(e||rm).dataset.rm:''),r=a&&ansRef(a);if(!r)return;G.inputTs.push(ev.timeStamp);
-  if(rm){if(r.x===SAY&&M.panel&&M.panel.ref===a.item){clearTimeout(M.pend.get(SAYP.ta));M.pend.delete(SAYP.ta)}
-    qSave(r.n||{ref:a.item},r.x,null);QD.m.className='dv-qdm';QD.m.textContent='Removed.';return}
+  if(rm){qSave(r.n||{ref:a.item},r.x,null);QD.m.className='dv-qdm';QD.m.textContent='Removed.';return}
   showQueue(false);const path=M.paths.get(a.item)||[];if(path.join('\n')!==M.path.join('\n')){M.path=path.slice();drawLayer({})}   // its layer first
   const n=M.items.get(a.item);if(!n)return;openItem(n);const qi=qsOf(n).findIndex(y=>y.id===a.q),t0=performance.now();
   const land=()=>{if(!G||G.map!==M||M.panel!==n)return;if(M.fill||MP.el.hidden){if(performance.now()-t0<2000)requestAnimationFrame(land);return}   // once its card is up
-    if(r.x===SAY){SAYP.el.scrollIntoView({block:'nearest'});SAYP.ta.focus({preventScroll:true});return}
     M.qf=qi;syncQs();const sec=qSec(qi);if(sec){sec.scrollIntoView({block:'nearest'});(sec.querySelector('.dv-mqb[aria-pressed=true]')||sec.querySelector('.dv-mqb,.dv-mqt')).focus({preventScroll:true})}};
   land()});
-// Send all (the queue) and Send now (a card): every queued answer and note goes, as one message
-async function sendAll(){const M=G&&G.map,me=G;if(!M||M.sending)return null;flushPend();M.sending=true;paintQueue();syncSay();await M.chain;
+// Send all (the queue) and Send now (a card): every queued answer goes, as one message
+async function sendAll(){const M=G&&G.map,me=G;if(!M||M.sending)return null;flushPend();M.sending=true;paintQueue();syncSend();await M.chain;
   let r=null,j=null;try{r=await post('/api/map/send',JSON.stringify({name:M.name}),{'Content-Type':'application/json'});j=await r.json()}catch(_){}
   if(G!==me)return null;M.sending=false;M.seq++;if(j&&Array.isArray(j.answers))setAnswers(j.answers);
-  const ok=!!(r&&r.ok&&j);hz(ok?[12,50,12]:[30,60,30]);paintQueue();syncSay();if(ok)watchDelivery();
+  const ok=!!(r&&r.ok&&j);hz(ok?[12,50,12]:[30,60,30]);paintQueue();syncSend();if(ok)watchDelivery();
   return{ok,msg:ok?`Sent ${j.sent} answer${j.sent===1?'':'s'} to the chat. It starts on them while you keep going.`:(j&&j.error)||'Couldn’t reach your Mac. Your answers stay queued.'}}
 QD.send.addEventListener('click',async ev=>{if(!G||!G.map)return;G.inputTs.push(ev.timeStamp);const r=await sendAll();if(!r)return;
   QD.m.className='dv-qdm'+(r.ok?'':' bad');QD.m.textContent=r.msg});
@@ -1763,19 +1769,18 @@ addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)}
 const KEYS={ArrowLeft:'l',ArrowRight:'r',ArrowUp:'u',ArrowDown:'d',PageUp:'prev',PageDown:'next',Home:'first',End:'last',
   Space:'space',Enter:'ok',NumpadEnter:'ok',KeyS:'skip',KeyP:'pause',KeyK:'pause',KeyF:'follow',KeyO:'over',Escape:'esc',
   Digit1:'1',Digit2:'2',Digit3:'3',Digit4:'4',Numpad1:'1',Numpad2:'2',Numpad3:'3',Numpad4:'4',Equal:'zin',NumpadAdd:'zin',Minus:'zout',NumpadSubtract:'zout',
-  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up',KeyL:'link',KeyI:'learn'};
+  BracketLeft:'sync-',BracketRight:'sync+',KeyC:'cast',KeyT:'tune',KeyH:'hide',Slash:'find',KeyN:'best',Digit5:'5',Numpad5:'5',KeyU:'up',Backspace:'up',KeyL:'link',KeyI:'learn',KeyB:'back'};
 addEventListener('keydown',ev=>{
   if(!G){if((ev.key==='d'||ev.key==='D')&&!ev.metaKey&&!ev.ctrlKey&&document.activeElement&&document.activeElement.matches&&document.activeElement.matches('.play[data-key]')){
       const e=entryOf(document.activeElement.dataset.key);if(diveable(e)){ev.preventDefault();launch(e,document.activeElement)}}return}
   const a=KEYS[ev.code];ev.stopImmediatePropagation();
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
-  if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}
-    else if(a==='ok'&&(ev.metaKey||ev.ctrlKey)&&ev.target===SAYP.ta){ev.preventDefault();flushPend();SAYP.send.click()}return}  // and so do the answer fields (⌘/Ctrl+Enter sends a note)
+  if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}return}  // and so do the answer fields
   if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&!NX.el.hidden)showChats(false);else if(G.map&&!NXP.el.hidden)hideOffer();
     else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
     else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
-  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link'||a==='learn')))return;  // map-only keys pass through in a reply dive, as before
+  if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link'||a==='learn'||a==='back')))return;  // map-only keys pass through in a reply dive, as before
   if(/^Key/.test(ev.code)&&(ev.metaKey||ev.ctrlKey))return;  // ⌘/Ctrl+letter stays the browser's (copy, the address bar, find)
   if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-nq button,.dv-nxp button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
   if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd,.dv-nq')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
@@ -2347,7 +2352,7 @@ function rRel(dur){const M=G.map,R=M.R,f=R.focus,fg=R.fgroup,t=M.tour&&M.tour.st
     for(const g of M.groups)tween(g,'lit',fg?g===fg?1:.26:t?.6:M.find?g.hits||g.hit?1:.3:1,dur);if(fg)fgs.add(fg)}
   rLayers(fi,fgs,he)}
 function rFocus(n,o){const M=G.map,R=M.R;if(!n||!n.vis)return;rIntroEnd();if(M.tour)tour(false,true);o=o||{};
-  const prev=R.focus;R.focus=n;R.fgroup=null;dv.classList.add('dv-focused');G.fi=Math.max(0,G.steps.indexOf(n));setFollow(true,true);TIP.classList.remove('on');
+  const prev=R.focus;if(!o.back)trailTo(prev,n,o.step);R.focus=n;R.fgroup=null;dv.classList.add('dv-focused');G.fi=Math.max(0,G.steps.indexOf(n));setFollow(true,true);TIP.classList.remove('on');
   rRel(620);
   let hw=0;for(const x of R.ring)if(x.hot&&x!==n&&Math.cos(x.th1-n.th1)>.5)hw=Math.max(hw,(rNodeR(x)+NGAP+x.lw.full)*Math.cos(x.th1-n.th1));R.hotW=hw;   // its neighbours' labels stay readable beside the card
   const dur=rApply(rFocusT(n.th1,n,hw),!o.instant);G.moved=false;
@@ -2356,17 +2361,17 @@ function rFocus(n,o){const M=G.map,R=M.R;if(!n||!n.vis)return;rIntroEnd();if(M.t
   R.dotT0=performance.now()+dur*.7+640;
   showPanel(n,calm()?0:dur*.55);announce();G.dirty=true}
 function rFocusGroup(g){const M=G.map,R=M.R;if(!g)return;rIntroEnd();if(M.tour)tour(false,true);
-  R.focus=null;R.fgroup=g;dv.classList.add('dv-focused');TIP.classList.remove('on');rRel(620);
+  if(R.focus)M.trail.push(R.focus.ref);R.focus=null;R.fgroup=g;dv.classList.add('dv-focused');TIP.classList.remove('on');rRel(620);
   for(const e of R.edges)tween(e,'k',0,200);
   let hw=0;for(const x of g.rv)hw=Math.max(hw,(rNodeR(x)+NGAP+Math.max(...Object.values(x.lw)))*Math.max(0,Math.cos(x.th1-g.th1)));R.hotW=hw;   // the group's own labels stay readable beside the card
   const dur=rApply(rGroupT(g,hw),true);G.moved=false;R.fx.halo=R.fx.path=R.fx.lead=0;tween(R.fx,'lead',1,420,dur*.7);
   showGroup(g,calm()?0:dur*.55);H.sr.textContent=mapLabel(g);G.dirty=true}
-function rOverview(anim){const M=G.map,R=M.R;R.focus=null;R.fgroup=null;dv.classList.remove('dv-focused');
+function rOverview(anim){const M=G.map,R=M.R;M.trail=[];R.focus=null;R.fgroup=null;dv.classList.remove('dv-focused');
   for(const e of R.edges)tween(e,'k',0,220);R.fx.halo=R.fx.path=R.fx.lead=0;
   hidePanel();hideGroup();rRel(560);G.moved=false;setFollow(false);if(R.built)rApply(rOverT(),anim!==false);G.dirty=true}
 function rStep(d){const R=G.map.R,ring=R.ring;if(!ring.length)return;
   if(!R.focus){const g=R.fgroup;rFocus(g&&g.rv.length?g.rv[d>0?0:g.rv.length-1]:ring[d>0?0:ring.length-1]);return}
-  rFocus(ring[(ring.indexOf(R.focus)+d+ring.length)%ring.length])}
+  rFocus(ring[(ring.indexOf(R.focus)+d+ring.length)%ring.length],{step:true})}
 // the opening: the guide ring draws itself, the groups' spokes and titles, the items fanning out in turn,
 // then the links between them; any input finishes it at once
 function rIntro(){const M=G.map,R=M.R,n=R.ring.length,per=Math.min(26,900/Math.max(1,n));

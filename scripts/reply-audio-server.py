@@ -1534,7 +1534,8 @@ MAP_MAX_OPTIONS = 4     # per question; a free-text "Other" is always offered be
 MAP_ANSWER_CHARS = 2000  # an Other answer, and a note, each
 MAP_ANSWER_TOTAL = 2500  # the two together, so any one answer fits in one message to the chat
 MAP_MAX_DEPTH = 3  # layers: an item's `inside` is a map of its parts, nested at most this deep
-# Respond: every item takes a free-text note of one kind, queued and sent like an answer. It is kept as
+# A note on an item, of one kind, queued and sent like an answer. Cards no longer offer the box for it, but one
+# already queued (or written in a page still open from before) is taken, listed and sent. It is kept as
 # the answer to this question, which no map writes and no item lists, so it never closes an item.
 MAP_SAY = "_say"
 MAP_SAY_KINDS = ("Reply", "Ask", "Verify")
@@ -1738,7 +1739,7 @@ def _map_checks(name):
 # "Closed out", the one rule the maps list and the map itself both use (dive.html's closedWhy() is the
 # same rule): an item is closed when it is ticked done, when every question on it has an answer (queued or
 # sent), when its badge says it is finished, or when every part inside it is closed. Opening or viewing an
-# item never closes it, a Respond note doesn't, and a group's tone doesn't either: `go` means ready to go.
+# item never closes it, a note on it doesn't, and a group's tone doesn't either: `go` means ready to go.
 MAP_CLOSED_BADGE = re.compile(r"\W*(done|merged|closed|shipped|complete|completed|resolved)\W*", re.I)
 
 
@@ -1825,7 +1826,7 @@ def _map_question(m, item_id, qid):
 
 def _question_order(m):
     """Every answerable (item, question) in map order: an item's decisions or its close-out, then its
-    Respond note."""
+    note on an item."""
     return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
         (it, q) for it in _all_items(m["groups"])
         for q in (it.get("questions") or []) + ([_close_q(it)] if it.get("close") else []) + [MAP_SAY_Q])}
