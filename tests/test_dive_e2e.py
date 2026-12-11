@@ -1487,7 +1487,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("Claude leans Do it now", page.inner_text(".dv-mclose .dv-mqlean"), "doing it is the lean, said after the options")
         self.assertTrue(page.is_disabled(".dv-mqgo"), "nothing picked yet")
         page.click(".dv-mclose .dv-mqb >> nth=0")
-        wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='Queued'", 3000)
+        wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='✓ Picked · not sent yet'", 3000)
         with urllib.request.urlopen(f"{self.base}/api/map?name={name}") as r:
             got = [(a["item"], a["q"], a["choice"]) for a in json.loads(r.read())["answers"]]
         self.assertEqual(got, [("ship", "_close", ["Do it now"])])
@@ -1599,10 +1599,10 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_selector(".dv-mlo:not([hidden]) h3", timeout=15000)
         self.assertEqual(asked(), n + 1, "the reworded card is explained afresh")
         ctx.close()
-    def test_layers_respond_notes_and_live_updates(self):
-        """An item with parts steps inside to its own map and back up; every card takes a Reply, Ask or
-        Verify note that goes to the chat; and a map rewritten on the Mac redraws in the open page,
-        ticks closing a part's holder through its parts."""
+    def test_layers_queued_notes_and_live_updates(self):
+        """An item with parts steps inside to its own map and back up; cards have no Respond box, and a
+        note queued before they lost it still goes to the chat; and a map rewritten on the Mac redraws in
+        the open page, ticks closing a part's holder through its parts."""
         name, maps = "stack-layers", os.path.join(self.data, "maps")
         layered = {"title": "Parts service", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
             {"id": "build", "title": "How it fits", "tone": "info", "items": [
@@ -1646,27 +1646,24 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.evaluate("__dive.map().visible"), ["gateway", "service"])
         self.assertEqual(page.inner_text(".dv-title"), "Parts service › The API")
         self.assertTrue(page.locator(".dv-upb").is_visible())
-        # Respond: a Verify note on a part, queued on the Mac, sent from the card
+        # no Respond box on a card; a note queued from one earlier is listed (to send or remove) and still goes
+        req = urllib.request.Request(f"{self.base}/api/map/answer", method="POST", headers={"Content-Type": "application/json", "X-Replies": "1"},
+                                     data=json.dumps({"name": name, "item": "gateway", "q": "_say", "choice": ["Verify"],
+                                                      "other": "Confirm the key check runs before the service"}).encode())
+        urllib.request.urlopen(req).close()
+        wait_js(page, "document.querySelector('.dv-sendb').textContent==='Send (1)'", 15000)
+        page.click(".dv-sendb")
+        page.wait_for_selector(".dv-qd:not([hidden]) .dv-qdl li")
+        self.assertIn("Confirm the key check", page.inner_text(".dv-qdl"))
+        self.assertEqual(page.locator(".dv-qdl button").all_inner_texts(), ["Remove"], "nothing on the card to edit it with")
+        page.click(".dv-qd .dv-qdx")
         self.click_ref(page, "gateway")
-        page.wait_for_selector(".dv-mp:not([hidden]) .dv-msay")
-        self.assertEqual(page.locator(".dv-mq:not(.dv-mclose)").count(), 0, "a note isn't a decision")
-        page.click(".dv-msk button[data-k='Verify']")
-        page.click(".dv-msayt")
-        page.keyboard.type("Confirm the key check runs before the service")
-        got = []
-        for _ in range(100):
-            with urllib.request.urlopen(f"{self.base}/api/map?name={name}") as r:
-                got = [(a["item"], a["q"], a["choice"], a["other"]) for a in json.loads(r.read())["answers"]]
-            if got:
-                break
-            time.sleep(.05)
-        self.assertEqual(got, [("gateway", "_say", ["Verify"], "Confirm the key check runs before the service")])
-        wait_js(page, "document.querySelector('.dv-msay .dv-mqst').textContent==='Queued'", 3000)
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-msend:not([hidden])")
+        self.assertNotIn("Respond", page.inner_text(".dv-mp"))
+        self.assertEqual(page.locator(".dv-mp textarea").count(), page.locator(".dv-mp .dv-mq textarea").count(), "only an answer's own box")
         self.assertEqual(page.evaluate("__dive.map().closed"), [], "a note never closes its item")
         page.click(".dv-msend")
-        wait_js(page, "document.querySelector('.dv-msay .dv-mqst').textContent==='✓ Sent'", 5000)
-        self.assertIn("Verify: “Confirm the key check", page.inner_text(".dv-msent"))
-        self.assertEqual(page.input_value(".dv-msayt"), "", "ready for the next note")
+        wait_js(page, "document.querySelector('.dv-mpfs').textContent.startsWith('Sent 1 answer')", 5000)
         resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before]
         self.assertEqual(len(resps), 1)
         with open(os.path.join(self.data, "r", resps[0])) as fh:
@@ -1697,21 +1694,59 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertIn("api", page.evaluate("__dive.map().closed"))
         wait_js(page, "document.querySelector('.dv-mpd').textContent==='✓ Closed: every part done'", 3000)
         self.assertTrue(page.locator(".dv-upb").is_hidden())
-        # Ctrl+Enter straight after typing, with nothing queued yet, still sends the note
-        self.click_ref(page, "ship")
-        page.wait_for_selector(".dv-mp:not([hidden]) .dv-msayt")
-        page.click(".dv-msayt")
-        page.keyboard.type("Ship it after the gateway check")
-        page.keyboard.press("Control+Enter")
-        wait_js(page, "document.querySelector('.dv-msay .dv-mqst').textContent==='✓ Sent'", 5000)
-        resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before]
-        self.assertEqual(len(resps), 2)
-        texts = []
-        for n in resps:
-            with open(os.path.join(self.data, "r", n)) as fh:
-                texts.append(json.load(fh)["text"])
-        self.assertTrue(any(t.startswith('Notes from the map "Parts service" (1): 1. Ship it — my reply: Ship it after the gateway check')
-                            for t in texts), texts)
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_back_returns_to_the_card_you_jumped_from(self):
+        """A jump to a card that isn't the next one round offers Back to the one left, newest first;
+        stepping round the ring doesn't, and the overview starts afresh."""
+        ctx, page = self.map_page(f"/#map={MAP_NAME}")
+        order = page.evaluate("__dive.map().visible")
+        titles = {i["id"]: i["title"] for g in MAP["groups"] for i in g["items"]}
+        back = "document.querySelector('.dv-mpbk')"
+
+        def at(ref, to):
+            """On ref's card, filled, with Back naming `to` (or no Back)."""
+            title, name = titles[ref], f"Back to {titles[to]}" if to else ""
+            wait_js(page, f"__dive.map().focus==={json.dumps(ref)}&&document.querySelector('.dv-mpt').textContent==={json.dumps(title)}"
+                          f"&&{back}.hidden==={json.dumps(not to)}&&{back}.querySelector('.t').textContent==={json.dumps(name)}", 5000)
+
+        def label(ref):
+            """A click on an item's node with a card still open."""
+            self.settle(page)
+            r = page.evaluate(f"__dive.rect({json.dumps(ref)})")
+            page.mouse.click(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        self.click_ref(page, "worktop")
+        at("worktop", None)
+        # round the ring is undone by the other arrow: no Back
+        i = order.index("worktop")
+        page.click(".dv-mpw")
+        nxt = order[(i + 1) % len(order)]
+        at(nxt, None)
+        page.click(".dv-mpv")
+        at("worktop", None)
+        # a chip, then a label on the map: Back goes one jump at a time
+        page.click(".dv-mpa button[data-ref='plumber']")
+        at("plumber", "worktop")
+        label("tiles")
+        at("tiles", "plumber")
+        # stepping on from a jump keeps the way back; B does what the button does
+        page.keyboard.press("ArrowRight")
+        at(order[(order.index("tiles") + 1) % len(order)], "plumber")
+        page.keyboard.press("KeyB")
+        at("plumber", "worktop")
+        page.click(".dv-mpbk")
+        at("worktop", None)
+        # by way of a group's card, and N, are jumps too
+        page.keyboard.press("BracketRight")
+        page.wait_for_selector(".dv-gc.dv-in")
+        page.click(".dv-gc button[data-ref]")
+        at("window", "worktop")
+        page.keyboard.press("KeyN")
+        wait_js(page, f"{back}.querySelector('.t').textContent==='Back to Move the window'", 5000)
+        # the overview starts a new trail
+        self.click_ref(page, "tiles")
+        at("tiles", None)
         self.assertEqual(self.errors, [])
         ctx.close()
 
@@ -1741,6 +1776,8 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(page.inner_text(".dv-mqpr .dv-mqlbl"), "0 of 2 answered")
         self.assertTrue(page.locator(f"{q0} .dv-mqn").is_hidden(), "a note comes with an answer")
         # the next step stays at the card's foot however far it scrolls
+        self.assertEqual(page.inner_text(".dv-mpst b"), "Not answered yet · 2 questions")
+        self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "Not answered")
         page.evaluate("document.querySelector('.dv-mp').scrollTop=0")
         nx, mp = page.locator(".dv-mpnx").bounding_box(), page.locator(".dv-mp").bounding_box()
         self.assertLessEqual(nx["y"] + nx["height"], mp["y"] + mp["height"] + .5, "Next is in sight at the top of the card")
@@ -1750,10 +1787,12 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("1")
         self.wait_answers([("worktop", "material", ["Oak"], "", "", False)])
         self.assertEqual(page.get_attribute(f"{q0} .dv-mqb[data-oi='0']", "aria-pressed"), "true")
-        self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "Queued")
+        self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "✓ Answered · not sent yet")
         wait_js(page, "__dive.map().dec.worktop==='1 answered · queued'", 3000)
         self.assertEqual(page.inner_text(".dv-sendb"), "Send (1)")
         self.assertEqual(page.inner_text(".dv-mqpr .dv-mqlbl"), "1 of 2 answered")
+        self.assertEqual(page.inner_text(".dv-mpst b"), "1 of 2 answered · 1 to go")
+        self.assertFalse(page.evaluate("document.querySelector('.dv-mpst').classList.contains('ok')"))
         self.assertEqual(page.inner_text(".dv-msend"), "Send now", "something queued: Send joins the dock")
         # a note goes with it; the second question, opened from its line, is answered in your own words
         page.click(f"{q0} .dv-mqn")
@@ -1766,6 +1805,13 @@ class DiveEndToEnd(unittest.TestCase):
                            ("worktop", "edge", [], "Bullnose, like the old one", "", False)])
         self.assertFalse(page.evaluate("__dive.map().hide"), "H typed into the note didn't hide anything")
         self.assertIn("Oak", page.inner_text(f"{q0} .dv-mqsum"), "its line shows the answer")
+        self.assertEqual(page.inner_text(".dv-mpst.ok b"), "All 2 answered · not sent yet")
+        self.assertEqual(page.inner_text(".dv-mpst small"), "Oak · Other: “Bullnose, like the old one”")
+        # your own words are the pick, so their box is the one lit; on the other question it is the option
+        lit = "[...document.querySelectorAll(`%s .dv-mqb[aria-pressed=true],%s .dv-mqoth.on`)].map(e=>e.dataset.oi||'other').join()"
+        self.assertEqual([page.evaluate(lit % (q, q)) for q in (q0, q1)], ["0", "other"])
+        border = "getComputedStyle(document.querySelector(`%s`)).borderTopColor"
+        self.assertEqual(page.evaluate(border % f"{q1} .dv-mqoth"), page.evaluate(border % ".dv-mpst.ok"), "the same green as Answered")
         # changing an answer updates the queued one
         page.click(f"{q0} .dv-mqh")
         page.click(f"{q0} .dv-mqb[data-oi='1']")

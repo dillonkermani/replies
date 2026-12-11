@@ -162,11 +162,16 @@ and is never started for you. Hovering an item names it and what it does.
 Click an item and the ring turns it to 3 o'clock, its card wipes in beside it, its chain lights up
 (what it waits on in gold, what it holds up in cyan, a dot travelling each link) and the rest of the
 map steps back. The card has the next step as the headline, then the details, what it waits for and
-what it blocks, its decisions, and **Respond**. Tick it **Done** there or with Space; ticks are saved beside the
+what it blocks, and its decisions. Tick it **Done** there or with Space; ticks are saved beside the
 map, in `maps/<name>.checks.json`, so rewriting the map keeps them. A closed item fills and draws a
 check; ticking one off sends a point of light along its links. Click a group's node, or anywhere in
 its sector inside the ring, for the group's card: its items and its closed count. The filter box
 (`/`) lights matching items and dims the rest, and **Hide done** (H) takes closed ones off the ring.
+
+When you jump from one card to another that isn't the next one round (its label on the map, a **Waits
+for** or **Blocks** chip, the next decision), the new card's header has **↩ Back to** and the name of the
+card you left (or B). Several jumps go back one at a time. ‹ and › don't count as jumps, and closing the
+card to the overview starts afresh.
 
 Keys: ← → go round the ring, `[` and `]` step through the groups, **N** opens the next open decision
 (Shift+N back; Prev and Next do the same), 1 to 5 answer the question in focus on the card, Enter
@@ -175,8 +180,8 @@ moves to the next decision, O shows the whole map and Esc closes the card, then 
 **Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item
 is closed when it is ticked done, when every question on it has an answer (queued or sent), when
 its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved), or
-when every part `inside` it is closed. Opening or reading an item never closes it, a Respond note
-doesn't, nor does picking a way to close it out, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
+when every part `inside` it is closed. Opening or reading an item never closes it, nor does
+picking a way to close it out, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
 The **Maps** list shows each map's closed / total with a small ring before you open it. On the map,
 each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
 item with some of its questions answered shows that share as a ring round its node.
@@ -222,8 +227,11 @@ on the answers:
 Each question needs an `id` (unique in its item) and the `question`; `header` is a short chip, `multi`
 lets several options be picked, and up to four `options` are shown (up to six questions an item), each with an optional `gist`,
 `pros`, `cons` and `when` (the condition for picking it, shown as "Pick if"). A free-text **Other** answer is always offered, and every answer can carry a short
-note. Picking an option or typing an answer queues it at once; the item's card shows "2 decisions",
-"1 answered · queued" or "Sent". **Send (N)** in the toolbar opens the queue, where each answer can be
+note. Picking an option or typing an answer queues it at once; on the map the item shows "2 decisions",
+"1 answered · queued" or "Sent". A strip at the top of its card says whether it's answered: amber and dashed
+for "Not answered yet" or "1 of 2 answered", green with a check, and what you answered, once it all is,
+with "not sent yet" or "sent". Each question has the same chip, and the option you picked turns green with
+a check while the others fade back. **Send (N)** in the toolbar opens the queue, where each answer can be
 edited (it jumps to its card) or removed, and **Send all** types them into the map's chat as one
 message, so it starts on them while you carry on. The chat is read from the map file only; the page
 never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`, queued or sent, so a
@@ -233,13 +241,6 @@ in shared rows, with Other as the last column (stacked on a phone). An option wi
 so. The recommended one is not marked on the option: a line after them all gives Claude's lean. On
 a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
 and Enter moves on to the next decision still open.
-
-**Respond.** Every item's card, with or without questions, ends with a box for a note of your own:
-**Reply**, **Ask** (a question for Claude about the item) or **Verify** (something for Claude to check
-and report back on). It queues like an answer, one per item, and goes out with the others; **Send
-now** in the card sends everything queued (⌘/Ctrl+Enter in the box does the same). In the chat it reads
-as "Gateway — please verify, and say what you found:" with your words under it. A sent note stays
-listed on the card, with what the chat did with it, and the box clears for the next one.
 
 **Close it out.** Every item without questions, the Do-now ones above all, has a few ways to finish it,
 picked like a decision. They are the map's own, written from the reply (do its next step, another route
