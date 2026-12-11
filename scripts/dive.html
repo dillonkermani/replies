@@ -335,7 +335,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpl{margin:0 0 6px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px}
 .dv-mpl a{display:inline-block;padding:10px 0;color:var(--m-down,#58C4DD);font-size:13.5px;text-decoration:none;border-bottom:1px solid var(--m-down,rgba(88,196,221,.35));overflow-wrap:anywhere}
 /* the dock: the card's next step, always in sight at its foot however far the card scrolls (a Duolingo-style footer) */
-#dive .dv-mp{scroll-padding-bottom:calc(var(--dv-dock,84px) + 8px)}
+#dive .dv-mp{scroll-padding:calc(var(--dv-head,51px) + 4px) 0 calc(var(--dv-dock,84px) + 8px)}   /* clear of the sticky header, taller with Back in it, and of the dock */
 #dive .dv-mpf{position:sticky;bottom:-20px;z-index:2;margin:18px -18px -20px;padding:10px 18px 20px;background:var(--m-card,#14181e);
   border-top:1px solid var(--m-line,#262d36);box-shadow:0 -12px 16px -14px var(--m-shadow,#000);
   transition:opacity 420ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.65,0,.35,1),background-color 300ms}
@@ -444,8 +444,8 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mp .dv-mqb[aria-pressed=true],.dv-mp .dv-mqoth.on{border-style:solid;border-color:var(--m-green,#83C167);background:color-mix(in srgb,var(--m-green,#83C167) 14%,transparent)}
 .dv-mp .dv-mqb[aria-pressed=true] .k,.dv-mp .dv-mqoth.on .k{border-color:var(--m-green,#83C167);background:var(--m-green,#83C167);color:var(--m-on,#111418);font-size:0}
 .dv-mp .dv-mqb[aria-pressed=true] .k::after,.dv-mp .dv-mqoth.on .k::after{content:"✓";font-size:14px}
-.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]{opacity:.62}
-.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]:is(:hover,:focus-visible){opacity:1}
+.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]:not(:hover,:focus-visible){border-color:color-mix(in srgb,var(--m-line,#262d36) 55%,transparent)}
+.dv-mp .dv-mq.dv-one .dv-mqb[aria-pressed=false]:not(:hover,:focus-visible) :is(.l,.g,.w){color:var(--m-mute,#9AA4B2);font-weight:500}   /* quieter, still readable: you may want to compare again */
 .dv-mp .dv-mqb.dv-pop{animation:dv-pop 260ms cubic-bezier(.3,1.6,.5,1)}
 @keyframes dv-pop{0%{transform:scale(1)}40%{transform:scale(1.025)}100%{transform:scale(1)}}
 .dv-mp .dv-mqnote[hidden]{display:none}
@@ -984,7 +984,7 @@ const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCas
 const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),v:f('.dv-mpv'),w:f('.dv-mpw'),i:f('.dv-mpi'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
   n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
-  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs'),send:f('.dv-msend'),st:f('.dv-mpst'),bk:f('.dv-mpbk')}})();
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs'),send:f('.dv-msend'),st:f('.dv-mpst'),hd:f('.dv-mph'),bk:f('.dv-mpbk')}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
 const NX=(()=>{const el=q('.dv-nq'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),list:[],at:0,by:'',backs:null}})();
@@ -1610,7 +1610,7 @@ MP.send.addEventListener('click',async ev=>{const M=G&&G.map;if(!M||!M.panel||M.
 const typingIn=ev=>MP.el.classList.toggle('dv-typing',ev.type==='focusin'&&ev.target.matches('textarea,input'));
 MP.el.addEventListener('focusin',typingIn);MP.el.addEventListener('focusout',typingIn);
 MP.el._shown=()=>{for(const t of MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-mqt'))if(t.value){t._gv=null;grow(t)}};
-if(window.ResizeObserver)new ResizeObserver(()=>{const h=MP.dock.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue('--dv-dock'))MP.el.style.setProperty('--dv-dock',h)}).observe(MP.dock);
+if(window.ResizeObserver)for(const [k,e] of [['--dv-dock',MP.dock],['--dv-head',MP.hd]])new ResizeObserver(()=>{const h=e.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue(k))MP.el.style.setProperty(k,h)}).observe(e);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
 async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;

@@ -1737,6 +1737,23 @@ class DiveEndToEnd(unittest.TestCase):
         at("plumber", "worktop")
         page.click(".dv-mpbk")
         at("worktop", None)
+        # the header is taller with Back in it: a question scrolled to on a short window stops below it
+        page.set_viewport_size({"width": 1280, "height": 560})
+        page.click(".dv-mpa button[data-ref='plumber']")
+        at("plumber", "worktop")
+        page.click(".dv-mpu button[data-ref='worktop']")
+        at("worktop", "plumber")
+        self.settle(page)
+        page.wait_for_timeout(700)   # the card has wiped in
+        gap = page.evaluate("""()=>{const s=document.querySelector('.dv-mq:not(.dv-qc)'),m=document.querySelector('.dv-mp');m.scrollTop=1e5;
+            s.scrollIntoView({block:'start'});return s.getBoundingClientRect().top-document.querySelector('.dv-mph').getBoundingClientRect().bottom}""")
+        self.assertGreaterEqual(gap, -.5)
+        page.set_viewport_size({"width": 1280, "height": 720})
+        self.settle(page)
+        page.keyboard.press("KeyB")
+        at("plumber", "worktop")
+        page.keyboard.press("KeyB")
+        at("worktop", None)
         # by way of a group's card, and N, are jumps too
         page.keyboard.press("BracketRight")
         page.wait_for_selector(".dv-gc.dv-in")

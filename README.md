@@ -168,8 +168,8 @@ check; ticking one off sends a point of light along its links. Click a group's n
 its sector inside the ring, for the group's card: its items and its closed count. The filter box
 (`/`) lights matching items and dims the rest, and **Hide done** (H) takes closed ones off the ring.
 
-When you jump from one card to another that isn't the next one round (its label on the map, a **Waits
-for** or **Blocks** chip, the next decision), the new card's header has **↩ Back to** and the name of the
+When you jump from one item's card to another (its label on the map, a **Waits for** or **Blocks** chip, a
+group's list, the next decision), the new card's header has **↩ Back to** and the name of the
 card you left (or B). Several jumps go back one at a time. ‹ and › don't count as jumps, and closing the
 card to the overview starts afresh.
 
@@ -231,7 +231,7 @@ note. Picking an option or typing an answer queues it at once; on the map the it
 "1 answered · queued" or "Sent". A strip at the top of its card says whether it's answered: amber and dashed
 for "Not answered yet" or "1 of 2 answered", green with a check, and what you answered, once it all is,
 with "not sent yet" or "sent". Each question has the same chip, and the option you picked turns green with
-a check while the others fade back. **Send (N)** in the toolbar opens the queue, where each answer can be
+a check while the others go quiet. **Send (N)** in the toolbar opens the queue, where each answer can be
 edited (it jumps to its card) or removed, and **Send all** types them into the map's chat as one
 message, so it starts on them while you carry on. The chat is read from the map file only; the page
 never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`, queued or sent, so a

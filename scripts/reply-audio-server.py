@@ -1826,7 +1826,7 @@ def _map_question(m, item_id, qid):
 
 def _question_order(m):
     """Every answerable (item, question) in map order: an item's decisions or its close-out, then its
-    Respond note."""
+    note on an item."""
     return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
         (it, q) for it in _all_items(m["groups"])
         for q in (it.get("questions") or []) + ([_close_q(it)] if it.get("close") else []) + [MAP_SAY_Q])}
