@@ -786,13 +786,88 @@ class VoiceSwitch(unittest.TestCase):
                 fh.write(raw)
             self.assertTrue(hook.voice_on(), raw)
 
-    def test_off_a_long_reply_makes_no_entry_and_spawns_nothing(self):
+    def test_off_a_long_reply_still_rolls_in_as_text_with_no_rewrite_or_voice(self):
         server.set_voice_on(False)
-        with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40), \
-                mock.patch.object(hook, "spawn") as spawn:
+        written = "Voice stays off for now. " + "a long written reply " * 40
+        with mock.patch.object(hook, "last_reply_text", return_value=written), \
+                mock.patch.object(hook, "spawn") as spawn, mock.patch.object(hook, "ask_claude") as rewrite, \
+                mock.patch.object(hook, "render") as tts:
             hook.on_stop({"session_id": "s1"})
         spawn.assert_not_called()
+        rewrite.assert_not_called()
+        tts.assert_not_called()
+        self.assertEqual(sorted(n.rsplit(".", 1)[1] for n in os.listdir(self.out)), ["json", "txt"])
+        (rid,) = {n.split(".")[0] for n in os.listdir(self.out)}
+        e = json.load(open(os.path.join(self.out, rid + ".json")))
+        self.assertEqual((e["kind"], e["status"], e["title"]), ("reply", "text", "Voice stays off for now."))
+        self.assertEqual(open(os.path.join(self.out, rid + ".txt")).read(), written)
+        feed = server.entries_and_chats()["entries"]
+        self.assertEqual([(x["id"], x["status"]) for x in feed], [(rid, "text")])
+
+    def test_off_a_short_reply_still_makes_no_row(self):
+        server.set_voice_on(False)
+        with mock.patch.object(hook, "last_reply_text", return_value="ok, done"):
+            hook.on_stop({"session_id": "s1"})
         self.assertEqual(os.listdir(self.out), [])
+
+    def text_entry(self, rid="20990101-000000-abcdef"):
+        server.set_voice_on(False)
+        with mock.patch.object(hook, "last_reply_text", return_value="a long written reply " * 40), \
+                mock.patch.object(hook, "new_id", return_value=rid):
+            hook.on_stop({"session_id": "s1"})
+        return rid
+
+    def test_play_on_a_text_row_voices_it_through_the_hooks_own_render(self):
+        rid = self.text_entry()
+        with mock.patch.object(server.subprocess, "Popen") as popen:
+            self.assertEqual(server.voice_now(rid), (200, {"status": "rendering"}))
+            self.assertEqual(server.voice_now(rid), (200, {"status": "rendering"}))  # a second tap: no second render
+        popen.assert_called_once()
+        argv = popen.call_args[0][0]
+        self.assertEqual(argv[-2:], ["--render-reply", rid])
+        self.assertEqual(os.path.basename(argv[-3]), "reply-audio.py")
+        self.assertTrue(os.path.isfile(argv[-3]))
+        self.assertEqual(json.load(open(os.path.join(self.out, rid + ".json")))["status"], "rendering")
+        # The child it starts is the same render a voiced reply gets: rewrite, voice, ready.
+        with mock.patch.object(hook, "ask_claude", return_value="Spoken title\n\nSpoken body here."), \
+                mock.patch.object(hook, "render_timed", return_value=None), \
+                mock.patch.object(hook, "plan_visuals", return_value=[]), \
+                mock.patch.object(hook, "plan_brief", return_value=None):
+            hook.render_reply(rid)
+        e = json.load(open(os.path.join(self.out, rid + ".json")))
+        self.assertEqual((e["status"], e["title"]), ("ready", "Spoken title"))
+        self.assertFalse(os.path.exists(os.path.join(self.out, rid + ".txt")))
+
+    def test_voicing_is_refused_for_bad_ids_unknown_rows_and_lost_text(self):
+        for bad in ("../x", "", None, 5, "20990101-000000-ABCDEF"):
+            self.assertEqual(server.voice_now(bad)[0], 400, bad)
+        self.assertEqual(server.voice_now("20990101-000000-000000")[0], 404)
+        rid = self.text_entry()
+        os.remove(os.path.join(self.out, rid + ".txt"))
+        with mock.patch.object(server.subprocess, "Popen") as popen:
+            self.assertEqual(server.voice_now(rid)[0], 410)
+        popen.assert_not_called()
+        self.assertEqual(json.load(open(os.path.join(self.out, rid + ".json")))["status"], "text")
+
+    def test_a_voice_that_wont_start_leaves_the_row_as_text(self):
+        rid = self.text_entry()
+        with mock.patch.object(server.subprocess, "Popen", side_effect=OSError):
+            self.assertEqual(server.voice_now(rid)[0], 500)
+        self.assertEqual(json.load(open(os.path.join(self.out, rid + ".json")))["status"], "text")
+
+    def test_an_already_voiced_reply_is_left_alone(self):
+        rid = "20990101-000000-abcdef"
+        server.write_json(os.path.join(self.out, rid + ".json"), {"id": rid, "kind": "reply", "status": "ready"})
+        with mock.patch.object(server.subprocess, "Popen") as popen:
+            self.assertEqual(server.voice_now(rid), (200, {"status": "ready"}))
+        popen.assert_not_called()
+
+    def test_a_text_rows_card_shows_the_written_reply(self):
+        rid = self.text_entry()
+        code, out = server.reply_brief(rid)
+        self.assertEqual(code, 200)
+        self.assertTrue(out["written"] and out["final"])
+        self.assertIn("a long written reply", out["text"])
 
     def test_off_entries_older_than_a_week_are_still_pruned(self):
         server.set_voice_on(False)
@@ -871,6 +946,8 @@ class VoiceSwitch(unittest.TestCase):
         self.assertIn("post('/api/voice'", server.PAGE)
         self.assertIn("fetch('/api/voice'", server.PAGE)
         self.assertIn('id="von"', server.PAGE)
+        self.assertIn('"/api/voice/now"', posts)
+        self.assertIn("post('/api/voice/now'", server.PAGE)
 
 
 class VoiceStyle(unittest.TestCase):
@@ -1341,6 +1418,10 @@ class AutoPlayNewReplies(unittest.TestCase):
             f"const first=autoNext({json.dumps(voicing)},w,{{}},{self.NOW},false);k=autoNote({json.dumps(ready)},k,w,true);"
             f"const then=autoNext({json.dumps(ready)},w,{{}},{self.NOW},false);return [first,then&&then.id]")
         self.assertEqual(out, [None, "b"])
+
+    def test_a_text_only_reply_never_waits_in_the_queue(self):
+        self.assertEqual(self.note_then_next([self.reply("a")], [self.reply("a"), self.reply("b", status="text")]),
+                         [None, []])
 
     def test_the_oldest_new_reply_goes_first(self):
         after = [self.reply("n", age=5), self.reply("o", age=50), self.reply("m", age=20)]
@@ -3742,6 +3823,17 @@ class PlayLatest(unittest.TestCase):
         self.entry("20990101-000003-cccccc", self.SID, 3, status="failed", audio="20990101-000003-cccccc.mp3")
         code, out = self.call("/api/play", {"chat": self.SID[:8]})
         self.assertEqual((code, out["entry"], out["ready"]), (200, "20990101-000002-bbbbbb", False))
+
+    def test_a_text_only_reply_made_while_voice_was_off_is_voiced_and_asked_for(self):
+        self.entry("20990101-000001-aaaaaa", self.SID, 1, status="ready", audio="20990101-000001-aaaaaa.mp3")
+        self.entry("20990101-000002-bbbbbb", self.SID, 2, status="text", audio="20990101-000002-bbbbbb.mp3")
+        with open(os.path.join(self.root, "20990101-000002-bbbbbb.txt"), "w") as fh:
+            fh.write("written reply")
+        with mock.patch.object(server.subprocess, "Popen") as popen:
+            code, out = self.call("/api/play", {"chat": self.SID[:8]})
+        self.assertEqual((code, out["entry"], out["ready"]), (200, "20990101-000002-bbbbbb", False))
+        self.assertEqual(popen.call_args[0][0][-2:], ["--render-reply", "20990101-000002-bbbbbb"])
+        self.assertEqual(server.load(os.path.join(self.root, "20990101-000002-bbbbbb.json"))["status"], "rendering")
 
     def test_a_chat_with_no_spoken_reply_or_a_bad_id_is_refused(self):
         self.entry("20990101-000001-aaaaaa", self.SID, 1, status="failed", audio="20990101-000001-aaaaaa.mp3")

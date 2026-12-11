@@ -120,7 +120,7 @@ KEY = ""
 HEARD_FILE = os.path.join(os.path.dirname(ROOT), "heard.json")  # beside ROOT: the hook prunes ROOT by age
 STYLE_FILE = os.path.join(os.path.dirname(ROOT), "style.json")  # read by the reply hook for each new reply
 VOICE_STYLES = ("relaxed", "standard", "brief")
-VOICE_FILE = os.path.join(os.path.dirname(ROOT), "voice.json")  # {"on": false} stops the hook voicing new replies
+VOICE_FILE = os.path.join(os.path.dirname(ROOT), "voice.json")  # {"on": false}: new replies are text only until asked for
 SESSIONS = os.path.expanduser("~/.claude/sessions")
 PROJECTS = os.path.expanduser("~/.claude/projects")
 PI_LIVE = os.path.expanduser("~/.pi/agent/replies-sessions")
@@ -1498,6 +1498,13 @@ def reply_brief(entry_id):
     with _checks_lock:
         ticked = (checks_map().get(entry_id) or {}).get("i") or []
     brief = e.get("brief") if isinstance(e.get("brief"), dict) else None
+    if e.get("status") == "text":  # Voice was off: no brief or spoken script yet, only the written reply
+        try:
+            with open(os.path.join(ROOT, entry_id + ".txt"), encoding="utf-8") as fh:
+                written = fh.read()
+        except OSError:
+            written = ""
+        return 200, {"brief": None, "checked": ticked, "text": written, "written": True, "final": True}
     return 200, {"brief": brief, "checked": ticked, "text": e.get("script") if isinstance(e.get("script"), str) else "",
                  "final": "visuals" in e or e.get("status") == "failed"}
 
@@ -2774,7 +2781,7 @@ class AutoMapper:
             if not m or m.group(1) in self.seen:
                 continue
             e = load(os.path.join(ROOT, n))
-            if not isinstance(e, dict) or e.get("status") in ("rendering", "voicing", "summarizing"):
+            if not isinstance(e, dict) or e.get("status") in ("text", "rendering", "voicing", "summarizing"):
                 continue
             if e.get("kind") != "reply" or not isinstance(e.get("script"), str) or not e["script"].strip() \
                     or now - (e.get("created") or 0) > AUTO_MAX_AGE:
@@ -4021,7 +4028,7 @@ class TodoUpdater:
                 continue
             path = os.path.join(ROOT, n)
             e = load(path)
-            if not isinstance(e, dict) or e.get("status") in ("rendering", "voicing", "summarizing"):
+            if not isinstance(e, dict) or e.get("status") in ("text", "rendering", "voicing", "summarizing"):
                 continue
             if e.get("kind") != "reply" or e.get("status") != "ready" or not e.get("script") \
                     or now - (e.get("created") or 0) > AUTO_MAX_AGE:
@@ -4112,12 +4119,43 @@ def voice_on():
 
 
 def set_voice_on(on):
-    """The page's Voice switch. Off: new replies get no spoken clip and question cards no audio, so
-    the headless rewrite and the voice engine stay idle (saves battery). Existing clips still play."""
+    """The page's Voice switch. Off: new replies still show, but as text only ("status": "text"), and
+    question cards get no audio, so the headless rewrite and the voice engine stay idle (saves battery)
+    until play is tapped on one reply (voice_now). Existing clips still play."""
     if not isinstance(on, bool):
         return 400, {"error": "Bad request."}
     write_json(VOICE_FILE, {"on": on})
     return 200, {"on": on}
+
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reply-audio.py")
+_voice_now_lock = threading.Lock()
+
+
+def voice_now(entry_id):
+    """Voice one reply that was saved as text while the Voice switch was off: the hook's own
+    --render-reply child writes and voices it, as it would have on arrival, and the page's feed
+    then sees it go rendering -> voicing -> ready. Asking again while it is on its way is a no-op."""
+    if not isinstance(entry_id, str) or not ENTRY_ID.fullmatch(entry_id):
+        return 400, {"error": "Bad request."}
+    path = os.path.join(ROOT, entry_id + ".json")
+    with _voice_now_lock:
+        e = load(path)
+        if not isinstance(e, dict) or e.get("kind") != "reply":
+            return 404, {"error": "Not found."}
+        if e.get("status") != "text":
+            return 200, {"status": e.get("status") or ""}
+        if not os.path.isfile(os.path.join(ROOT, entry_id + ".txt")):
+            return 410, {"error": "This reply's text is gone, so it can't be voiced."}
+        write_json(path, {**e, "status": "rendering"})
+        try:
+            subprocess.Popen([sys.executable, "-I", HOOK, "--render-reply", entry_id],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            write_json(path, e)
+            return 500, {"error": "Couldn't start the voice."}
+    return 200, {"status": "rendering"}
 
 
 # /replies:play-latest. A chat asks for its newest spoken reply (POST /api/play); the feed carries the
@@ -4134,12 +4172,13 @@ _play = {"id": int(time.time() * 1000), "chat": "", "entry": "", "title": "", "a
 
 
 def latest_reply(chat):
-    """The chat's newest reply that has, or is still making, a spoken clip; None if it has none."""
+    """The chat's newest reply that has, is still making, or can make (text only) a spoken clip; None
+    if it has none."""
     for e in entries_and_chats()["entries"]:  # newest first
         if (e.get("chat") or "")[:8] != chat or e.get("kind") != "reply" or e.get("legacy"):
             continue
         # Not by its "audio" key: every reply gets one up front and keeps it when voicing fails.
-        if e.get("status") in ("ready", "rendering", "voicing"):
+        if e.get("status") in ("ready", "rendering", "voicing", "text"):
             return e
     return None
 
@@ -4150,6 +4189,10 @@ def request_play(chat):
     e = latest_reply(chat)
     if not e:
         return 404, {"error": "This chat has no spoken reply yet."}
+    if e.get("status") == "text":  # made while Voice was off: voice it now, and the page plays it once ready
+        code, out = voice_now(e["id"])
+        if code != 200:
+            return code, out
     with _play_lock:
         _play.update(id=_play["id"] + 1, chat=chat, entry=e["id"], title=e.get("title") or "",
                      at=time.time(), state="waiting")
@@ -4525,7 +4568,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
                       "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/next", "/api/map/chat",
-                      "/api/play", "/api/play/claim", "/api/play/result") \
+                      "/api/play", "/api/play/claim", "/api/play/result", "/api/voice/now") \
                 or path in TODO_POSTS:
             try:
                 req = json.loads(body)
@@ -4567,6 +4610,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = set_voice_style(req.get("style"))
             elif path == "/api/voice":
                 code, out = set_voice_on(req.get("on"))
+            elif path == "/api/voice/now":
+                code, out = voice_now(req.get("id"))
             elif path == "/api/automap":
                 code, out = set_automap_on(req.get("on"))
             elif path == "/api/play":
@@ -5868,7 +5913,8 @@ let sounding=false;  // true from the 'playing' event until it pauses, stalls or
 // A clip still being written or voiced can be tapped: it's queued ("wanted") and plays as soon
 // as it's ready. Only a failed clip is disabled.
 let wantPlay=null,wantTick=0,wantTry=0,playLoading=0;
-function playBtn(key,file,label,failed){const mine=cur&&cur.key===key&&!audio.paused,on=mine&&sounding,ready=!!(file&&clipUrl(file));
+function playBtn(key,file,label,failed,unvoiced){if(unvoiced)return `<button class="play" data-key="${esc(key)}" data-file="" data-label="${esc(label)}" data-voice="1" aria-label="Voice and play" title="Not voiced yet (Voice was off). Tap to voice and play it">${PLAYC}</button>`;
+  const mine=cur&&cur.key===key&&!audio.paused,on=mine&&sounding,ready=!!(file&&clipUrl(file));
   const t=file&&heard[file]>0?` title="Listened ${Math.round(pct(file))}%"`:'',pending=!ready&&!failed,wanted=pending&&!!wantPlay&&wantPlay.key===key;
   return `<button class="play ${on?'on':''} ${mine&&!sounding?'loading':''} ${pending?'warming':''} ${wanted?'wanted':''} ${pct(file)>=99?'done':''}" data-key="${esc(key)}" data-file="${esc(file||'')}" data-label="${esc(label)}" ${failed?'disabled':''} aria-label="${wanted?'Queued to play when ready':pending?'Play when ready':'Play'}"${pending?` aria-pressed="${wanted}"`:''}${t}>${lvl(file)}${on?PAUSE:PLAYC}</button>`}
 // iOS lets audio start later only if this element already played inside a tap, so a queued tap
@@ -5885,6 +5931,12 @@ function paintWant(){document.querySelectorAll('.play.warming[data-key]').forEac
 // the server yet at most every 2.5 s (the feed's own poll); the usual 4 s retry still runs too.
 function setWant(w){if(!w&&!wantPlay)return;wantPlay=w;wantTry=0;if(w&&!wantTick)wantTick=setInterval(tryWant,700);
   if(!w&&wantTick){clearInterval(wantTick);wantTick=0}paintWant()}
+// A reply saved as text while Voice was off is voiced only when its play is tapped; it then plays as
+// soon as it's ready, like a tap on a clip still being voiced.
+function voiceNow(id,label){const e=data.entries.find(x=>x.id===id);if(!e||e.status!=='text')return;
+  e.status='rendering';setWant({key:id,label});unlockAudio();render();
+  post('/api/voice/now',JSON.stringify({id}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok)throw 0})
+    .catch(()=>{if(e.status==='rendering')e.status='text';if(wantPlay&&wantPlay.key===id)setWant(null);render()})}
 function tryWant(){if(!wantPlay)return;const id=wantPlay.key.split('#')[0],b=[...document.querySelectorAll('.play[data-key]')].find(x=>x.dataset.key===wantPlay.key);
   if(!data.entries.some(e=>e.id===id)||b&&b.disabled){setWant(null);return}  // pruned, or its audio failed
   if(!b){if(conv&&!conv.ready)return;setWant(null);return}  // its view was left (another chat or filter): nothing on screen would show it; a chat still loading keeps it
@@ -5976,7 +6028,7 @@ function briefHTML(e){const b=briefs.get(e.id),ch=!view&&data.chats.find(c=>c.id
   else if(b.brief){const done=new Set(b.checked||[]);
     body=(b.brief.tldr?`<p class="btl">${bText(b.brief.tldr)}</p>`:'')+(b.brief.blocks||[]).map((k,bi)=>briefBlock(e.id,k,bi,done)).join('')}
   else if(b.text){const ss=b.text.split(/(?<=[.!?])\s+/),ps=[];for(let i=0;i<ss.length;i+=3)ps.push(ss.slice(i,i+3).join(' '));
-    body=`<div class="bb bsp"><div class="bh">${b.final?'Spoken text':'Summary on its way · spoken text'}</div>${ps.map(p=>`<p>${esc(p)}</p>`).join('')}</div>`}
+    body=`<div class="bb bsp"><div class="bh">${b.written?'Written reply · not voiced yet':b.final?'Spoken text':'Summary on its way · spoken text'}</div>${ps.map(p=>`<p>${esc(p)}</p>`).join('')}</div>`}
   else body='<p class="bnone">Nothing to show for this reply yet.</p>';
   const mb=mapBtns(e,true);
   return `<div class="brief" data-b="${esc(e.id)}">${body}${ch||mb?`<div class="bfoot">${mb?`<div class="bmap">${mb}</div>`:''}${ch?`<a href="${esc(chatPath(ch))}" data-open="${esc(ch.id)}">Open chat →</a>`:''}</div>`:''}</div>`}
@@ -6060,7 +6112,7 @@ function node(e){const isQ=e.kind==='questions';const busy=STATUS[e.status]&&e.s
   return `<div class="node ${busy?'busy':''}">${dotHTML(e.id,e.status==='ready'&&e.audio?[e.audio]:[])}<div class="card"${briefAttr(e)}>
     <div class="grow"><div class="title">${title?esc(title):'<div class="skel" style="width:55%"></div>'}</div>${meta(e)}</div>
     ${replyBtn(e)}${mapBtns(e,false)}
-    ${playBtn(e.id,e.status==='ready'?e.audio:null,title||'Reply',e.status==='failed'||!!e.legacy&&!e.audio)}</div>${mapErr(e)}${briefOpen.has(e.id)?briefHTML(e):''}${subCards(e,title)}${resps(e)}</div>`}
+    ${playBtn(e.id,e.status==='ready'?e.audio:null,title||'Reply',e.status==='failed'||!!e.legacy&&!e.audio,e.status==='text')}</div>${mapErr(e)}${briefOpen.has(e.id)?briefHTML(e):''}${subCards(e,title)}${resps(e)}</div>`}
 // A reply's extra recordings exist only for a named reason (a decision, a warning, a next step): each
 // gets its own small titled card under the reply, played only if wanted. Unlabelled ones never show.
 const SUB_KINDS={Decision:'dec',Warning:'warn',Next:'next'};
@@ -6191,7 +6243,7 @@ function timeline(c){const items=conv.items,floor=conv.start>0&&items.length?ite
     if(row.it)html+=row.it.role==='user'?`<div class="msg me"><div class="bub">${esc(row.it.text)}</div></div>`:`<div class="msg"><div class="md">${row.it.html}</div></div>`;
     else if(row.r)html+=`<div class="msg me ${esc(row.r.status)}"><div class="bub">${esc(row.r.text)}<div class="rstate">${respState(row.r)}</div></div></div>`;
     else if(row.e.kind==='questions')html+=node(row.e);
-    else{const t=row.e.title||'Reply';html+=`<div class="apill">${playBtn(row.e.id,row.e.status==='ready'?row.e.audio:null,t,row.e.status==='failed')}<span class="t">${esc(t)}</span></div>`}}
+    else{const t=row.e.title||'Reply';html+=`<div class="apill">${playBtn(row.e.id,row.e.status==='ready'?row.e.audio:null,t,row.e.status==='failed',row.e.status==='text')}<span class="t">${esc(t)}</span></div>`}}
   flush();return html}
 function renderChatView(){syncConv();const c=data.chats.find(x=>x.id===view);wasChat=true;
   $('#ctitle').textContent=c?c.title:'Chat';
@@ -6485,7 +6537,7 @@ function autoNote(entries,known,wait,on){  // known: ids seen so far; null befor
 function autoNext(entries,wait,heard,now,busy){  // the reply to start now, or null
   let pick=null;
   for(const id of [...wait]){const e=entries.find(x=>x.id===id),ready=!!e&&e.status==='ready';
-    if(!e||e.status==='failed'||ready&&!e.audio||now-(e.created||0)>AUTO_FRESH||ready&&(heard[e.audio]||0)>=.9){wait.delete(id);continue}
+    if(!e||e.status==='failed'||e.status==='text'||ready&&!e.audio||now-(e.created||0)>AUTO_FRESH||ready&&(heard[e.audio]||0)>=.9){wait.delete(id);continue}
     if(ready&&(!pick||(e.created||0)<(pick.created||0)))pick=e}
   return busy?null:pick}
 let autoOn=false,autoKnown=null,autoBlocked=false,autoLetGo='';const autoWait=new Set();
@@ -6513,7 +6565,7 @@ paintAuto();
 // Voice: the server-side switch for making new spoken replies (off saves battery); shared by every open page.
 let voiceOn=true;
 function paintVoice(){const b=$('#von');b.setAttribute('aria-pressed',String(voiceOn));
-  b.title=voiceOn?'Voice is on: new replies are spoken':'Voice is off: new replies are not spoken (saves battery)'}
+  b.title=voiceOn?'Voice is on: new replies are spoken':'Voice is off: new replies show as text; tap play on one to voice it (saves battery)'}
 async function loadVoice(){try{const r=await fetch('/api/voice',{cache:'no-store'});if(r.ok){voiceOn=(await r.json()).on!==false;paintVoice()}}catch(_){}}
 $('#von').addEventListener('click',()=>{const was=voiceOn;voiceOn=!voiceOn;paintVoice();
   post('/api/voice',JSON.stringify({on:voiceOn}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok){voiceOn=was;paintVoice()}}).catch(()=>{voiceOn=was;paintVoice()})});
@@ -6812,6 +6864,7 @@ document.addEventListener('click',ev=>{
   const c=ev.target.closest('[data-chat]');if(c){if(c.closest('#pastpanel')){$('#pq').value='';setPast(false,true)}
     filter=c.dataset.chat;setTimeout(render);return}  // after the click: render replaces the chip, and a removed label can't forward its tap
   const b=ev.target.closest('.play[data-key]');if(b&&!b.disabled){
+    if(b.dataset.voice){voiceNow(b.dataset.key,b.dataset.label);return}
     if(b.classList.contains('warming')&&!clipUrl(b.dataset.file)){setWant(wantPlay&&wantPlay.key===b.dataset.key?null:{key:b.dataset.key,label:b.dataset.label});if(wantPlay)unlockAudio();tryWant();return}
     if(!(cur&&cur.key===b.dataset.key&&!audio.paused))setWant(null);  // pausing the playing clip keeps a queued one
     queue=[];play(b.dataset.key,b.dataset.file,b.dataset.label);return}
