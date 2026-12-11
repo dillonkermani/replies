@@ -256,6 +256,8 @@ def test():
                 e = json.load(open(os.path.join(DATA, "r", n)))
             except (OSError, ValueError):
                 continue
+            if e.get("status") == "text":  # Voice is switched off on the page: the row came, no audio
+                return {"ok": False, "error": "Voice is off on the page; turn it on to hear replies", **links()}
             if e.get("status") in ("ready", "failed"):
                 return {"ok": e.get("status") == "ready", "title": e.get("title", ""), **links()}
         time.sleep(2)

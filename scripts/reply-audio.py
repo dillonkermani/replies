@@ -68,7 +68,7 @@ CHILD_ENV = "REPLY_AUDIO_CHILD"
 WEB_ROOT = REPLIES_HOME or os.path.expanduser("~/.voicemode/audio/reply-web")
 OUT_DIR = os.path.join(WEB_ROOT, "r")
 STYLE_FILE = os.path.join(WEB_ROOT, "style.json")  # set from the page: {"style": "relaxed" | "standard" | "brief"}
-VOICE_FILE = os.path.join(WEB_ROOT, "voice.json")  # the page's Voice switch: {"on": false} means make no audio
+VOICE_FILE = os.path.join(WEB_ROOT, "voice.json")  # the page's Voice switch: {"on": false} means rows are text only until play is tapped
 # Voice styles: how long and how paced the spoken script is, and the voice's own speed (the voice
 # engine renders slower or quicker speech itself; the page's speed button only stretches playback).
 STYLES = {
@@ -755,10 +755,6 @@ def spawn(mode, rid):
 # ---------------------------------------------------------------- reply entries
 
 def on_stop(payload):
-    if not voice_on():
-        log("skip: voice is off")
-        prune()  # no render child runs while off, and the week's pruning happens after one
-        return
     raw = last_reply_text(payload)
     words = len(speakable(raw).split())
     if words < MIN_WORDS:
@@ -767,9 +763,17 @@ def on_stop(payload):
     rid = new_id()
     with open(os.path.join(OUT_DIR, rid + ".txt"), "w", encoding="utf-8") as fh:
         fh.write(raw)
-    write_json(os.path.join(OUT_DIR, rid + ".json"),
-               {"id": rid, "kind": "reply", "created": time.time(), "status": "rendering",
-                "audio": rid + ".mp3", **session_fields(payload)})
+    entry = {"id": rid, "kind": "reply", "created": time.time(), "status": "rendering",
+             "audio": rid + ".mp3", **session_fields(payload)}
+    if not voice_on():
+        # Voice off: the row still shows, but nothing is rewritten or voiced until play is tapped on
+        # the page (POST /api/voice/now runs --render-reply then). The .txt waits for that.
+        entry.update(status="text", title=first_sentence(speakable(raw), 60))
+        write_json(os.path.join(OUT_DIR, rid + ".json"), entry)
+        log(f"voice is off: {rid} is text only until asked for")
+        prune()  # no render child runs while off, and the week's pruning happens after one
+        return
+    write_json(os.path.join(OUT_DIR, rid + ".json"), entry)
     spawn("--render-reply", rid)
     if FOOTER_BADGE:
         print(json.dumps({"systemMessage": "reply-audio latest"}))

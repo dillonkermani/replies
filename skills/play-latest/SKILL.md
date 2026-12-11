@@ -34,7 +34,8 @@ It prints `{"ok", "state", "title", "opened", "local"}` (or `{"ok": false, "erro
    - `gone`: a newer play request replaced it, or the page server stopped answering. Say so and
      suggest running it again.
    - `error`: say what it says. No spoken reply yet means the chat's replies were all short (about
-     60 spoken words or more get audio) or voice is switched off on the page.
+     60 spoken words or more get audio). With voice switched off on the page, the newest reply is
+     voiced on this request, so the result is usually `queued` and it plays once ready.
 
 The page that plays it is the first one showing on a screen, which may be the phone if it's open
 and unlocked. Hidden tabs never take it. Never kill or restart a running server from this skill.
