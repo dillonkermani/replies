@@ -823,6 +823,7 @@ class VoiceSwitch(unittest.TestCase):
             self.assertEqual(server.voice_now(rid), (200, {"status": "rendering"}))
             self.assertEqual(server.voice_now(rid), (200, {"status": "rendering"}))  # a second tap: no second render
         popen.assert_called_once()
+        self.assertEqual(popen.call_args.kwargs["env"]["REPLIES_MODEL"], server.map_model())
         argv = popen.call_args[0][0]
         self.assertEqual(argv[-2:], ["--render-reply", rid])
         self.assertEqual(os.path.basename(argv[-3]), "reply-audio.py")
@@ -830,6 +831,7 @@ class VoiceSwitch(unittest.TestCase):
         self.assertEqual(json.load(open(os.path.join(self.out, rid + ".json")))["status"], "rendering")
         # The child it starts is the same render a voiced reply gets: rewrite, voice, ready.
         with mock.patch.object(hook, "ask_claude", return_value="Spoken title\n\nSpoken body here."), \
+                mock.patch.object(hook, "STYLE_FILE", os.path.join(self.tmp.name, "style.json")), \
                 mock.patch.object(hook, "render_timed", return_value=None), \
                 mock.patch.object(hook, "plan_visuals", return_value=[]), \
                 mock.patch.object(hook, "plan_brief", return_value=None):
@@ -866,7 +868,8 @@ class VoiceSwitch(unittest.TestCase):
         rid = self.text_entry()
         code, out = server.reply_brief(rid)
         self.assertEqual(code, 200)
-        self.assertTrue(out["written"] and out["final"])
+        self.assertTrue(out["written"])
+        self.assertFalse(out["final"])  # an open card keeps asking, so it shows the brief once voiced
         self.assertIn("a long written reply", out["text"])
 
     def test_off_entries_older_than_a_week_are_still_pruned(self):

@@ -1504,7 +1504,7 @@ def reply_brief(entry_id):
                 written = fh.read()
         except OSError:
             written = ""
-        return 200, {"brief": None, "checked": ticked, "text": written, "written": True, "final": True}
+        return 200, {"brief": None, "checked": ticked, "text": written, "written": True, "final": False}
     return 200, {"brief": brief, "checked": ticked, "text": e.get("script") if isinstance(e.get("script"), str) else "",
                  "final": "visuals" in e or e.get("status") == "failed"}
 
@@ -4149,8 +4149,9 @@ def voice_now(entry_id):
             return 410, {"error": "This reply's text is gone, so it can't be voiced."}
         write_json(path, {**e, "status": "rendering"})
         try:
+            # The model the user set: setup.py starts this server without REPLIES_MODEL (see map_model).
             subprocess.Popen([sys.executable, "-I", HOOK, "--render-reply", entry_id],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             env=dict(os.environ, REPLIES_MODEL=map_model()), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             write_json(path, e)
@@ -5936,7 +5937,7 @@ function setWant(w){if(!w&&!wantPlay)return;wantPlay=w;wantTry=0;if(w&&!wantTick
 function voiceNow(id,label){const e=data.entries.find(x=>x.id===id);if(!e||e.status!=='text')return;
   e.status='rendering';setWant({key:id,label});unlockAudio();render();
   post('/api/voice/now',JSON.stringify({id}),{'Content-Type':'application/json'}).then(r=>{if(!r.ok)throw 0})
-    .catch(()=>{if(e.status==='rendering')e.status='text';if(wantPlay&&wantPlay.key===id)setWant(null);render()})}
+    .catch(()=>{if(e.status==='rendering')e.status='text';if(wantPlay&&wantPlay.key===id)setWant(null);render();mkSay('Couldn’t voice this reply. Try again.')})}
 function tryWant(){if(!wantPlay)return;const id=wantPlay.key.split('#')[0],b=[...document.querySelectorAll('.play[data-key]')].find(x=>x.dataset.key===wantPlay.key);
   if(!data.entries.some(e=>e.id===id)||b&&b.disabled){setWant(null);return}  // pruned, or its audio failed
   if(!b){if(conv&&!conv.ready)return;setWant(null);return}  // its view was left (another chat or filter): nothing on screen would show it; a chat still loading keeps it
