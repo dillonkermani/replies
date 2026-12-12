@@ -18,6 +18,12 @@
   75%{transform:translate(calc(var(--dva,0)*.6px),calc(var(--dva,0)*.9px)) rotate(calc(var(--dva,0)*.6deg))}
   100%{transform:translate(0,0) rotate(0)}}
 html.dv-open,html.dv-open body{overflow:hidden}
+/* Under the full-screen view the page is covered: it isn't painted, and its animations (the theme's drifting
+   background and sheen, pulses, shimmers) stop, so the view's canvas, blurred behind a card, isn't redrawn
+   with them every frame. Its layout and scroll stay as they were for when the view closes. */
+html.dv-open body>:not(#dive),html.dv-open body::before,html.dv-open body::after{visibility:hidden}
+html.dv-open body>:not(#dive),html.dv-open body>:not(#dive) *,html.dv-open body>:not(#dive) *::before,html.dv-open body>:not(#dive) *::after,
+html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!important}
 #dive{--dv-acc:#5aa9ff;--dv-dec:#ffc857;position:fixed;inset:0;z-index:2147483000;background:var(--m-bg,#0b0f17);color:var(--m-ink,#eef2f8);overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
 #dive[hidden]{display:none}
@@ -635,11 +641,14 @@ stReset();ST.hold={};ST.haptics=[];
 // which renderer draws the page (Canvas 2D rides on it): the E2E holds a GPU to tighter frame times
 ST.gpu=(()=>{try{const c=document.createElement('canvas').getContext('webgl'),e=c&&c.getExtension('WEBGL_debug_renderer_info'),r=e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'';
   const l=c&&c.getExtension('WEBGL_lose_context');if(l)l.loseContext();return String(r||'')}catch(_){return''}})();
+// drawn in software (no GPU): the depth-of-field blur behind a card is left out from the start (see pace)
+// and its canvases start at no more than 1.5 pixels per CSS pixel (a 3x phone screen is 3 million pixels a canvas)
+const SOFT_GL=/SwiftShader|llvmpipe|softpipe|Software/i.test(ST.gpu),SOFT_DPR=1;
 // where a card is drawn: a map's cards glide to a new layout, so their drawn place (px, py) trails their place (x, y)
 const PX=n=>n.px??n.x,PY=n=>n.py??n.y;
 function screenRect(n){const v=view(),z=G.cam.z,r=stage.getBoundingClientRect();
   return{x:r.left+(PX(n)-n.w/2-G.cam.x)*z+v.cx,y:r.top+(PY(n)-n.h/2-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z}}
-window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
+window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{nodof:G?!!G.nodof:SOFT_GL,t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
     focus:G&&G.steps[G.fi]?G.steps[G.fi].id:null,cam:G?G.map?G.map.R.cam:G.cam:null,canvas:{w:cv.width,h:cv.height,css:cv.clientWidth,cssH:cv.clientHeight},gate:G&&G.gate?G.gate.node.id:null}))),
   luma:()=>{if(!G)return null;let b='';const out=G.luma.map(f=>{let x='';for(let i=0;i<f.l.length;i+=4096)x+=String.fromCharCode.apply(null,f.l.subarray(i,i+4096));b+=x;return[f.t,f.w,f.h]});return{frames:out,b64:btoa(b)}},
   nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h,ref:n.ref,al:n.al,st:n.st,layer:n.layer,unb:n.unb,crit:!!n.crit})):[],
@@ -721,7 +730,7 @@ async function launch(e,btn){if(G)return;
 
 function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],chunks:[],chunkOf:[],wordK:-1,chunkK:-1,nodes:[],edges:[],steps:[],fi:0,cur:0,gates:[],
     dec:{},todo:[],gate:null,oc:0,cam:{x:0,y:0,z:1},tgt:null,follow:true,paused:false,inputTs:[],raf:0,lastNow:0,sync:loadNum('replies-dive-sync',0),
-    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,rep:[],gen:0,dirty:true,still:0,
+    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,nodof:SOFT_GL,rep:[],gen:0,dirty:true,still:0,
     dash:0,hover:null,ptrs:new Map(),drag:null,pinch:null,summary:false,pad:{},safe:{l:0,t:0,r:1,b:1},player:null,textK:T.v.text,map:null,moved:false,refit:null},o)}
 // a reply's dive and a map share the drawing, camera and tools; only these differ
 function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
@@ -2050,12 +2059,17 @@ function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matc
   G.rot=!G.map&&portrait&&coarse&&ST.orient!=='locked';
   if(G.rot){stage.style.width=innerHeight+'px';stage.style.height=innerWidth+'px';stage.style.transform='rotate(90deg) translateY(-100%)'}
   else stage.style.cssText='';
-  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
-  G.dpr=d;ST.dpr=d;cv.width=fx.width=Math.round(W*d);cv.height=fx.height=Math.round(Hh*d);G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
+  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,SOFT_GL?SOFT_DPR:3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
+  G.dpr=d;ST.dpr=d;const cw=Math.round(W*d),ch=Math.round(Hh*d);
+  if(cv.width!==cw||cv.height!==ch){cv.width=fx.width=cw;cv.height=fx.height=ch}   // the same size keeps its bitmaps (a map opened in place)
+  G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
 addEventListener('resize',()=>{if(G){fitTools();layout();mapResize()}});
 // a repaint is paid for in pixels: when repaints keep running under ~40 fps (a slow machine, a
 // software renderer), draw at a lower resolution, in steps, but never under one pixel per CSS pixel
+// a renderer that can't keep up first loses the depth-of-field blur behind a card (a full-screen filter, redone on
+// every frame the canvas changes), then steps down its resolution
 function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice().sort((a,b)=>a-b)[r.length>>1];r.length=0;
+  if(m>24&&!G.nodof&&G.map){G.nodof=true;cv.classList.remove('dv-dof');return}
   if(m>24&&G.dpr>1.01){G.q*=Math.max(.5,Math.min(.85,Math.sqrt(16/m)));ST.q=G.q;layout()}}
 // the free part of the screen: under the top bar, above the caption or the decision panel
 function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row=H.top.offsetTop+H.top.offsetHeight;
@@ -2405,7 +2419,7 @@ function rChain(n){const R=G.map.R,up=new Map(),down=new Map();
 // an element on the front canvas stays sharp until it has faded back
 function rLayers(fi,fg,he){const t=performance.now()+760,M=G.map;
   for(const arr of [[M.items.values(),fi],[M.groups,fg],[M.R.edges,he]])for(const o of arr[0]){const f=arr[1].has(o);if(o.frontT&&!f)o.frontUntil=t;o.frontT=f}
-  cv.classList.toggle('dv-dof',!!(M.R.focus||M.R.fgroup))}
+  cv.classList.toggle('dv-dof',!G.nodof&&!!(M.R.focus||M.R.fgroup))}
 // how strongly each thing shows: a focus and its chain, a group, a tour step, or a filter's matches; the rest steps back
 function rRel(dur){const M=G.map,R=M.R,f=R.focus,fg=R.fgroup,t=M.tour&&M.tour.steps[M.tour.i],fi=new Set(),fgs=new Set(),he=new Set();
   if(f){const {up,down}=rChain(f),rel=new Set([f]);
@@ -2443,9 +2457,15 @@ function rStep(d){const R=G.map.R,ring=R.ring;if(!ring.length)return;
 function rIntro(){const M=G.map,R=M.R,n=R.ring.length,per=Math.min(26,900/Math.max(1,n));
   R.groupsV.forEach((g,i)=>{g.tSpoke=420+i*110;g.tLabel=g.tSpoke+380});
   R.ring.forEach((x,k)=>{x.tFan=1000+k*per;x.tNode=x.tFan+300;x.tLabel=x.tFan+360});
-  R.tEdges=1000+n*per+420;R.introEnd=R.tEdges+520;R.introT0=performance.now();R.introDone=false;if(calm())rIntroEnd()}
+  R.tEdges=1000+n*per+420;R.introEnd=R.tEdges+520;R.introK=1;
+  // the brain's ring, and a chat's map opened in its place, open in at most INTRO_QUICK_MS, whatever their size:
+  // the same opening, every start and length scaled down, so stepping through chats never waits on it
+  if(M.brain||M.up){const k=Math.min(1,INTRO_QUICK_MS/R.introEnd);R.introK=k;R.introEnd*=k;R.tEdges*=k;
+    for(const g of R.groupsV){g.tSpoke*=k;g.tLabel*=k}for(const x of R.ring){x.tFan*=k;x.tNode*=k;x.tLabel*=k}}
+  R.introT0=performance.now();R.introDone=false;if(calm())rIntroEnd()}
+const INTRO_QUICK_MS=700;
 function rIntroEnd(){const M=G.map,R=M.R;if(R.introDone)return;R.introDone=true;ST.introDone=performance.now()-ST.launchAt;if(M.ring)M.ring.t0=performance.now();G.dirty=true}
-const ip=(start,dur)=>{const R=G.map.R;return R.introDone?1:smo((performance.now()-R.introT0-start)/dur)};
+const ip=(start,dur)=>{const R=G.map.R;return R.introDone?1:smo((performance.now()-R.introT0-start)/(dur*(R.introK||1)))};
 // what's under a point: a node (or its label), a group (its node or title), or the sector it lies in
 function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e9;
   for(const n of R.ring){const dx=x-n.sx,dy=y-n.sy,d=Math.hypot(dx,dy);if(d<bd){bd=d;best=n}if(n===R.focus)continue;
@@ -2668,7 +2688,7 @@ H.card.addEventListener('click',async ev=>{const b=ev.target.closest('.dv-btn');
 // its answers unseen), and kept here; the ring itself is polled with its ETag and only while the tab is shown.
 // The ring is drawn by the map's own renderer (a map with one group whose sector isn't drawn), so the per-zoom
 // label bitmaps, the dirty-only repaint and pace()'s resolution steps are the same.
-const BRAIN_POLL_MS=10000,BRAIN_KEEP=12,BRAIN_FRESH_MS=15000,KEYRE=/^[0-9a-f-]{8,36}$/;
+const BRAIN_POLL_MS=10000,BRAIN_KEEP=12,BRAIN_FRESH_MS=15000,KEYRE=/^[0-9a-f]{8}(?:-[0-9]{1,3})?$/;
 const BR={data:null,tag:'',sig:'',cache:new Map(),inflight:new Map(),making:new Set(),loading:null};
 const brainRows=()=>BR.data?BR.data.chats:[];
 function brainClean(j){if(!j||!Array.isArray(j.chats))return null;const bool=v=>v===true,int=v=>Number.isInteger(v)&&v>0?v:0;
@@ -2786,7 +2806,7 @@ async function brainGoMap(name,up,from){const me=G;if(!MAPNAME.test(name||''))re
 // a map shown in place of what is open (the ring, or another map), with a way back up: the same full screen, a fresh state
 function mapInPlace(name,m,up,from,stale){const old=G;if(!old)return;flushPend();if(old.map){clearInterval(old.map.poll);clearInterval(old.map.npoll)}cancelAnimationFrame(old.raf);
   brainHistory(false,true);
-  G=blankG({e:null,btn:old.btn,ac:null,q:old.q,map:mapState(name)});const me=G;G.map.up=up||'';G.map.from=from||'';
+  G=blankG({e:null,btn:old.btn,ac:null,q:old.q,nodof:old.nodof,map:mapState(name)});const me=G;G.map.up=up||'';G.map.from=from||'';
   applyMapLook();setMode(true);setHashMap(name);brainHashOn();H.title.textContent=m&&strv(m.title)||'Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';
   layout();paintTools();dv.focus({preventScroll:true});G.raf=requestAnimationFrame(frame);
   if(!m||!Array.isArray(m.groups))m={title:'Map not found',summary:`There is no map called “${name}” on this Mac.`,groups:[]};
@@ -2800,7 +2820,7 @@ function brainHashOn(){if(!hashBrain())try{history.replaceState(history.state,''
 async function brainShow(focus,btn){const fresh=!G,old=G;
   if(fresh){if(typeof audio!=='undefined'&&!audio.paused)audio.pause();stReset();ST.launchAt=performance.now();dv.hidden=false;document.documentElement.classList.add('dv-open')}
   else{flushPend();if(old.map){clearInterval(old.map.poll);clearInterval(old.map.npoll)}cancelAnimationFrame(old.raf);brainHistory(false,true)}
-  G=blankG({e:null,btn:old?old.btn:btn,ac:null,q:old?old.q:1,map:Object.assign(mapState(''),{brain:true})});const me=G;
+  G=blankG({e:null,btn:old?old.btn:btn,ac:null,q:old?old.q:1,nodof:old?old.nodof:SOFT_GL,map:Object.assign(mapState(''),{brain:true})});const me=G;
   applyMapLook();setMode(true);setHashMap('');brainHashOn();PR.el.hidden=true;H.title.textContent='Your chats';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;
   dv.classList.remove('dv-gating');fitTools();
   if(fresh){H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap a chat to choose it, tap it again to open its map · drag to explore · pinch to zoom'

@@ -1186,7 +1186,8 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(links, [["https://example.com/quote", "_blank", "noopener noreferrer", "The quote ↗"]])
         self.assertTrue(page.locator(".dv-mpa").is_hidden(), "nothing comes first")
         self.assertIn("Book the electrician", page.inner_text(".dv-mpu"), "what it holds up")
-        self.assertTrue(page.evaluate("__dive.map().dof"), "the rest of the map steps back")
+        # the rest of the map steps back, behind a blur unless the renderer has left it out (software, or too slow for it)
+        self.assertEqual(page.evaluate("__dive.map().dof"), not page.evaluate("__dive.stats().nodof"))
         # the card follows the arrow keys round the ring; "Waits for" jumps to the item that comes first
         page.keyboard.press("ArrowRight")
         wait_js(page, "__dive.map().panel==='sparky'&&document.querySelector('.dv-mpt').textContent==='Book the electrician'", 3000)
