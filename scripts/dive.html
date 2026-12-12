@@ -2777,7 +2777,7 @@ function brainHook(){const M=G.map,rs=brainRows(),need=rs.filter(r=>r.need||r.as
   if(HK.el.offsetHeight!==HK.h){HK.h=HK.el.offsetHeight;computeSafe()}}
 // a chosen chat's card (the group card's place and look): what it is doing, what waits, Open, the chats it shares
 // work with, and its earlier maps
-function brainCard(n,delay){const M=G.map,r=n.row,el=GC;if(!r)return;M.gpanel=n;hideOffer();brainHistory(false,true);
+function brainCard(n,delay){const M=G.map,r=n.row,el=GC;if(!r)return;const same=M.gpanel===n&&!el.el.hidden&&el.el.classList.contains('dv-open');M.gpanel=n;hideOffer();brainHistory(false,true);
   if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}if(!T.panel.hidden)showTune(false);
   el.el.style.setProperty('--dv-tone',brainCol(r));el.g.textContent=brainState(r);el.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;el.t.textContent=r.title;
   el.r.replaceChildren(...(r.need?[mk('span','dv-bn',String(r.need))]:[]),r.status||brainState(r).toLowerCase());
@@ -2789,7 +2789,7 @@ function brainCard(n,delay){const M=G.map,r=n.row,el=GC;if(!r)return;M.gpanel=n;
   const items=[oli];if(r.page)items.push(row('',{bp:r.page},'Open the chat','conversation')[0]);
   for(const s of r.shared){const o=M.rows.get(s.chat);if(o)items.push(row('',{ref:s.chat},o.title,'shares '+s.via)[0])}
   if(r.history.length){const h=mk('li','dv-bhh','History');items.push(h,...r.history.map(x=>row('',{bh:x.name,bc:r.key},x.title,fmtWhen(x.updated))[0]))}
-  el.l.replaceChildren(...items);el.el.scrollTop=0;reveal(el.el,true,delay);H.help.classList.add('gone');brainPeek(n);G.dirty=true;
+  el.l.replaceChildren(...items);if(!same){el.el.scrollTop=0;reveal(el.el,true,delay)}/* the same chat's card (Making its map…) changes in place */H.help.classList.add('gone');brainPeek(n);G.dirty=true;
   // the chats it shares work with stay in sight, sharp, beside it
   for(const s of r.shared){const o=M.items.get(s.chat);if(o&&o.vis){o.hot=true;o.frontT=true;tween(o,'lit',1,620)}}}
 GC.l.addEventListener('click',ev=>{const b=ev.target.closest('button[data-bo],button[data-bp],button[data-bh]'),M=G&&G.map;if(!b||!M)return;G.inputTs.push(ev.timeStamp);
