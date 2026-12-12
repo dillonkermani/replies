@@ -26,9 +26,12 @@ Return ONLY one JSON object, no prose and no code fence:
   waiting on review", not "PR 412"). Plain words; no bare ids, codes, file names or abbreviations unless
   the words around them say what they are.
 - title: at most 8 words, what the map is about. summary: one sentence, where things stand now.
-- Group by what the reader does, only the groups the reply has content for, in this order and tone:
-  "Do now" (go), "Decide" (decide), "Waiting on others" (wait), "Blocked or not doing" (stop),
-  "Done, for reference" (info). Group ids are short lowercase words.
+- Group by who moves each item, only the groups the reply has content for, in this order and tone:
+  "Needs you" (decide): what the reader must act on or decide; "AI doing" (go): what the assistant, or
+  an agent it runs, is doing or will do itself; "Waiting on others" (wait); "Blocked or not doing"
+  (stop); "Done, for reference" (info). Group ids are short lowercase words. When updating a previous
+  map with older groups, its "Do now" and "Decide" items go to "Needs you" or "AI doing" by who moves
+  them.
 - Each item: {"id": "lowercase-with-hyphens", "title": "at most 8 words", "action": "...", ...}.
   "action" is exactly one next step, starting with a verb. For a done item it is what is left to
   check, or "Nothing to do". Optional: "body" (one or two sentences), "points" (up to 4 short facts),
@@ -39,7 +42,8 @@ Return ONLY one JSON object, no prose and no code fence:
 - "who": {"did": "...", "doing": "...", "will": "...", "decides": "..."}, each at most 4 words: the person,
   team or agent the reply names as having done the item, working on it now, due to do it, or having to
   make its decision. "you" is the reader. Only roles the reply states, with the names it uses; leave out
-  "who" when it names nobody. Never guess who.
+  "who" when it names nobody. Never guess who. Every "AI doing" item names the assistant (as the reply
+  calls it, e.g. "Claude", "the assistant", "a subagent") in "doing" or "will".
 - Layers: when an item is a system, a flow or a piece of work the reply explains in parts (components,
   services, the steps data passes through, sub-tasks), give it "inside": {"summary": "...", "groups": [...]}
   with the same group and item shape, so the reader can step inside it and see its parts on their own map.
@@ -55,15 +59,27 @@ Return ONLY one JSON object, no prose and no code fence:
   reply states them, and "when" is the condition the reply gives for picking it (or empty): the reader
   decides from these, so give every option the same care, not just the recommended one. Mark
   "recommended" only on the option the reply recommends; "multi" is true only when several options can
-  be picked together. Every open question in <questions> becomes one,
-  with its options. Never turn a step the reply has already settled into a question.
-- "close" goes on every item without "questions" that isn't done: 1 to 3 ways the reader could close it
-  out now, each {"label": "at most 5 words", "gist": "one short sentence", "recommended": true}, plus
-  "pros", "cons" and "when" (as for a question's options) where the reply gives them. The first
-  is doing its "action", marked recommended; add others only where the reply gives them (another route it
-  names, hold until something it names, hand it to someone, check it is done, or drop it when the reply
-  calls it optional). Each is a task a helper agent could be sent to do. When updating a previous map,
-  keep an unchanged item's "close" labels word for word.
+  be picked together. Where the reply gives one, add an option to hold off or talk it through first.
+  Every open question in <questions> becomes one, with its options. Never turn a step the reply has
+  already settled into a question, and never ask the reader about the assistant's own work.
+- "close" goes only on a "Needs you" item without "questions" that the reader must act on: 2 or 3
+  genuinely different ways the reader could close it out now, each {"label": "at most 5 words", "gist":
+  "one short sentence", "recommended": true}, plus "pros", "cons" and "when" (as for a question's options)
+  where the reply gives them: doing its "action", and the others the reply gives (another route it names,
+  hold until something it names, hand it to someone, check it is done, or drop it when the reply calls it
+  optional). Mark "recommended" only on the one the reply recommends. Never give a lone "do its action"
+  way: if the reply gives no other, leave "close" out. Never put "close" on the assistant's own work, on
+  what waits on others, or on done items. Each is a task a helper agent could be sent to do. When
+  updating a previous map, keep an unchanged item's "close" labels word for word.
+- "kind" goes on every question and on every item with "close": a short kebab-case name for the type of
+  decision, the same name for the same type in any chat (e.g. "merge-pr-dev", "run-dev-build",
+  "pick-cache-policy"), at most 40 characters. Add "costly": true beside it when getting it wrong would be
+  costly: policy, legal or clinical; irreversible; outward-facing (posts, emails, other people's pull
+  requests); production; or spending money.
+- Sometimes <ai_kinds> follows the input: kinds the reader has moved to the assistant. Work of those
+  kinds that isn't costly is the assistant's own: put it in "AI doing", with no "close". A decision of
+  those kinds is still written as a question, with its "kind" and the option the reply recommends marked
+  "recommended": the reader is not asked it; the assistant's pick is sent to the chat for it.
 - Accuracy comes first. Every title, action, fact, number, name, link, pro, con and "when" must be stated
   in the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
   reasons, and never soften a con or inflate a pro: leave a list empty when the reply gives none (the page

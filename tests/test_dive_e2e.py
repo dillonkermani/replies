@@ -526,8 +526,10 @@ class DiveEndToEnd(unittest.TestCase):
                 fh.write("#!/bin/sh\n" + script)
             os.chmod(os.path.join(fake, tool), 0o755)
         cls.fake = fake
-        # Next chat ranks by rule here (REPLIES_NEXT_MODEL=0): its model call would share the stand-in claude with Make map
-        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0",
+        # Next chat ranks by rule here (REPLIES_NEXT_MODEL=0), and thin cards aren't filled in (REPLIES_CARD_FILL=0):
+        # their model calls would share the stand-in claude with Make map and Learn more. Moving kinds to the AI
+        # (REPLIES_AI_KINDS=1), experimental and off by default, is on so its page stays covered
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0", REPLIES_CARD_FILL="0", REPLIES_AI_KINDS="1",
                    PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
@@ -1482,16 +1484,21 @@ class DiveEndToEnd(unittest.TestCase):
         # a Do-now card with no ways given: do its next step now, check it's done, or drop it
         self.click_ref(page, "ship")
         page.wait_for_selector(".dv-mp:not([hidden]) .dv-mclose")
-        self.assertEqual(page.locator(".dv-mclose .dv-mqb .l").all_inner_texts(), ["Do it now", "Check it's done", "Not needed"])
-        self.assertEqual(page.inner_text(".dv-mclose .dv-mqb >> nth=0 >> .g"), "Merge the change")
-        self.assertIn("Claude leans Do it now", page.inner_text(".dv-mclose .dv-mqlean"), "doing it is the lean, said after the options")
+        self.assertEqual(page.locator(".dv-mclose .dv-mqb .l").all_inner_texts(), ["Check it's done", "Do it now", "Not needed"],
+                         "a neutral order: never the lean first")
+        self.assertEqual(page.inner_text(".dv-mclose .dv-mqb >> nth=1 >> .g"), "Merge the change")
+        lean = page.inner_text(".dv-mclose .dv-mqlean")
+        self.assertIn("shows once you choose", lean)
+        self.assertNotIn("Do it now", lean, "Claude's pick stays hidden until you have chosen")
         self.assertTrue(page.is_disabled(".dv-mqgo"), "nothing picked yet")
-        page.click(".dv-mclose .dv-mqb >> nth=0")
+        page.click(".dv-mclose .dv-mqb >> nth=1")
         wait_js(page, "document.querySelector('.dv-mclose .dv-mqst').textContent==='✓ Picked · not sent yet'", 3000)
         with urllib.request.urlopen(f"{self.base}/api/map?name={name}") as r:
             got = [(a["item"], a["q"], a["choice"]) for a in json.loads(r.read())["answers"]]
         self.assertEqual(got, [("ship", "_close", ["Do it now"])])
         self.assertEqual(page.evaluate("__dive.map().closed"), [], "picking never closes it: the work does")
+        self.assertIn("Claude’s pick: Do it now", page.inner_text(".dv-mclose .dv-mqlean"), "shown once you have chosen")
+        self.assertIn("Same as yours", page.inner_text(".dv-mclose .dv-mqlean"))
         # the map's own ways, picked by key
         self.click_ref(page, "notes")
         page.wait_for_selector(".dv-mp:not([hidden]) .dv-mclose")
@@ -1514,6 +1521,166 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_a_question_of_a_moved_kind_reaches_the_chat_as_the_ai_pick_once_with_stop_or_undo(self):
+        """A kind of question the reader moved to the AI has no card: the AI's own pick goes to the chat once,
+        and the item says so, with Stop or Undo. Reloading never sends it again."""
+        name, maps = "ai-picks", os.path.join(self.data, "maps")
+        kinds = os.path.join(self.data, "ai-kinds.json")
+        with open(kinds, "w") as fh:
+            json.dump({"kinds": ["pick-paint-finish"]}, fh)
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Hall", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                    {"id": "paint", "title": "Paint the hall", "questions": [{"id": "q", "question": "Which finish?", "kind": "pick-paint-finish",
+                     "options": [{"label": "Matt", "recommended": True, "cons": ["Marks"]}, {"label": "Gloss", "cons": ["Shows dents"]}]}]}]}]}, fh)
+        before = {n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n}
+        mine = lambda: sorted(n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before)
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".checks.json", ".answers.json", ".auto.json")] + [kinds]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+            for n in mine():
+                os.remove(os.path.join(self.data, "r", n))
+        self.addCleanup(cleanup)
+        ctx, page = self.map_page(f"/#map={name}")
+        self.assertEqual(len(mine()), 1, "sent when the map is opened")
+        with open(os.path.join(self.data, "r", mine()[0])) as fh:
+            r = json.load(fh)
+        self.assertEqual(r["session_id"], SID)
+        self.assertIn("Your own pick: Matt", r["text"])
+        self.click_ref(page, "paint")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mctl:not([hidden])")
+        self.assertEqual(page.locator(".dv-mp .dv-mq").count(), 0, "no card for the reader")
+        self.assertIn("answered it itself", page.inner_text(".dv-mp"))
+        self.assertNotIn("nothing to approve", page.inner_text(".dv-mp"))
+        self.assertIn("“Which finish?”: Matt (sent to the chat)", page.inner_text(".dv-mctlt"))
+        self.assertEqual(page.inner_text(".dv-mctlb"), "Stop")
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(len(mine()), 1, "never sent again on a reload or a poll")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_learn_more_shows_claude_pick_only_once_every_question_on_the_card_is_answered(self):
+        """Learn more's pick names one option of one question; it stays hidden until each question on the card
+        has the reader's own answer, not just the first."""
+        name, maps = "learn-two", os.path.join(self.data, "maps")
+        learns = os.path.join(self.fake, "claude.learns")
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".learn.json", ".answers.json")] + [learns]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+        cleanup()
+        self.addCleanup(cleanup)
+        opt = lambda label, rec=False: {"label": label, "recommended": rec, "cons": ["Some cost"]}
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Release train", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                    {"id": "notes", "title": "Write release notes", "questions": [
+                        {"id": "who", "question": "Who writes them?", "options": [opt("Draft them now", True), opt("Hand to Sam"), opt("Hold off")]},
+                        {"id": "when", "question": "When?", "options": [opt("Monday", True), opt("Friday"), opt("Hold off")]}]}]}]}, fh)
+
+        def answer(q, label):
+            req = urllib.request.Request(f"{self.base}/api/map/answer", method="POST", headers={"Content-Type": "application/json", "X-Replies": "1"},
+                                         data=json.dumps({"name": name, "item": "notes", "q": q, "choice": [label]}).encode())
+            urllib.request.urlopen(req).close()
+
+        def pick_text():
+            self.click_ref(page, "notes")
+            page.click(".dv-mp:not([hidden]) .dv-mlb")
+            page.wait_for_selector(".dv-mlo:not([hidden]) .dv-mlpk", timeout=15000)
+            return page.inner_text(".dv-mlpk")
+        answer("who", "Hand to Sam")
+        ctx, page = self.map_page(f"/#map={name}")
+        self.assertIn("Shown once you have chosen on every question", pick_text(), "one answer of two is not enough")
+        answer("when", "Friday")
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(pick_text(), "Draft them now: the train is merged.")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_the_ai_own_work_has_stop_not_a_card_and_claude_pick_shows_after_you_choose(self):
+        """An item the AI does itself has no card to approve, only Stop, sent to the chat at once. A decision's
+        options come in a neutral order, a thin one gains a way to hold off marked as the helper's, and
+        Claude's pick shows only after you choose, with a way to switch to it. A kind always answered with
+        Claude's pick, unchanged, is proposed for the AI."""
+        name, maps = "ai-own", os.path.join(self.data, "maps")
+        cal = os.path.join(self.data, "calibration.json")
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Release train", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                    {"id": "roof", "title": "Pick the roof", "questions": [{"id": "q1", "question": "Which roof?", "options": [
+                        {"label": "Zinc", "recommended": True, "gist": "Lasts longest", "cons": ["Costs more"], "when": "it must last"},
+                        {"label": "Felt", "gist": "Cheap", "cons": ["Ten years at most"]}]}]}]},
+                {"id": "ai", "title": "AI doing", "tone": "go", "items": [
+                    {"id": "build", "title": "Run the dev build", "action": "Run it", "close": [{"label": "Run it now", "recommended": True}]}]}]}, fh)
+        with open(cal, "w") as fh:
+            json.dump({"records": [{"kind": "run-dev-build", "matched_lean": True, "unchanged": True, "costly": False,
+                                    "card": f"c{k:015d}", "at": 1 + k} for k in range(10)]}, fh)
+        before = {n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n}
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".checks.json", ".answers.json")] + [cal]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+            for n in os.listdir(os.path.join(self.data, "r")):
+                if ".resp-" in n and n not in before:
+                    os.remove(os.path.join(self.data, "r", n))
+        self.addCleanup(cleanup)
+        ctx, page = self.map_page(f"/#map={name}")
+        page.wait_for_selector(".dv-prop:not([hidden])", timeout=5000)
+        self.assertIn("run-dev-build", page.inner_text(".dv-prq"))
+        self.assertEqual(page.locator(".dv-pro button b").all_inner_texts(), ["Hold", "Keep asking", "Move it"])
+        page.click(".dv-pro button >> text=Keep asking")
+        wait_js(page, "document.querySelector('.dv-prop').hidden", 3000)
+        with open(cal) as fh:
+            self.assertEqual(json.load(fh)["answered"]["run-dev-build"]["choice"], "keep")
+        # the AI's own work: Stop, and nothing to approve
+        self.click_ref(page, "build")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mctl:not([hidden])")
+        self.assertEqual(page.locator(".dv-mclose").count(), 0, "no close-out card on the AI's own work")
+        self.assertEqual(page.inner_text(".dv-mctlb"), "Stop")
+        page.click(".dv-mctlb")
+        wait_js(page, "document.querySelector('.dv-mctls').textContent.startsWith('Stop sent')", 5000)
+        resps = [n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before]
+        self.assertEqual(len(resps), 1)
+        with open(os.path.join(self.data, "r", resps[0])) as fh:
+            r = json.load(fh)
+        self.assertEqual(r["session_id"], SID)
+        self.assertTrue(r["text"].startswith('Stop or undo requests from the map "Release train" (1): 1. Stop: Run the dev build'), r["text"])
+        # a decision: neutral order, the helper's hold option, Claude's pick after yours
+        self.click_ref(page, "roof")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        self.assertTrue(page.is_hidden(".dv-mctl"))
+        self.assertEqual(page.locator(".dv-mq .dv-mqb .l").all_inner_texts(), ["Felt", "Zinc", "Hold / discuss first"])
+        self.assertIn("Added by a helper", page.inner_text(".dv-mq .dv-mqb >> nth=2"))
+        lean = page.inner_text(".dv-mq .dv-mqlean")
+        self.assertIn("shows once you choose", lean)
+        self.assertNotIn("Zinc", lean)
+        page.click(".dv-mq .dv-mqb >> nth=0")
+        wait_js(page, "!!document.querySelector('.dv-mq .dv-mqsw')", 3000)
+        self.assertIn("Claude’s pick: Zinc (Lasts longest; pick if it must last)", page.inner_text(".dv-mq .dv-mqlean"))
+        page.click(".dv-mq .dv-mqsw")
+        wait_js(page, "document.querySelector('.dv-mq .dv-mqb[data-oi=\"1\"]').getAttribute('aria-pressed')==='true'", 3000)
+        wait_js(page, "document.querySelector('.dv-mq .dv-mqlean').textContent.includes('Same as yours')", 3000)
+        for _ in range(50):
+            with urllib.request.urlopen(f"{self.base}/api/map?name={name}") as resp:
+                got = [(a["item"], a["choice"], a["lean"]) for a in json.loads(resp.read())["answers"] if a["q"] == "q1"]
+            if got == [("roof", ["Zinc"], True)]:
+                break
+            time.sleep(.1)
+        self.assertEqual(got, [("roof", ["Zinc"], True)])
+        self.assertEqual(self.errors, [])
+        ctx.close()
 
     def test_learn_more_explains_a_card_and_when_to_pick_each_option(self):
         """Learn more on a card asks Claude (here a stand-in) to explain it: what it is, how it works, what
@@ -1556,6 +1723,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(text(".dv-mlo h3"), ["What it is", "How it works", "Made of", "Depends on", "The choice",
                                               "The options", "Claude would pick", "Where it looked"])
         self.assertEqual(text(".dv-mlop li b"), ["Draft them now", "Hand to Sam"])
+        self.assertIn("Shown once you have chosen", text(".dv-mlpk")[0], "Learn more keeps Claude's pick hidden until you choose")
         self.assertEqual(text(".dv-mlop li:first-child span"),
                          ["Pick it when the train is merged", "Cost: an hour of writing"])
         self.assertEqual(text(".dv-mlbl"), ["Hide the explainer"])
@@ -1786,7 +1954,7 @@ class DiveEndToEnd(unittest.TestCase):
         for part in ("1", "Oak", "Warm, needs oiling", "+ Cheapest", "− Marks easily"):
             self.assertIn(part, oak)
         self.assertNotIn("Recommended", oak, "the lean is not stamped on an option")
-        self.assertIn("Claude leans Oak", page.inner_text(f"{q0} .dv-mqlean"))
+        self.assertIn("shows once you choose", page.inner_text(f"{q0} .dv-mqlean"), "Claude's pick stays hidden until you choose")
         self.assertTrue(page.locator(f"{q0} .dv-mqt").is_visible(), "Other: write your own, always")
         # one question in hand at a time: the other folds to its line, under a bar that fills as they're answered
         self.assertTrue(page.locator(f"{q1} .dv-mqb").first.is_hidden(), "the second question waits folded")
@@ -1804,6 +1972,7 @@ class DiveEndToEnd(unittest.TestCase):
         page.keyboard.press("1")
         self.wait_answers([("worktop", "material", ["Oak"], "", "", False)])
         self.assertEqual(page.get_attribute(f"{q0} .dv-mqb[data-oi='0']", "aria-pressed"), "true")
+        wait_js(page, f"document.querySelector(\"{q0} .dv-mqlean\").textContent.startsWith('Claude’s pick: Oak')", 3000)
         self.assertEqual(page.inner_text(f"{q0} .dv-mqst"), "✓ Answered · not sent yet")
         wait_js(page, "__dive.map().dec.worktop==='1 answered · queued'", 3000)
         self.assertEqual(page.inner_text(".dv-sendb"), "Send (1)")
@@ -1843,7 +2012,7 @@ class DiveEndToEnd(unittest.TestCase):
             page.click(f".dv-mq[data-qi='0'] .dv-mqb[data-oi='{oi}']")
         self.wait_answers([("worktop", "material", ["Quartz"], "", "Matches the floor", False),
                            ("worktop", "edge", [], "Bullnose, like the old one", "", False),
-                           ("lights", "fit", ["Along the window"], "", "", False)])
+                           ("lights", "fit", ["Over the hob"], "", "", False)])
         self.assertEqual(page.inner_text(".dv-sendb"), "Send (3)")
         # the queue: every answer, editable and removable
         page.click(".dv-sendb")
@@ -2204,7 +2373,7 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(crit, {("slab", "frame"), ("frame", "roof"), ("roof", "felt")})
         self.assertEqual({(a, b) for a, b, *_ in m["edges"]},
                          {("slab", "frame"), ("order", "frame"), ("frame", "roof"), ("roof", "felt"), ("windows", "felt")})
-        self.assertEqual(m["counts"], {"ready": 2, "decide": 2, "waiting": 1, "hold": 1, "blocked": 3, "path": 4, "done": 0, "total": 9})
+        self.assertEqual(m["counts"], {"doing": 0, "ready": 2, "decide": 2, "waiting": 1, "hold": 1, "blocked": 3, "path": 4, "done": 0, "total": 9})
         self.assertIn("2 ready", page.text_content(".dv-hkc"))
         self.assertIn("4 on the path", page.text_content(".dv-hkc"))
         n = {x["ref"]: x for x in page.evaluate("__dive.nodes()") if x.get("ref") and not x["ref"].startswith("group:")}
@@ -2356,19 +2525,21 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "document.querySelector('.dv-mp').classList.contains('dv-in')", 3000)
         q = ".dv-mq[data-qi='0']"
         boxes = page.evaluate(f"""[...document.querySelectorAll("{q} .dv-mqb,{q} .dv-mqoth")].map(e=>{{const r=e.getBoundingClientRect();return [e.className,r.x,r.y,r.width,r.height]}})""")
-        self.assertEqual(len(boxes), 4, "three options and Other")
+        self.assertEqual(len(boxes), 5, "three options in a neutral order, the helper's way to hold off, and Other")
         self.assertIn("dv-mqoth", boxes[-1][0])
-        self.assertIn("Claude leans Ledged and braced", page.inner_text(f"{q} .dv-mqlean"), "the lean, after the options")
+        self.assertEqual(page.locator(f"{q} .dv-mqb .l").all_inner_texts(), ["Double doors", "Ledged and braced", "Panelled", "Hold / discuss first"])
+        self.assertNotIn("Ledged and braced", page.inner_text(f"{q} .dv-mqlean"), "Claude's pick stays hidden until you choose")
         self.assertEqual(len({round(b[1]) for b in boxes}), 1, "one column")
         self.assertEqual([b[2] for b in boxes], sorted(b[2] for b in boxes), "in order, top to bottom")
         for part in ("Ledged and braced", "Simple and sturdy", "+ Cheapest", "− Can drop over time"):
-            self.assertIn(part, page.text_content(f"{q} .dv-mqb[data-oi='0']"))
+            self.assertIn(part, page.text_content(f"{q} .dv-mqb[data-oi='1']"))
         for sel in (".dv-mpx", ".dv-mpd", ".dv-mpnx", ".dv-mpv", ".dv-mpw", f"{q} .dv-mqb"):
             b = page.locator(sel).first.bounding_box()
             self.assertGreaterEqual(min(b["width"], b["height"]), 36 - .5, sel)
-        # 1 picks; it's saved on the Mac at once; Enter moves on to the next open decision
-        page.keyboard.press("1")
-        wait_js(page, f"document.querySelector(\"{q} .dv-mqb[data-oi='0']\").getAttribute('aria-pressed')==='true'", 3000)
+        # 2 picks; it's saved on the Mac at once, and Claude's pick shows; Enter moves on to the next open decision
+        page.keyboard.press("2")
+        wait_js(page, f"document.querySelector(\"{q} .dv-mqb[data-oi='1']\").getAttribute('aria-pressed')==='true'", 3000)
+        wait_js(page, f"document.querySelector(\"{q} .dv-mqlean\").textContent.includes('Same as yours')", 3000)
         for _ in range(100):
             if self.shed_answers():
                 break
@@ -2377,7 +2548,7 @@ class DiveEndToEnd(unittest.TestCase):
         wait_js(page, "__dive.map().items.find(n=>n.ref==='door').chk>.95", 3000)   # answered: the node fills and ticks
         page.keyboard.press("Enter")
         wait_js(page, "__dive.map().panel==='windows'&&document.querySelector('.dv-mpn span').textContent==='Choose the glazing'", 3000)
-        page.keyboard.press("2")
+        page.keyboard.press("1")
         for _ in range(100):
             if len(self.shed_answers()) == 2:
                 break
@@ -2470,7 +2641,7 @@ class DiveEndToEnd(unittest.TestCase):
             self.assertGreaterEqual(min(b["width"], b["height"]), 44 - .5, sel)
         self.assertEqual(page.evaluate("(e=>e.scrollWidth-e.clientWidth)(document.querySelector('.dv-mp'))"), 0, "nothing spills sideways")
         boxes = page.evaluate("""[...document.querySelectorAll(".dv-mq[data-qi='0'] .dv-mqb,.dv-mq[data-qi='0'] .dv-mqoth")].map(e=>{const r=e.getBoundingClientRect();return [r.x,r.right]})""")
-        self.assertEqual(len(boxes), 3)
+        self.assertEqual(len(boxes), 4, "two options, the helper's way to hold off, and Other")
         self.assertTrue(all(b[1] <= vw + .5 for b in boxes))
         page.tap(".dv-mpx")
         page.wait_for_selector(".dv-mp", state="hidden")

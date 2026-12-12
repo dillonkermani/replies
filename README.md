@@ -238,16 +238,66 @@ never chooses it. Answers are kept beside the map in `maps/<name>.answers.json`,
 reload or a rewritten map keeps them. A map without `chat`, or with a chat that has closed for good,
 keeps its answers queued and says so. In the card the options stand side by side, their pros and cons
 in shared rows, with Other as the last column (stacked on a phone). An option with no trade-offs says
-so. The recommended one is not marked on the option: a line after them all gives Claude's lean. On
-a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
+so. Options come in a neutral order (by label), and Claude's pick is not shown at all until you have
+chosen (an option or your own words): then a line after them gives it, with its reason, and **Switch to
+it** if yours differs. Each answer records whether it matched (`lean`), and Learn more keeps its own pick
+hidden the same way, until every question on the card is answered. On a keyboard, 1–4 pick an option of the question you're on, the number after the last one goes to Other,
 and Enter moves on to the next decision still open.
 
-**Close it out.** Every item without questions, the Do-now ones above all, has a few ways to finish it,
-picked like a decision. They are the map's own, written from the reply (do its next step, another route
-the reply names, hand it on, check it's done, drop it). When the map gives none, they are **Do it now**
-(its next step; **Follow it up** for a waiting item, **Unblock it** for a blocked one), **Check it's
-done** and **Not needed**. Reference items (tone `info`, such as done work or a system's parts) get
-none unless the map gives them. You can also write your own. In a hand-written map an item takes
+**Who owns an item.** The server works out an `owner` for every item: `ai` (Claude, the assistant, the AI, or a
+subagent or helper agent it runs; a "support agent" or any other agent is a person, so `others`), `you` (yours to act on or decide) or `others`. An item with questions is yours unless
+`who.decides` names someone else; otherwise it is whoever `who` names (doing, will, decides, did), else
+its group: tone `go` titled for the AI ("AI doing") is the AI's, `decide` ("Needs you") yours, then an
+item that waits on an open one takes that item's owner (followed along `after`), and what is left of
+`go` (an older map's "Do now") is yours, `wait`, `stop` and `info` others'. The AI's own work never gets
+a card to approve: its card shows **Stop** while it is going and **Undo** once it is done, each sent to
+the chat at once as "Stop: <title>" or "Undo: <title>". Question ids starting with `_` (`_ctl`, `_close`,
+`_say`) are reserved and dropped when a map uses them.
+
+**Only full cards.** A decision is thin when it has fewer than two options, an option without cons, or
+no way to hold off. A thin card gets **Hold / discuss first** at once (when it has room), and, when
+options or cons are missing, a helper fills it in when a map holding it is opened: the Learn more
+sandbox below, with `scripts/fill-prompt.txt`, adds the missing cons and the one fact the choice turns
+on, all marked as the helper's, and invents nothing (a con it can't find stays empty). Two run at once,
+and the answer is kept in `<name>.fill.json` by the card's wording. That file stays under 256 KB: cards
+no longer on the map go first, oldest first; past that the oldest cards still on it keep only a mark
+that they were skipped, so they show unfilled rather than being filled again on every look. Until it is done the card says it
+is being prepared, and its options can be picked. `REPLIES_CARD_FILL=0` turns the helper off.
+
+**Agree rate.** Questions and close-outs carry a `kind` (e.g. `merge-pr-dev`), and `"costly": true`
+when a wrong call is costly (policy, legal, clinical, irreversible, outward-facing, production or
+spend). A kind whose name says it is costly is treated the same, flagged or not: production, deploys and
+releases, force-push, reset, revert, drop, delete or wipe of data, approving or merging to test, master or
+main, notifying, messaging or pinging people, email, payments and secrets. Each answer to one adds a record to `calibration.json` in the data folder; your first pick on
+a card is what counts.
+
+**Moving kinds to the AI (experimental, off by default).** Set `REPLIES_AI_KINDS=1` to turn it on. Off,
+the agree rate above is still recorded and maps still carry `kind` and `costly`, but no proposal is
+shown, `POST /api/proposal` answers 404, and `ai-kinds.json` is ignored: the map prompt is not given it
+and every question and close-out is asked as usual. It stays off until the open items in
+[#51](https://github.com/dillonkermani/replies/issues/51) are done. On: after 10 unchanged picks of Claude's choice in a row for a kind that was never
+costly (no card of it flagged, and no costly word in its name), the map shows one proposal, at most once a week: move that kind to the AI. **Move it** adds it
+to `ai-kinds.json` (checked again first: a kind flagged costly since it was proposed is refused and
+stays yours), which the map prompt is given and the server applies. A question of a moved kind is no
+longer asked: the server sends the AI's own pick (the recommended option) to the chat once, through the
+same path as your answers ("Your own pick: …"), records it as the AI's (`by: "ai"`, kept in
+`<name>.auto.json` so a refresh or poll never sends it twice) and logs it to `calibration.json` as the
+AI's, which never counts towards a run. The item then shows as the AI's, with the pick and **Stop** or
+**Undo**. A close-out of a moved kind on an item you own goes the same way: the AI's recommended way
+to close it out is sent as its own pick. A question or close-out with no recommended option, a costly one (by its flag, its item's, or its kind's
+name), or one `who.decides` gives to someone else is still asked. Nothing is answered on an item ticked or
+badged done, and a map written before the move keeps asking until it is rewritten, so an old map never
+has settled questions answered. An unsent pick whose question goes back to you is dropped, never sent as
+yours. Only the page's own fetch of the map acts (sends picks, starts helper fills); a top-level link
+to `/api/map`, which another site can open, only reads it. **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
+
+**Close it out.** An item you own without questions has a few ways to finish it, picked like a
+decision. They are the map's own, written from the reply (do its next step, another route the reply
+names, hand it on, check it's done, drop it), never a lone one: a single way is joined by **Check it's
+done** and **Not needed**. When the map gives none, they are **Do it now** (its next step; **Follow it
+up** for a waiting item, **Unblock it** for a blocked one), **Check it's done** and **Not needed**.
+Items owned by the AI or by others get none, and reference items (tone `info`, such as done work or a
+system's parts) get none unless the map gives them two or more. You can also write your own. In a hand-written map an item takes
 `"close": [{"label", "gist", "recommended"}]`, up to four, each with optional `pros`, `cons` and `when`. `_close` is a reserved question id. If a
 refresh rewords a pick's label, the pick is kept as your own words. A pick queues
 like an answer. **Dispatch now** sends it, with everything else queued, to the chat, which dispatches a
@@ -274,7 +324,7 @@ Click a finished reply to open it, and the opened card has a **Make map** button
 actions. It sends the reply (its text from the chat, its brief and any questions it left open) to the
 same model that writes the spoken summary, with the instructions in `scripts/make-map-prompt.txt`, and
 opens it in a new tab: the tab opens at the click, says the map is being made, and shows the map a few
-seconds later (if the browser blocks the tab, the map opens on the page instead). Items are grouped by what to do, each with one next step;
+seconds later (if the browser blocks the tab, the map opens on the page instead). Items are grouped by who moves them (Needs you, AI doing, Waiting on others, Blocked or not doing, Done), each with one next step;
 questions with options are added only where the reply leaves you a choice. The map is saved as
 `maps/r-<reply id>.json`, its `chat` is the chat the reply came from, so decisions you send go back
 there. After that the opened card shows **Open map** with the map's closed ring and count instead,
