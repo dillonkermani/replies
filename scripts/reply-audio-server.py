@@ -34,6 +34,11 @@ GET /api/next?map=<name> -> {at, by, pending, chats: [{title, header, subtitle, 
                          busy, back, here}]}: the chats waiting on the operator, best first; `here` marks the
                          open map's own chat (see "Next chat" below)
 POST /api/next        -> {"map"?}: ask for that list to be ranked again; answers at once with it as it stands
+GET /api/brain        -> {sig, chats: [{key, title, header, status, why, need, busy, open, asking, back, settled,
+                         map, made, page, history: [{name, title, updated}], shared: [{chat, via}]}]}: the ring of
+                         every running chat and every closed one still waiting on the operator (see "The brain")
+POST /api/brain/make  -> {"chat": key}: that chat's living map, made from its whole history if it has none yet
+GET /api/map?name=<name>&peek=1 -> a map fetched ahead of opening it: its chat's responses stay unseen
 GET /api/todo?list=<id> -> {id, name, md, mtime, auto, lists} — one todo list (default master)
 GET /api/todos        -> {lists: [{id, name, done, total, auto}], max}
 POST /api/todo/<op>   -> toggle|add|edit|remove|undo|chatnote|auto|create|rename|delete; item ops
@@ -1946,15 +1951,17 @@ def _map_chat(chat):
     return {"title": transcript_title(chat) or "", "open": chat in open_sessions()}
 
 
-def get_map(name, act=True):
+def get_map(name, act=True, peek=False):
     """The map for the page. `act` (not for a top-level navigation, which another site can start): opening
-    it has its thin cards filled in and the AI's own picks sent."""
+    it has its thin cards filled in and the AI's own picks sent. `peek` (the brain fetching ahead, before
+    anyone opened it) does neither, and leaves its chat's responses unseen."""
     todo = []
     m = read_map(name, todo)
     if not m:
         return 404, {"error": "Not found."}
-    NEXT.saw(m["chat"])  # the page has this map open: its chat's responses are seen
-    if act:
+    if not peek:
+        NEXT.saw(m["chat"])  # the page has this map open: its chat's responses are seen
+    if act and not peek:
         start_fills(name, m, todo)  # opening a map is what has its thin cards filled in
         auto_answer(name, m)  # the questions of kinds moved to the AI: its own pick goes to the chat, once
     ids = _map_ids(m)
@@ -3609,10 +3616,12 @@ def _next_map(name, m):
     return s
 
 
-def next_inputs(now=None):
+def next_inputs(now=None, every=False, urls=None):
     """Every chat with something that may wait on the operator, summed up: its maps, its title, open,
     busy or asking, its unanswered question cards, and whether a reply came after its last send that the
-    operator hasn't seen yet (newer than when its map or conversation was last open, and recent)."""
+    operator hasn't seen yet (newer than when its map or conversation was last open, and recent). With
+    `every` (the brain), also every running chat and every chat with a reply or a card still kept; with
+    `urls`, each map's links are collected into it by map name."""
     now = time.time() if now is None else now
     seen = NEXT.seen_map()
     live = open_sessions()
@@ -3625,6 +3634,8 @@ def next_inputs(now=None):
         m = read_map(name)
         if m and m["chat"]:
             by_chat.setdefault(m["chat"], []).append(_next_map(name, m))
+            if urls is not None:
+                urls[name] = _map_urls(m)
     shorts = {sid[:8]: sid for sid in list(by_chat) + list(live)}
     replies, cards = {}, {}
     try:
@@ -3648,6 +3659,8 @@ def next_inputs(now=None):
                 qs = e.get("questions")
                 cards[sid] = cards.get(sid, 0) + max(1, len(qs) if isinstance(qs, list) else 0)
     sids = set(by_chat) | {sid for sid in cards if sid in live} | {sid for sid, s in live.items() if s.get("status") == "waiting"}
+    if every:
+        sids |= set(live) | set(replies) | set(cards)
     out = []
     for sid in sorted(sids):
         s = live.get(sid) or {}
@@ -3962,6 +3975,194 @@ def next_loop():
             print(f"next chat: {type(exc).__name__}: {exc}", file=sys.stderr)
         with NEXT.cv:
             NEXT.cv.wait(NEXT_POLL)
+
+
+# The brain: one radial map of every chat, the page's way into the maps. Its ring is the chats that are
+# running, and the closed ones still waiting on the operator (open decisions, unanswered question cards,
+# answers not sent, a failed send, responses that came back); a closed chat with nothing waiting stays a
+# day, faded ("settled"), then leaves. Each row is small, about a next.json row: the chat's title, its
+# one-line status, how much needs the operator, busy or not, its one living map (the whole-chat map
+# /replies:map-latest makes and its replies refresh), that map's older per-reply maps as history, and the
+# other chats it shares a PR, ticket or repo with, read from the links in their maps. The page fetches a
+# chat's map only when it opens it (or is about to). The ring sits above every map, so it is no layer of
+# one: MAP_MAX_DEPTH still counts a map's own layers. Like next_json, it never carries a session id: a
+# chat goes by its first eight characters, which its chat page and its map's name show already.
+BRAIN_SETTLED_AGE = 24 * 3600  # a closed chat with nothing waiting fades out after this
+BRAIN_MAX_CHATS = 40
+BRAIN_HISTORY = 20             # per-reply maps listed under a chat, newest first
+BRAIN_SHARED = 8               # links drawn from one chat
+BRAIN_SETTLED_EVERY = 600      # the fade rule reads the clock: the summary is worked out again this often
+_BRAIN_CODE = re.compile(r"(?:www\.)?(github\.com|gitlab\.com|bitbucket\.org)$", re.I)
+_BRAIN_NUM = {"pull": "PR", "pulls": "PR", "pull-requests": "PR", "merge_requests": "PR", "issues": "issue"}
+_BRAIN_HOST_PAGES = {"settings", "orgs", "organizations", "notifications", "pulls", "issues", "explore", "search", "topics",
+                     "marketplace", "sponsors", "login", "logout", "apps", "features", "dashboard", "account", "users", "groups", "-"}
+_BRAIN_URL = re.compile(r"https?://[^\s<>()\[\]{}\"'`]+", re.I)
+_brain = {"key": None, "out": None, "sids": {}}
+_brain_lock = threading.Lock()
+
+
+def _map_urls(m):
+    """Every http(s) link in a map, in every layer: its items' links and any URL written in their text."""
+    out = set()
+    for it in _all_items(m["groups"]):
+        out.update(ln["url"] for ln in it["links"])
+        for text in [it["subtitle"], it["action"], it["body"], *it["points"]]:
+            out.update(u.rstrip(".,;:!?") for u in _BRAIN_URL.findall(text))
+    return sorted(out)
+
+
+def brain_refs(url):
+    """What a link names that another chat can share, most specific first: a PR or issue on a code host
+    and its repo, or any other page by its address (a ticket). Each is (key, label)."""
+    try:
+        u = urllib.parse.urlsplit(url)
+    except ValueError:
+        return []
+    host, parts = (u.hostname or "").lower(), [p for p in u.path.split("/") if p]
+    if not host:
+        return []
+    code = _BRAIN_CODE.fullmatch(host)
+    if code and len(parts) >= 2 and parts[0].lower() not in _BRAIN_HOST_PAGES:
+        repo = f"{parts[0]}/{parts[1].removesuffix('.git')}".lower()
+        rest = parts[2:]
+        if rest[:1] == ["-"]:  # gitlab: /owner/repo/-/merge_requests/12
+            rest = rest[1:]
+        out = []
+        if len(rest) >= 2 and rest[0].lower() in _BRAIN_NUM and rest[1].isdigit():
+            kind = _BRAIN_NUM[rest[0].lower()]
+            out.append((f"{kind}:{repo}#{rest[1]}", f"{kind} {repo}#{rest[1]}"))
+        return out + [(f"repo:{repo}", f"repo {repo}")]
+    if code or not parts:  # a code host's own pages, or a site's front page, name nothing in particular
+        return []
+    page = host + "/" + "/".join(parts)
+    return [("link:" + page.lower(), "link " + (page if len(page) <= 60 else host + "/…/" + parts[-1])[:60])]
+
+
+def brain_shared(urls_by_chat):
+    """{chat: [(other chat, via)]}: the chats each one shares a PR, ticket or repo with, a PR or ticket before
+    a repo; each pair once, by its most specific link."""
+    refs = {}
+    for chat, urls in urls_by_chat.items():
+        for url in urls:
+            for key, label in brain_refs(url):
+                refs.setdefault(key, {})[chat] = (0 if not key.startswith("repo:") else 1, label)
+    best = {}
+    for key, chats in refs.items():
+        if len(chats) < 2:
+            continue
+        for a in chats:
+            for b in chats:
+                if a != b:
+                    via = (chats[a][0], chats[a][1])
+                    if (a, b) not in best or via < best[(a, b)]:
+                        best[(a, b)] = via
+    out = {}
+    for (a, b), via in sorted(best.items(), key=lambda kv: (kv[1], kv[0])):
+        if len(out.setdefault(a, [])) < BRAIN_SHARED:
+            out[a].append((b, via[1]))
+    return out
+
+
+def _brain_key(now):
+    """A cheap fingerprint of everything the summary reads: the maps and their ticks and answers, the
+    reply store (entries, card answers, sends), the running chats and what they are doing, what the
+    operator has seen, and the fade rule's clock. The same fingerprint answers from memory."""
+    parts = []
+    for d in (MAPS_DIR, ROOT):
+        try:
+            names = sorted(f for f in os.listdir(d) if f.endswith(".json"))
+        except OSError:
+            names = []
+        for f in names:
+            try:
+                parts.append((d, f, os.stat(os.path.join(d, f)).st_mtime_ns))
+            except OSError:
+                pass
+    live = sorted((sid, s.get("status") or "") for sid, s in open_sessions().items())
+    return hashlib.sha256(json.dumps([parts, live, sorted(NEXT.seen_map().items()), int(now // BRAIN_SETTLED_EVERY)]).encode()).hexdigest()
+
+
+def brain_rows(now=None):
+    """The ring's chats, best first: needing the operator (by the Next chat rule), then working, then idle,
+    then settled; each with its public row and its session id (kept on the server)."""
+    now = time.time() if now is None else now
+    urls = {}
+    chats = next_inputs(now, every=True, urls=urls)
+    mtimes = {}
+    for c in chats:
+        for x in c["maps"]:
+            try:
+                mtimes[x["name"]] = os.path.getmtime(os.path.join(MAPS_DIR, x["name"] + ".json"))
+            except OSError:
+                mtimes[x["name"]] = 0
+    rows = []
+    for c in chats:
+        t = _next_totals(c)
+        score, _ = next_score(c)
+        waits = bool(t["decisions"] or c["cards"] or t["queued"] or t["failed"] or t["you"] or c["back"] or c["asking"])
+        last = max([c["last_reply"]] + [mtimes[x["name"]] for x in c["maps"]])
+        if not c["open"] and not waits and now - last >= BRAIN_SETTLED_AGE:
+            continue  # settled a day ago: out of the ring
+        settled = not c["open"] and not waits
+        auto = automap_name(c["chat"])
+        names = [x["name"] for x in c["maps"]]
+        living = auto if auto in names else max((x for x in c["maps"] if x["name"].startswith("r-")),
+                                                key=lambda x: (x["updated"], x["name"]), default={"name": auto})["name"]
+        history = sorted((x for x in c["maps"] if x["name"] != living), key=lambda x: (x["updated"], x["name"]), reverse=True)
+        top = next((x for x in c["maps"] if x["name"] == living), None)
+        status = _next_facts(c) or ("working" if c["busy"] else "idle" if c["open"] else "settled")
+        rows.append({"_sid": c["chat"], "_score": score if waits else 0, "_last": last, "key": c["chat"][:8], "title": c["title"],
+                     "header": top["title"] if top else "", "status": status, "why": _next_why(c) if waits else "",
+                     "need": t["decisions"] + c["cards"] + t["queued"] + t["failed"] + t["you"] + int(c["asking"]) + int(bool(c["back"])),
+                     "busy": c["busy"], "open": c["open"], "asking": c["asking"], "back": c["back"], "settled": settled,
+                     "map": living, "made": bool(top), "page": _next_page(c),
+                     "history": [{"name": x["name"], "title": x["title"], "updated": x["updated"]} for x in history[:BRAIN_HISTORY]]})
+    rows.sort(key=lambda r: (r["settled"], -r["_score"], not r["busy"], not r["open"], -r["_last"], r["title"], r["_sid"]))
+    rows = rows[:BRAIN_MAX_CHATS]
+    keys = {}
+    for r in rows:  # two chats whose ids start alike: the later one is told apart by more of its id
+        n = 8
+        while r["_sid"][:n] in keys:
+            n += 1
+        r["key"] = r["_sid"][:n]
+        keys[r["key"]] = r["_sid"]
+    by = {r["_sid"]: r for r in rows}
+    shared = brain_shared({r["_sid"]: sorted({u for x in [r["map"]] + [h["name"] for h in r["history"]] for u in urls.get(x, [])})
+                           for r in rows})
+    for r in rows:
+        r["shared"] = [{"chat": by[b]["key"], "via": via} for b, via in shared.get(r["_sid"], [])]
+    return rows
+
+
+def brain_json(now=None):
+    """GET /api/brain: {sig, chats}. Worked out again only when its fingerprint moves (a poll that finds
+    nothing new costs a directory listing), and the same state is the same bytes, so the poll's ETag holds."""
+    now = time.time() if now is None else now
+    key = _brain_key(now)
+    with _brain_lock:
+        if _brain["key"] == key and _brain["out"] is not None:
+            return _brain["out"]
+        rows = brain_rows(now)
+        chats = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
+        out = {"sig": hashlib.sha256(json.dumps(chats, sort_keys=True).encode()).hexdigest()[:16], "chats": chats}
+        _brain.update(key=key, out=out, sids={r["key"]: r["_sid"] for r in rows})
+        return out
+
+
+def brain_make(key):
+    """POST /api/brain/make: open a chat from the ring. Its living map's name, made now through the same
+    path as /replies:map-latest when it has none yet (made: true), or as it is (made: false)."""
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f-]{8,36}", key):
+        return 400, {"error": "Bad request."}
+    brain_json()
+    with _brain_lock:
+        sid = _brain["sids"].get(key)
+    if not sid:
+        return 404, {"error": "That chat isn't on the map any more."}
+    name, m = chat_map(sid)
+    if m:
+        return 200, {"name": name, "made": False}
+    return make_chat_map(sid)
 
 
 # Todo lists: one plain markdown file per list, <id>.md, so Claude and a person can edit them by hand.
@@ -5152,9 +5353,13 @@ class Handler(BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             self._send(200, "application/json", json.dumps(NEXT.view((query.get("map") or [""])[0])).encode())
             return
+        if path == "/api/brain":
+            self._send(200, "application/json", json.dumps(brain_json()).encode())
+            return
         if path == "/api/map":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            code, out = get_map((query.get("name") or [""])[0], self.headers.get("Sec-Fetch-Mode") != "navigate")
+            code, out = get_map((query.get("name") or [""])[0], self.headers.get("Sec-Fetch-Mode") != "navigate",
+                                peek=(query.get("peek") or [""])[0] == "1")
             self._send(code, "application/json", json.dumps(out).encode())
             return
         if path == "/api/screen":
@@ -5216,6 +5421,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
                       "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/proposal", "/api/next", "/api/map/chat",
+                      "/api/brain/make",
                       "/api/play", "/api/play/claim", "/api/play/result", "/api/voice/now") \
                 or path in TODO_POSTS:
             try:
@@ -5252,6 +5458,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = 200, dict(NEXT.view(req.get("map") if isinstance(req.get("map"), str) else ""), queued=True)
             elif path == "/api/map/chat":
                 code, out = make_chat_map(req.get("chat"))
+            elif path == "/api/brain/make":
+                code, out = brain_make(req.get("chat"))
             elif path == "/api/newchat":
                 code, out = start_new_chat(req.get("text"), req.get("folder"))
             elif path == "/api/fs":
