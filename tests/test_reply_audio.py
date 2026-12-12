@@ -2959,6 +2959,38 @@ class DecideNotApprove(unittest.TestCase):
             self.get_map("hall")
         self.assertEqual(len(self.sent), 1, "the page's own fetch does")
 
+    def test_a_peek_from_the_brain_fills_nothing_and_sends_nothing(self):
+        """The brain fetches a chat's map ahead (peek=1) before anyone opened it: that starts no helper fill and
+        sends no AI pick. Opening it does both."""
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        work, proj = os.path.join(self.home, "work"), os.path.join(self.home, "projects", "-work")
+        os.makedirs(work)
+        os.makedirs(proj)
+        with open(os.path.join(proj, self.CHAT + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "user", "cwd": work}) + "\n")
+        self.put("thin", self.thin_map())
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=1, stdout="", stderr="")
+        with self.fake_queue(), mock.patch.object(server, "FILL_ON", True), mock.patch.dict(server._cwds, clear=True), \
+                mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            for name in ("hall", "thin"):
+                self.assertEqual(self.call(f"/api/map?name={name}&peek=1")[0], 200)
+            time.sleep(.3)
+            self.assertEqual((self.sent, calls), ([], []), "a peek acts on nothing")
+            self.get_map("hall")
+            self.get_map("thin")
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(.02)
+        self.assertEqual(len(self.sent), 1, "opening it sends the AI's pick")
+        self.assertTrue(calls, "and has its thin cards filled")
+
     def test_move_it_is_refused_when_the_kind_was_flagged_costly_after_it_was_proposed(self):
         self.put("runs", self.kinds_map(10, "run-dev-build"))
         for k in range(10):
