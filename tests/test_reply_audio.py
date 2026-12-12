@@ -4419,6 +4419,26 @@ class Brain(unittest.TestCase):
         self.assertEqual((a["map"], [h["name"] for h in a["history"]]), ("chat-0a0a0a0a", ["r-20990101-000000-aaaaaa"]))
         self.assertEqual(a["history"][0]["title"], "Shed: first pass")
 
+    def test_two_chats_whose_ids_start_alike_get_short_keys_never_more_of_the_id(self):
+        twin = self.A[:8] + "-9999-2222-3333-444455556666"
+        self.session(twin, "busy", 8)
+        rows = self.rows()
+        self.assertEqual({k for k in rows if k.startswith(self.A[:8])}, {self.A[:8], self.A[:8] + "-1"})
+        self.assertTrue(all(len(k) <= 12 for k in rows), list(rows))
+        code, _ = self.make(self.A[:8] + "-1")
+        self.assertNotEqual(code, 400, "the counter key opens its chat")
+        self.assertEqual(self.make(twin[:13])[0], 400, "more of the id is never a key")
+
+    def test_a_renamed_chat_shows_its_new_title_on_the_next_poll(self):
+        for _ in range(2):  # the second read answers from memory
+            self.assertEqual(self.rows()[self.A[:8]]["title"], "Shed work")
+        path = os.path.join(self.projects, "-shed", self.A + ".jsonl")
+        with open(path, "a") as fh:
+            fh.write(json.dumps({"type": "custom-title", "customTitle": "Shed roof"}) + "\n")
+        st = os.stat(path)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))  # a later write, even on a coarse clock
+        self.assertEqual(self.rows()[self.A[:8]]["title"], "Shed roof")
+
     # ---- shared work ----
     def test_what_a_link_names_most_specific_first(self):
         self.assertEqual(server.brain_refs(self.PR), [("PR:acme/shed#4", "PR acme/shed#4"), ("repo:acme/shed", "repo acme/shed")])

@@ -3997,7 +3997,7 @@ _BRAIN_NUM = {"pull": "PR", "pulls": "PR", "pull-requests": "PR", "merge_request
 _BRAIN_HOST_PAGES = {"settings", "orgs", "organizations", "notifications", "pulls", "issues", "explore", "search", "topics",
                      "marketplace", "sponsors", "login", "logout", "apps", "features", "dashboard", "account", "users", "groups", "-"}
 _BRAIN_URL = re.compile(r"https?://[^\s<>()\[\]{}\"'`]+", re.I)
-_brain = {"key": None, "out": None, "sids": {}}
+_brain = {"key": None, "out": None, "sids": {}, "paths": []}
 _brain_lock = threading.Lock()
 
 
@@ -4065,9 +4065,15 @@ def brain_shared(urls_by_chat):
 
 def _brain_key(now):
     """A cheap fingerprint of everything the summary reads: the maps and their ticks and answers, the
-    reply store (entries, card answers, sends), the running chats and what they are doing, what the
-    operator has seen, and the fade rule's clock. The same fingerprint answers from memory."""
+    reply store (entries, card answers, sends), the running chats and what they are doing, the
+    transcripts of the chats last listed (a rename is a line there), what the operator has seen, and the
+    fade rule's clock. The same fingerprint answers from memory."""
     parts = []
+    for path in _brain["paths"]:
+        try:
+            parts.append((path, os.stat(path).st_mtime_ns))
+        except OSError:
+            pass
     for d in (MAPS_DIR, ROOT):
         try:
             names = sorted(f for f in os.listdir(d) if f.endswith(".json"))
@@ -4120,12 +4126,13 @@ def brain_rows(now=None):
     rows.sort(key=lambda r: (r["settled"], -r["_score"], not r["busy"], not r["open"], -r["_last"], r["title"], r["_sid"]))
     rows = rows[:BRAIN_MAX_CHATS]
     keys = {}
-    for r in rows:  # two chats whose ids start alike: the later one is told apart by more of its id
-        n = 8
-        while r["_sid"][:n] in keys:
+    for r in rows:  # two chats whose ids start alike: the later one gets a counter, never more of its id
+        key, n = r["_sid"][:8], 0
+        while key in keys:
             n += 1
-        r["key"] = r["_sid"][:n]
-        keys[r["key"]] = r["_sid"]
+            key = f"{r['_sid'][:8]}-{n}"
+        r["key"] = key
+        keys[key] = r["_sid"]
     by = {r["_sid"]: r for r in rows}
     shared = brain_shared({r["_sid"]: sorted({u for x in [r["map"]] + [h["name"] for h in r["history"]] for u in urls.get(x, [])})
                            for r in rows})
@@ -4145,14 +4152,17 @@ def brain_json(now=None):
         rows = brain_rows(now)
         chats = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
         out = {"sig": hashlib.sha256(json.dumps(chats, sort_keys=True).encode()).hexdigest()[:16], "chats": chats}
-        _brain.update(key=key, out=out, sids={r["key"]: r["_sid"] for r in rows})
+        paths = sorted(p for p in (transcript_path(r["_sid"]) for r in rows) if p)
+        if paths != _brain["paths"]:  # what the fingerprint watches has changed: count it in from now on
+            key = None
+        _brain.update(key=key, out=out, sids={r["key"]: r["_sid"] for r in rows}, paths=paths)
         return out
 
 
 def brain_make(key):
     """POST /api/brain/make: open a chat from the ring. Its living map's name, made now through the same
     path as /replies:map-latest when it has none yet (made: true), or as it is (made: false)."""
-    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f-]{8,36}", key):
+    if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f]{8}(?:-[0-9]{1,3})?", key):
         return 400, {"error": "Bad request."}
     brain_json()
     with _brain_lock:
