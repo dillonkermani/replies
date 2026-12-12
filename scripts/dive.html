@@ -2468,8 +2468,7 @@ function rIntro(){const M=G.map,R=M.R,n=R.ring.length,per=Math.min(26,900/Math.m
   // the same opening, every start and length scaled down, so stepping through chats never waits on it
   if(M.brain||M.up){const k=Math.min(1,INTRO_QUICK_MS/R.introEnd);R.introK=k;R.introEnd*=k;R.tEdges*=k;
     for(const g of R.groupsV){g.tSpoke*=k;g.tLabel*=k}for(const x of R.ring){x.tFan*=k;x.tNode*=k;x.tLabel*=k}}
-  // a renderer too slow for the blur (see pace) can't grow a whole map in either: those open drawn
-  R.introT0=performance.now();R.introDone=false;if(calm()||(M.brain||M.up)&&G.nodof)rIntroEnd()}
+  R.introT0=performance.now();R.introDone=false;if(calm())rIntroEnd()}
 const INTRO_QUICK_MS=700;
 function rIntroEnd(){const M=G.map,R=M.R;if(R.introDone)return;R.introDone=true;ST.introDone=performance.now()-ST.launchAt;if(M.ring)M.ring.t0=performance.now();G.dirty=true}
 const ip=(start,dur)=>{const R=G.map.R;return R.introDone?1:smo((performance.now()-R.introT0-start)/(dur*(R.introK||1)))};
