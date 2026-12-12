@@ -1761,12 +1761,13 @@ def _map_owners(groups, kinds=()):
     - an item with questions: whoever decides them (`who.decides`), else the reader (questions are only
       written where the reader has a choice, so they are never dropped for want of a name);
     - whoever is working on it now (`who.doing`);
-    - whoever will do it, decides it or did it, as the reply names them; a close-out of a kind moved to
-      the AI makes it the AI's, unless someone else is named;
+    - whoever will do it, decides it or did it, as the reply names them;
     - its group: the AI's work ("AI doing": tone go, titled for the AI), or the reader's (tone decide),
       which is the AI's instead when every question it had was of a moved kind and it isn't costly;
     - waiting on an open item: that item's owner, followed along `after` as the page's whoOf does;
-    - else by tone: go (an older map's "Do now") is the reader's; wait, stop and info are others'."""
+    - else by tone: go (an older map's "Do now") is the reader's; wait, stop and info are others'.
+    The reader's close-out of a moved kind (not costly, not finished, with a recommended way) is the AI's
+    instead: its pick goes to the chat like a moved question's (`auto`, with the close-out's id)."""
     every = {it["id"]: it for it in _all_items(groups)}
     moved = lambda k, costly: bool(k) and k in kinds and not costly
     all_moved = set()  # items whose every question was of a moved kind: the AI's work now
@@ -1775,7 +1776,7 @@ def _map_owners(groups, kinds=()):
         decides = (it.get("who") or {}).get("decides")
         return moved(q.get("kind"), q.get("costly")) and it.get("costly") is not True \
             and not CAL_COSTLY_KIND.search(q["kind"]) and any(o["recommended"] for o in q["options"]) \
-            and not (decides and _who_owner(decides) == "others")
+            and not (decides and _who_owner(decides) == "others") and not MAP_CLOSED_BADGE.fullmatch(it["badge"])
     for it in every.values():
         qs = [q for q in it.get("questions") or [] if not auto(it, q)]
         mine = [q for q in it.get("questions") or [] if auto(it, q)]
@@ -1800,8 +1801,6 @@ def _map_owners(groups, kinds=()):
         else:
             named = next((who[k] for k in ("will", "decides", "did") if who.get(k)), "")
             o = _who_owner(named) if named else None
-            if moved(it.get("kind"), it.get("costly")) and o != "others":
-                o = "ai"
             if o is None:
                 tone = it["_tone"]
                 dep = next((every[a] for a in it["after"] if not shut(every[a])), None)
@@ -1814,6 +1813,11 @@ def _map_owners(groups, kinds=()):
                     o = own(dep, seen | {it["id"]})
                 else:
                     o = mine if tone == "go" else "others"
+            if o == "you" and moved(it.get("kind"), it.get("costly")) and not CAL_COSTLY_KIND.search(it["kind"]) \
+                    and not shut(it):  # the reader's close-out, of a moved kind: the AI's own pick goes instead
+                close = _map_close(it["_close"], it["action"], it["_tone"])
+                if any(c["recommended"] for c in close):
+                    o, it["auto"] = "ai", (it.get("auto") or []) + [_close_q(dict(it, close=close))]
         it["owner"] = o
         return o
     for it in every.values():
@@ -1827,7 +1831,7 @@ def _map_owners(groups, kinds=()):
                 it["close"] = close
 
 
-def clean_map(m):
+def clean_map(m, kinds=None):
     """The map with only the known fields, each the right type and length; None if it isn't a map.
     An item id counts once (the first) across every layer, and `after` keeps only ids that exist.
     `chat` (the session answers are sent to) is kept only as a full session id, and never goes back
@@ -1838,7 +1842,7 @@ def clean_map(m):
     groups = _clean_groups(m["groups"], ids, 1)
     for it in _all_items(groups):
         it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
-    _map_owners(groups, ai_kinds())
+    _map_owners(groups, ai_kinds() if kinds is None else kinds)
     chat = m.get("chat")
     return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
             "summary": _map_text(m.get("summary"), 1000), "groups": groups,
@@ -1848,9 +1852,13 @@ def clean_map(m):
 def read_map(name, todo=None):
     """The map, cleaned, with what the helper has filled in on its thin cards (_apply_fills). `todo`, a
     list, gets the thin cards still waiting for the helper."""
+    try:  # read first: a rewrite in between only makes the kinds fewer
+        at = os.stat(os.path.join(MAPS_DIR, name + ".json"), follow_symlinks=False).st_mtime
+    except (OSError, TypeError, ValueError):
+        at = None
     data = _map_bytes(name, ".json")
     try:
-        m = clean_map(json.loads(data)) if data is not None else None
+        m = clean_map(json.loads(data), ai_kinds_since(at)) if data is not None else None
     except (ValueError, RecursionError):  # bad JSON or text, or nested too deep
         return None
     if m:
@@ -1963,8 +1971,8 @@ def get_map(name):
 def _map_question(m, item_id, qid):
     for it in _all_items(m["groups"]):
         if it["id"] == item_id:
-            if qid == MAP_CLOSE:
-                return _close_q(it) if it.get("close") else None
+            if qid == MAP_CLOSE and it.get("close"):
+                return _close_q(it)
             if qid == MAP_CTL:
                 return MAP_CTL_Q if _map_stoppable(it) else None
             return MAP_SAY_Q if qid == MAP_SAY else next(
@@ -1996,11 +2004,14 @@ def _map_answers(name, m):
         saved = None
     got = saved.get("answers") if isinstance(saved, dict) else None
     order = _question_order(m)
+    autos = {(it["id"], q["id"]) for it in _all_items(m["groups"]) for q in it.get("auto") or []}
     keep = {}
     for a in got if isinstance(got, list) else []:
         if not isinstance(a, dict) or not isinstance(a.get("item"), str) or not isinstance(a.get("q"), str) \
                 or (a["item"], a["q"]) not in order:
             continue
+        if a.get("by") == "ai" and not a.get("sent") and (a["item"], a["q"]) not in autos:
+            continue  # its question went back to the reader (now costly, or the kind no longer moved): never sent as theirs
         q = _map_question(m, a["item"], a["q"])
         labels = [o["label"] for o in q["options"]]
         choice = [x for x in labels if x in _map_list(a.get("choice"))][:None if q["multi"] else 1]
@@ -2122,6 +2133,8 @@ def _answer_lines(n, it, q, a, room=None):
     if q["id"] == MAP_CLOSE:
         o = next((o for o in q["options"] if a["choice"] and o["label"] == a["choice"][0]), None)
         how = f'{o["label"]} ({o["gist"]})' if o and o["gist"] else o["label"] if o else f'"{a["other"]}"'
+        if a.get("by") == "ai":
+            return [f"{n}. {it['title']} — close it out, your own pick: {how}"]
         return [f"{n}. {it['title']} — close it out: {how}"] + ([f"   Note: {a['note']}"] if a["note"] else [])
     pick = " + ".join(a["choice"])
     if a.get("by") == "ai":
@@ -2139,7 +2152,7 @@ MAP_SEND_FOOT_SAY = ("Act on these in order: answer my questions, check what I a
                      "found; anything needing my confirmation, ask.")
 MAP_SEND_FOOT_CTL = "Stop means stop that work now and say where it was left; Undo means undo it and say what you undid."
 MAP_SEND_FOOT_AI = ("Your own picks are on kinds of question I moved to you: go ahead with each without asking me first, "
-                    "and tell me after what you did.")
+                    "and tell me after what you did. If one turns out costly, irreversible or outward-facing, ask me first.")
 
 
 def map_messages(m, queued):
@@ -2147,7 +2160,7 @@ def map_messages(m, queued):
     one line: usually one message, more only when the answers are long. [(text, [answers])]."""
     items = {it["id"]: it for it in _all_items(m["groups"])}
     total, title = len(queued), m["title"]
-    says, closes = sum(a["q"] == MAP_SAY for a in queued), sum(a["q"] == MAP_CLOSE for a in queued)
+    says, closes = sum(a["q"] == MAP_SAY for a in queued), sum(a["q"] == MAP_CLOSE and a.get("by") != "ai" for a in queued)
     ctls, ais = sum(a["q"] == MAP_CTL for a in queued), sum(a.get("by") == "ai" for a in queued)
     kinds = [k for k, c in (("decisions", total - says - closes - ctls - ais), ("close-outs", closes),
                             ("your own picks", ais), ("stop or undo requests", ctls), ("notes", says)) if c]
@@ -2207,13 +2220,22 @@ def auto_answer(name, m):
         return
     log = []
     with _maps_lock:
-        done, answers = _auto_done(name), _map_answers(name, m)
+        done, answers, ticked = _auto_done(name), _map_answers(name, m), set(_map_checks(name))
         have = {(a["item"], a["q"]): a for a in answers}
         wrote = False
+
+        def save():
+            if wrote:
+                order = _question_order(m)
+                answers.sort(key=lambda a: order[(a["item"], a["q"])])
+                _write_answers(name, answers)
+            os.makedirs(MAPS_DIR, exist_ok=True)
+            if done != _auto_done(name):
+                write_json(os.path.join(MAPS_DIR, name + ".auto.json"), {"done": done, "t": time.time()})
         for it, q in autos:
             key = f"{it['id']}/{q['id']}"
             a = have.get((it["id"], q["id"]))
-            if key in done:
+            if key in done or it["id"] in ticked:  # answered once already, or ticked done by the reader
                 continue
             if a is None:
                 a = {"item": it["id"], "q": q["id"], "choice": [o["label"] for o in q["options"] if o["recommended"]],
@@ -2224,7 +2246,7 @@ def auto_answer(name, m):
             if a["sent"] or a.get("by") != "ai":  # sent already, or the reader's own answer stands
                 done[key] = {"at": time.time()}
         queued = [a for a in answers if a.get("by") == "ai" and not a["sent"]
-                  and f"{a['item']}/{a['q']}" not in done]
+                  and f"{a['item']}/{a['q']}" not in done and a["item"] not in ticked]
         if queued and m["chat"]:
             for text, group in map_messages(m, queued):
                 code, out = queue_response(None, text, m["chat"])
@@ -2234,13 +2256,8 @@ def auto_answer(name, m):
                     a["sent"] = {"at": time.time(), "rid": out["id"]}
                     done[f"{a['item']}/{a['q']}"] = {"at": time.time(), "rid": out["id"]}
                 wrote = True
-        if wrote:
-            order = _question_order(m)
-            answers.sort(key=lambda a: order[(a["item"], a["q"])])
-            _write_answers(name, answers)
-        os.makedirs(MAPS_DIR, exist_ok=True)
-        if done != _auto_done(name):
-            write_json(os.path.join(MAPS_DIR, name + ".auto.json"), {"done": done, "t": time.time()})
+                save()  # part by part, so a later failure never has this part sent again
+        save()
     for item_id, q in log:
         cal_record(name, item_id, q, True, False, by="ai")
 
@@ -3161,6 +3178,16 @@ def ai_kinds():
     got = load(_data_path(AI_KINDS_FILE))
     kinds = got.get("kinds") if isinstance(got, dict) else None
     return [k for k in dict.fromkeys(kinds) if isinstance(k, str) and _map_kind(k) == k][:500] if isinstance(kinds, list) else []
+
+
+def ai_kinds_since(at):
+    """The moved kinds a map written at `at` (its file's time) applies: each moved by Move it at or before
+    then, or by hand (no Move it on record). A map from before a move keeps asking the reader until it is
+    rewritten, so an old map never has the AI answer settled or stale questions. None: no kinds."""
+    if at is None:
+        return []
+    said = _cal_state()["answered"]
+    return [k for k in ai_kinds() if not ((said.get(k) or {}).get("choice") == "move" and said[k]["at"] > at)]
 
 
 def _lean_matched(q, choice, other):

@@ -2636,7 +2636,7 @@ class DecideNotApprove(unittest.TestCase):
     model call, is replaced), and the agree rate that proposes moving a kind of card to the AI."""
     CHAT, MAP = MapDecisions.CHAT, MapDecisions.MAP
     KEY = MapRoutes.KEY
-    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+    put, call, get_map, check = MapRoutes.put, MapRoutes.call, MapRoutes.get_map, MapRoutes.check
     answer, send, fake_queue, saved = MapDecisions.answer, MapDecisions.send, MapDecisions.fake_queue, MapDecisions.saved
 
     def setUp(self):
@@ -2761,8 +2761,23 @@ class DecideNotApprove(unittest.TestCase):
         with open(os.path.join(self.data, "ai-kinds.json")) as fh:
             self.assertEqual(json.load(fh)["kinds"], ["run-dev-build"])
         self.assertNotIn("proposal", self.get_map("runs")[1])
-        got = self.get_map("runs")[1]["groups"][0]["items"]
-        self.assertEqual({(it["owner"], "close" in it) for it in got}, {("ai", False)}, "a moved kind is the AI's own work")
+        with self.fake_queue():
+            got = self.get_map("runs")[1]["groups"][0]["items"]
+        self.assertEqual({(it["owner"], "close" in it) for it in got}, {("you", True)},
+                         "a map written before the move keeps asking the reader: no settled or stale card is answered")
+        self.assertEqual(self.sent, [])
+        self.put("later", self.kinds_map(10, "run-dev-build"))  # a map written after the move
+        with self.fake_queue():
+            got = self.get_map("later")[1]["groups"][0]["items"]
+            self.get_map("later")
+        self.assertEqual({(it["owner"], "close" in it, tuple(q["id"] for q in it["auto"])) for it in got},
+                         {("ai", False, ("_close",))}, "a moved kind is the AI's own work, its close-out its own pick")
+        self.assertEqual(len(self.sent), 1, "sent once, not again on the next look")
+        self.assertIn("1. Step 0 — close it out, your own pick: Do it", self.sent[0][1])
+        self.assertTrue(self.sent[0][1].startswith('Your own picks from the map "run-dev-build" (10):'), self.sent[0][1])
+        self.assertTrue(self.sent[0][1].endswith(server.MAP_SEND_FOOT_AI))
+        self.assertEqual(self.answer({"item": "i0", "q": "_close", "choice": ["Skip it"]}, name="later")[0], 409)
+        self.sent.clear()
         q = {"id": "q", "question": "Build now?", "options": [{"label": "Yes", "recommended": True}, {"label": "No"}]}
         self.put("mix", {"title": "Mix", "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
             {"id": "a", "title": "Moved kind", "questions": [dict(q, kind="run-dev-build")]},
@@ -2871,6 +2886,35 @@ class DecideNotApprove(unittest.TestCase):
             self.get_map("hall")
         self.assertEqual(len(self.sent), 1)
         self.assertIn("Your own pick: Matt", self.sent[0][1])
+
+    def test_a_stale_ai_pick_is_dropped_when_its_question_goes_back_to_the_reader(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        with self.fake_queue(fail_after=0):
+            self.get_map("hall")
+        m = self.moved_map()
+        m["groups"][0]["items"][0]["questions"][0]["costly"] = True  # the refresh flags it costly
+        self.put("hall", m)
+        with self.fake_queue():
+            got = self.get_map("hall")[1]
+            self.assertEqual(self.send(name="hall")[0], 409, "nothing is queued: the stale pick is gone")
+        self.assertEqual(self.sent, [], "never sent, by the AI or as the reader's")
+        self.assertEqual(got["answers"], [])
+        self.assertIn("questions", got["groups"][0]["items"][0])
+
+    def test_a_finished_or_ticked_item_is_never_answered_by_the_ai(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        m = self.moved_map()
+        m["groups"][0]["items"][1] = dict(m["groups"][0]["items"][0], id="done", badge="Done")
+        self.put("hall", m)
+        self.assertEqual(self.check("hall", "paint", True)[0], 200)
+        with self.fake_queue():
+            got = self.get_map("hall")[1]
+        self.assertEqual(self.sent, [], "a ticked item and a Done one are settled")
+        items = {it["id"]: it for it in got["groups"][0]["items"]}
+        self.assertNotIn("auto", items["done"])
 
     def test_move_it_is_refused_when_the_kind_was_flagged_costly_after_it_was_proposed(self):
         self.put("runs", self.kinds_map(10, "run-dev-build"))

@@ -1527,7 +1527,7 @@ const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
 const SAY={id:'_say',header:'Note',question:'',multi:false,options:[]};
 // an answer's item and question, on any layer: n is its node when it is on the layer shown
 function ansRef(a){const M=G.map,it=M.every.get(a.item);if(!it)return null;
-  const x=a.q===SAY.id?SAY:a.q===CTL.id?(stoppable(it)?CTL:null):a.q===CLOSE_ID?closeQ(it):arrv(it.questions).concat(arrv(it.auto)).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
+  const x=a.q===SAY.id?SAY:a.q===CTL.id?(stoppable(it)?CTL:null):a.q===CLOSE_ID&&closeQ(it)?closeQ(it):arrv(it.questions).concat(arrv(it.auto)).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
 function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CTL.id?(stoppable(it)?700:-1):a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);
     if(i<0&&a.by==='ai'){const j=arrv(it&&it.auto).findIndex(y=>y&&y.id===a.q);return j<0?-1:600+j}return i};
   return [...M.ans.values()].filter(a=>M.every.has(a.item)&&qi(a)>=0).sort((a,b)=>M.ord.get(a.item)-M.ord.get(b.item)||qi(a)-qi(b))}

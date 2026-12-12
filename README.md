@@ -277,8 +277,12 @@ longer asked: the server sends the AI's own pick (the recommended option) to the
 same path as your answers ("Your own pick: …"), records it as the AI's (`by: "ai"`, kept in
 `<name>.auto.json` so a refresh or poll never sends it twice) and logs it to `calibration.json` as the
 AI's, which never counts towards a run. The item then shows as the AI's, with the pick and **Stop** or
-**Undo**. A question with no recommended option, a costly one (by its flag, its item's, or its kind's
-name), or one `who.decides` gives to someone else is still asked. **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
+**Undo**. A close-out of a moved kind on an item you own goes the same way: the AI's recommended way
+to close it out is sent as its own pick. A question or close-out with no recommended option, a costly one (by its flag, its item's, or its kind's
+name), or one `who.decides` gives to someone else is still asked. Nothing is answered on an item ticked or
+badged done, and a map written before the move keeps asking until it is rewritten, so an old map never
+has settled questions answered. An unsent pick whose question goes back to you is dropped, never sent as
+yours. **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
 
 **Close it out.** An item you own without questions has a few ways to finish it, picked like a
 decision. They are the map's own, written from the reply (do its next step, another route the reply
