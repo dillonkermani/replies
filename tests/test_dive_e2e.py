@@ -3108,18 +3108,20 @@ class BrainEndToEnd(unittest.TestCase):
 
     def mark(self, page, what):
         """A step, on the frames' clock (ms since the view opened), to say where a bad second landed."""
-        self.marks.append((page.evaluate("performance.now()-__dive.stats().launchAt"), what))
+        self.marks.append((page.evaluate("performance.now()-__dive.stats().launchAt"), what, page.evaluate("__dive.stats().inputLat.length")))
 
     def where(self, page, st):
         """The worst second of frames, the steps it overlaps, the slowest inputs and the long tasks in it."""
         iv, at = self.steady(st), [t for t in st["frameAt"] if t > (st["frameAt"][0] if st["frameAt"] else 0) + WARMUP_MS]
         drop, t0, t1 = worst_window_at(iv, at)
-        steps = [w for i, (t, w) in enumerate(self.marks) if t <= t1 and (i + 1 == len(self.marks) or self.marks[i + 1][0] >= t0)]
+        steps = [w for i, (t, w, _) in enumerate(self.marks) if t <= t1 and (i + 1 == len(self.marks) or self.marks[i + 1][0] >= t0)]
         launch = page.evaluate("performance.timeOrigin+__dive.stats().launchAt-performance.timeOrigin")
         lt = [(round(a - launch), round(d)) for a, d in page.evaluate("window.__lt||[]")]
         print(f"  worst second {t0:.0f}..{t1:.0f} ms dropped {drop:.0%} during {steps}; "
               f"long tasks there {[x for x in lt if t0 - 200 <= x[0] <= t1]} (of {len(lt)}: {sorted(lt, key=lambda x: -x[1])[:3]}); slowest inputs {[round(x) for x in sorted(st['inputLat'])[-4:]]}; long frames there "
-              f"{[(round(t), round(d)) for d, t in zip(iv, at) if t0 < t <= t1 and d > 2 * FRAME_MS]}; steps at {[(round(t), w) for t, w in self.marks]}", file=sys.stderr)
+              f"{[(round(t), round(d)) for d, t in zip(iv, at) if t0 < t <= t1 and d > 2 * FRAME_MS]}; steps at {[(round(t), w) for t, w, _ in self.marks]}", file=sys.stderr)
+        lat, cut = st["inputLat"], [k for _, _, k in self.marks] + [len(st["inputLat"])]
+        print(f"  inputs by step: {[(w, [round(x) for x in lat[cut[i]:cut[i + 1]]]) for i, (_, w, _) in enumerate(self.marks)]}", file=sys.stderr)
 
     def tap_chat(self, page, key):
         r = page.evaluate(f"__dive.rect({json.dumps(key)})")
