@@ -3097,7 +3097,7 @@ class BrainEndToEnd(unittest.TestCase):
         slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)
         if slow > 1:
             ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
-        self.errors, self.marks = [], []
+        self.errors, self.marks, self.load = [], [], []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto(self.base + url)
         self.wait_map(page)
@@ -3110,6 +3110,7 @@ class BrainEndToEnd(unittest.TestCase):
     def mark(self, page, what):
         """A step, on the frames' clock (ms since the view opened), to say where a bad second landed."""
         self.marks.append((page.evaluate("performance.now()-__dive.stats().launchAt"), what, page.evaluate("__dive.stats().inputLat.length")))
+        self.load.append(round(os.getloadavg()[0], 1))
 
     def where(self, page, st):
         """The worst second of frames, the steps it overlaps, the slowest inputs and the long tasks in it."""
@@ -3121,6 +3122,12 @@ class BrainEndToEnd(unittest.TestCase):
         print(f"  worst second {t0:.0f}..{t1:.0f} ms dropped {drop:.0%} during {steps}; "
               f"long tasks there {[x for x in lt if t0 - 200 <= x[0] <= t1]} (of {len(lt)}: {sorted(lt, key=lambda x: -x[1])[:3]}); slowest inputs {[round(x) for x in sorted(st['inputLat'])[-4:]]}; long frames there "
               f"{[(round(t), round(d)) for d, t in zip(iv, at) if t0 < t <= t1 and d > 2 * FRAME_MS]}; steps at {[(round(t), w) for t, w, _ in self.marks]}", file=sys.stderr)
+        first = st["frameAt"][0] if st["frameAt"] else 0
+        win = [(d, dr) for d, t, dr in zip(st["intervals"], st["frameAt"], st.get("frameDrew") or []) if t > first + WARMUP_MS and t0 < t <= t1]
+        # a long frame in which the map drew nothing is the machine (or the page's DOM), not the canvas
+        print(f"  that second: {len(win)} frames, the map drew in {sum(dr for _, dr in win)}, long ones that drew "
+              f"{sum(1 for d, dr in win if d > 2 * FRAME_MS and dr)} of {sum(1 for d, _ in win if d > 2 * FRAME_MS)}; "
+              f"load average at each step {self.load}", file=sys.stderr)
         lat, cut = st["inputLat"], [k for _, _, k in self.marks] + [len(st["inputLat"])]
         print(f"  inputs by step: {[(w, [round(x) for x in lat[cut[i]:cut[i + 1]]]) for i, (_, w, _) in enumerate(self.marks)]}", file=sys.stderr)
 

@@ -643,7 +643,7 @@ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.
 
 // ---------- measurements, read by the E2E test (and handy in devtools) ----------
 const ST={};
-function stReset(){Object.assign(ST,{gpu:ST.gpu||'',intervals:[],frameAt:[],inputLat:[],capLag:[],flashes:[],haptics:ST.haptics||[],decisions:[],seeks:[],
+function stReset(){Object.assign(ST,{gpu:ST.gpu||'',intervals:[],frameAt:[],frameDrew:[],inputLat:[],capLag:[],flashes:[],haptics:ST.haptics||[],decisions:[],seeks:[],
   launchAt:0,orient:'',fullscreen:false,phase:'idle',renderer:'canvas2d',dpr:0,q:1,draws:0,rasters:0,morphs:[],pulses:[]})}
 stReset();ST.hold={};ST.haptics=[];
 // which renderer draws the page (Canvas 2D rides on it): the E2E holds a GPU to tighter frame times
@@ -2024,7 +2024,7 @@ function toast(t){H.toast.textContent=t;H.toast.classList.add('on');clearTimeout
 function frame(ts){if(!G)return;G.raf=requestAnimationFrame(frame);
   if(G.cast&&G.lastNow&&ts-G.lastNow<13)return;
   const dms=G.lastNow?ts-G.lastNow:FRAME_T;G.lastNow=ts;const dt=Math.min(dms,100)/1000;
-  if(G.phase!=='load'&&dms>0&&G.started){ST.intervals.push(dms);ST.frameAt.push(performance.now()-ST.launchAt);if(ST.intervals.length>4000){ST.intervals.splice(0,1000);ST.frameAt.splice(0,1000)}}
+  if(G.phase!=='load'&&dms>0&&G.started){ST.intervals.push(dms);ST.frameAt.push(performance.now()-ST.launchAt);ST.frameDrew.push(G.drew?1:0);if(ST.intervals.length>4000){ST.intervals.splice(0,1000);ST.frameAt.splice(0,1000);ST.frameDrew.splice(0,1000)}}
   G.started=true;
   for(const t of G.inputTs)ST.inputLat.push(ts-t);G.inputTs.length=0;
   pollPad();update(dt);
