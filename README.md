@@ -282,7 +282,8 @@ to close it out is sent as its own pick. A question or close-out with no recomme
 name), or one `who.decides` gives to someone else is still asked. Nothing is answered on an item ticked or
 badged done, and a map written before the move keeps asking until it is rewritten, so an old map never
 has settled questions answered. An unsent pick whose question goes back to you is dropped, never sent as
-yours. **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
+yours. Only the page's own fetch of the map acts (sends picks, starts helper fills); a top-level link
+to `/api/map`, which another site can open, only reads it. **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
 
 **Close it out.** An item you own without questions has a few ways to finish it, picked like a
 decision. They are the map's own, written from the reply (do its next step, another route the reply

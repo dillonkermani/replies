@@ -2916,6 +2916,46 @@ class DecideNotApprove(unittest.TestCase):
         items = {it["id"]: it for it in got["groups"][0]["items"]}
         self.assertNotIn("auto", items["done"])
 
+    def test_a_map_made_after_the_move_has_its_moved_question_answered_by_the_ai(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        with mock.patch.object(server, "map_claude", return_value=(json.dumps(self.moved_map()), None)):
+            code, _ = server._make_map({"title": "Hall", "script": "Text", "created": 1, "session_id": self.CHAT}, "hall", "k")
+        self.assertEqual(code, 200)
+        with open(os.path.join(self.maps, "hall.json")) as fh:
+            self.assertIn("questions", json.load(fh)["groups"][0]["items"][0], "saved as written, the move applied on read")
+        with self.fake_queue():
+            got = self.get_map("hall")[1]
+        paint = got["groups"][0]["items"][0]
+        self.assertEqual((paint["owner"], "close" in paint, [q["id"] for q in paint["auto"]]), ("ai", False, ["q"]))
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("Your own pick: Matt", self.sent[0][1])
+
+    def test_send_all_never_sends_an_ai_pick_on_an_item_the_reader_ticked(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        with self.fake_queue(fail_after=0):
+            self.get_map("hall")
+        self.assertEqual(self.check("hall", "paint", True)[0], 200)
+        self.answer({"item": "nopick", "q": "q", "choice": ["Gloss"]}, name="hall")
+        with self.fake_queue():
+            self.assertEqual(self.send(name="hall")[0], 200)
+        self.assertEqual(len(self.sent), 1)
+        self.assertNotIn("Your own pick", self.sent[0][1])
+        self.assertIn("Answer: Gloss", self.sent[0][1])
+
+    def test_a_top_level_navigation_to_a_map_sends_nothing(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        nav = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+        with self.fake_queue():
+            self.assertEqual(self.call("/api/map?name=hall", headers=nav)[0], 200)
+            self.assertEqual(self.sent, [], "another site can link to it, but opening it that way acts on nothing")
+            self.get_map("hall")
+        self.assertEqual(len(self.sent), 1, "the page's own fetch does")
+
     def test_move_it_is_refused_when_the_kind_was_flagged_costly_after_it_was_proposed(self):
         self.put("runs", self.kinds_map(10, "run-dev-build"))
         for k in range(10):

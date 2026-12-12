@@ -1946,14 +1946,17 @@ def _map_chat(chat):
     return {"title": transcript_title(chat) or "", "open": chat in open_sessions()}
 
 
-def get_map(name):
+def get_map(name, act=True):
+    """The map for the page. `act` (not for a top-level navigation, which another site can start): opening
+    it has its thin cards filled in and the AI's own picks sent."""
     todo = []
     m = read_map(name, todo)
     if not m:
         return 404, {"error": "Not found."}
     NEXT.saw(m["chat"])  # the page has this map open: its chat's responses are seen
-    start_fills(name, m, todo)  # opening a map is what has its thin cards filled in
-    auto_answer(name, m)  # the questions of kinds moved to the AI: its own pick goes to the chat, once
+    if act:
+        start_fills(name, m, todo)  # opening a map is what has its thin cards filled in
+        auto_answer(name, m)  # the questions of kinds moved to the AI: its own pick goes to the chat, once
     ids = _map_ids(m)
     with _maps_lock:
         m["checked"] = [x for x in _map_checks(name) if x in ids]
@@ -2269,8 +2272,8 @@ def send_map(name):
     if not m:
         return 404, {"error": "Not found."}
     with _maps_lock:
-        answers = _map_answers(name, m)
-        queued = [a for a in answers if not a["sent"]]
+        answers, ticked = _map_answers(name, m), set(_map_checks(name))
+        queued = [a for a in answers if not a["sent"] and not (a.get("by") == "ai" and a["item"] in ticked)]
         if not m["chat"]:
             return 409, {"error": "This map doesn't name a chat to send to, so your answers stay queued.",
                          "answers": _public_answers(answers)}
@@ -2600,7 +2603,7 @@ def _make_map(e, name, key, previous=None, auto=False, chat=None):
             raw["auto"] = auto
             if not isinstance(raw.get("title"), str) or not raw["title"].strip():
                 raw["title"] = title or ("This chat" if chat else "Reply")
-        m = clean_map(raw)
+        m = clean_map(raw, [])  # saved as the model wrote it: moved kinds are applied when it is read
         if not m or not _map_ids(m):
             return 502, {"error": "Claude's answer wasn't a usable map. Nothing was saved."}
         if previous:
@@ -5141,7 +5144,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/map":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-            code, out = get_map((query.get("name") or [""])[0])
+            code, out = get_map((query.get("name") or [""])[0], self.headers.get("Sec-Fetch-Mode") != "navigate")
             self._send(code, "application/json", json.dumps(out).encode())
             return
         if path == "/api/screen":
