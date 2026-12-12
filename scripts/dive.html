@@ -18,6 +18,12 @@
   75%{transform:translate(calc(var(--dva,0)*.6px),calc(var(--dva,0)*.9px)) rotate(calc(var(--dva,0)*.6deg))}
   100%{transform:translate(0,0) rotate(0)}}
 html.dv-open,html.dv-open body{overflow:hidden}
+/* Under the full-screen view the page is covered: it isn't painted, and its animations (the theme's drifting
+   background and sheen, pulses, shimmers) stop, so the view's canvas, blurred behind a card, isn't redrawn
+   with them every frame. Its layout and scroll stay as they were for when the view closes. */
+html.dv-open body>:not(#dive),html.dv-open body::before,html.dv-open body::after{visibility:hidden}
+html.dv-open body>:not(#dive),html.dv-open body>:not(#dive) *,html.dv-open body>:not(#dive) *::before,html.dv-open body>:not(#dive) *::after,
+html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!important}
 #dive{--dv-acc:#5aa9ff;--dv-dec:#ffc857;position:fixed;inset:0;z-index:2147483000;background:var(--m-bg,#0b0f17);color:var(--m-ink,#eef2f8);overflow:hidden;
   font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none}
 #dive[hidden]{display:none}
@@ -59,7 +65,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-tune [data-mt][aria-pressed=true],.dv-tune [data-ms][aria-pressed=true],.dv-tune .dv-autot[aria-pressed=true]{background:var(--dv-acc);color:var(--m-on,#0b0f17);border-color:transparent}
 .dv-tune .dv-sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-left:6px}
 .dv-help{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:calc(max(2vmin,env(safe-area-inset-top)) + 60px);max-width:min(560px,60vw);
-  padding:1.2vmin 1.8vmin;border-radius:1.2vmin;background:var(--m-panel,rgba(14,18,28,.9));font-size:max(12px,1.8vmin);line-height:1.6;color:var(--m-body,#c8d1e0);transition:opacity .8s;pointer-events:none}
+  padding:1.2vmin 1.8vmin;border-radius:1.2vmin;background:var(--m-panel,rgba(14,18,28,.9));font-size:max(12px,1.8vmin);line-height:1.6;color:var(--m-body,#c8d1e0);transition:opacity .8s;pointer-events:none;will-change:opacity}
 .dv-help kbd{font:inherit;font-weight:800;color:var(--m-ink,#fff);padding:0 .6vmin;border-radius:.5vmin;background:var(--m-tint,#ffffff1f)}
 .dv-help.gone{opacity:0}
 .dv-cap{position:absolute;left:50%;bottom:calc(max(2vmin,env(safe-area-inset-bottom)) + 5.4vmin);transform:translateX(-50%);max-width:88%;
@@ -129,10 +135,13 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map .dv-tgl.dv-tdot::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--dv-acc)}
 #dive.dv-map .dv-tools{position:absolute;z-index:4;top:calc(max(2vmin,env(safe-area-inset-top)) - 6px);right:var(--dv-tr,calc(max(2.4vmin,env(safe-area-inset-right)) + 80px + 2.8vmin - 6px));
   max-width:calc(100% - max(2.4vmin,env(safe-area-inset-left)) - var(--dv-tr,calc(max(2.4vmin,env(safe-area-inset-right)) + 80px + 2.8vmin)));padding:5px;border-radius:14px;
+  border:1px solid transparent}
+/* the tray behind the tools fades as one layer (opacity), so tucking them away never repaints the screen under them */
+#dive.dv-map .dv-tools::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;
   border:1px solid var(--m-line,#262d36);background:var(--m-panel,rgba(14,18,28,.97));box-shadow:0 8px 28px var(--m-shadow,#0008);
-  transition:background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+  transition:opacity .2s ease;will-change:opacity}
 #dive.dv-map .dv-tools>*{transition:opacity .2s ease,transform .2s ease,visibility 0s}
-#dive.dv-map:not(.dv-tshow) .dv-tools{pointer-events:none;background:transparent;border-color:transparent;box-shadow:none}
+#dive.dv-map:not(.dv-tshow) .dv-tools{pointer-events:none}#dive.dv-map:not(.dv-tshow) .dv-tools::before{opacity:0}
 #dive.dv-map:not(.dv-tshow) .dv-tools>*{opacity:0;visibility:hidden;transform:translateX(12px);pointer-events:none;transition:opacity .16s ease,transform .16s ease,visibility 0s .16s}
 #dive.dv-map .dv-tools>.dv-upb{order:8}#dive.dv-map .dv-tools>.dv-sendb{order:9}
 #dive.dv-map.dv-tb3:not(.dv-tshow) .dv-tools>.dv-prevb,#dive.dv-map.dv-tb3:not(.dv-tshow) .dv-tools>.dv-nextb,
@@ -141,7 +150,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 @media (max-width:700px){#dive.dv-map .dv-tools{left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));max-width:none;top:calc(max(2vmin,env(safe-area-inset-top)) + 46px)}
   #dive.dv-map:not(.dv-tshow) .dv-tools>*{transform:translateY(-8px)}}
 #dive.dv-map.dv-tfit .dv-tools>*{transform:none!important;transition:none!important}   /* measured as laid out, tucked or not */
-@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools>*,#dive.dv-map:not(.dv-tshow) .dv-tools>*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools::before,#dive.dv-map .dv-tools>*,#dive.dv-map:not(.dv-tshow) .dv-tools>*{transition:none!important}}
 #dive.dv-map.dv-tb1 .dv-find{width:120px}
 #dive.dv-map.dv-tb2 .dv-findw{width:40px;height:40px}
 #dive.dv-map.dv-tb2 .dv-find{position:absolute;right:0;top:0;width:40px;min-width:0;padding:0;cursor:pointer;color:transparent;
@@ -160,14 +169,14 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map.dv-tb4 .dv-ttl{flex:1 1 0}#dive.dv-map.dv-tb4 .dv-x{order:1}
 #dive.dv-map.dv-tb4 .dv-tools{order:2;flex:1 1 100%;min-width:0;justify-content:flex-end}
 #dive.dv-map.dv-tb4 .dv-help{top:calc(max(2vmin,env(safe-area-inset-top)) + 112px)}
-.dv-mp,.dv-qd,.dv-nq{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:max(calc(max(2vmin,env(safe-area-inset-top)) + 64px),var(--dv-ctop,0px));bottom:max(2vmin,env(safe-area-inset-bottom));
+.dv-mp,.dv-qd,.dv-bhp{position:absolute;right:max(2vmin,env(safe-area-inset-right));top:max(calc(max(2vmin,env(safe-area-inset-top)) + 64px),var(--dv-ctop,0px));bottom:max(2vmin,env(safe-area-inset-bottom));
   width:min(420px,40vw);overflow:auto;overscroll-behavior:contain;padding:16px 18px 18px;border-radius:14px;background:var(--m-panel,rgba(14,18,28,.97));
   box-shadow:0 0 0 1px var(--m-line,#ffffff1c),0 12px 40px var(--m-shadow,#000c);color:var(--m-ink,#dfe5f0);font:15px/1.45 system-ui,-apple-system,sans-serif;z-index:4;touch-action:pan-y;-webkit-user-select:text;user-select:text}
-.dv-mp[hidden],.dv-mp [hidden],.dv-qd[hidden],.dv-qd [hidden],.dv-nq[hidden],.dv-nq [hidden]{display:none}
-.dv-mpx,.dv-qdx{float:right;font:inherit;font-size:20px;line-height:1;width:40px;height:40px;margin:-6px -8px 0 8px;border-radius:10px;border:1px solid var(--m-line,#ffffff24);background:var(--m-btn,#1a2130);color:var(--m-ink,#fff);cursor:pointer}
-.dv-mpg,.dv-qdg{font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--dv-tone,var(--dv-acc))}
-.dv-mpt,.dv-qdt{margin:6px 0 2px;font-size:21px;font-weight:750;line-height:1.25;color:var(--m-ink,#fff)}
-.dv-mps,.dv-qdc{color:var(--m-mute,#a3aec1);font-size:14px}
+.dv-mp[hidden],.dv-mp [hidden],.dv-qd[hidden],.dv-qd [hidden],.dv-bhp[hidden]{display:none}
+.dv-mpx,.dv-qdx,.dv-bhx{float:right;font:inherit;font-size:20px;line-height:1;width:40px;height:40px;margin:-6px -8px 0 8px;border-radius:10px;border:1px solid var(--m-line,#ffffff24);background:var(--m-btn,#1a2130);color:var(--m-ink,#fff);cursor:pointer}
+.dv-mpg,.dv-qdg,.dv-bhg{font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:var(--dv-tone,var(--dv-acc))}
+.dv-mpt,.dv-qdt,.dv-bht{margin:6px 0 2px;font-size:21px;font-weight:750;line-height:1.25;color:var(--m-ink,#fff)}
+.dv-mps,.dv-qdc,.dv-bhc{color:var(--m-mute,#a3aec1);font-size:14px}
 .dv-mpb,.dv-mqc{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:700;background:var(--m-tint,#ffffff17);color:var(--m-ink,#eef2f8)}
 .dv-mpn{margin:14px 0 4px;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--dv-acc) 14%,var(--m-card,#141a26));border-left:4px solid var(--dv-acc)}
 .dv-mpn b{display:block;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dv-acc);margin-bottom:2px}
@@ -182,9 +191,9 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpl a{color:var(--dv-acc);font-weight:600;word-break:break-word}
 .dv-mpd,.dv-qds{display:block;width:100%;margin-top:16px;min-height:44px;font-size:15px}
 .dv-mpd[aria-pressed=true]{background:color-mix(in srgb,#4fd18b 22%,var(--m-btn,#1a2130));border-color:var(--m-green,#4fd18b)}
-.dv-mp button:focus-visible,.dv-mp a:focus-visible,.dv-qd button:focus-visible,.dv-nq button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+.dv-mp button:focus-visible,.dv-mp a:focus-visible,.dv-qd button:focus-visible,.dv-bhp button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
 @media (max-width:700px){
-  .dv-mp,.dv-qd,.dv-nq{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:16px 16px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+  .dv-mp,.dv-qd,.dv-bhp{left:0;right:0;top:auto;bottom:0;width:auto;max-height:58%;border-radius:16px 16px 0 0;padding-bottom:max(18px,env(safe-area-inset-bottom))}
   /* a phone: the title and × on one row, the filter and map tools on the next */
   #dive.dv-map .dv-top{flex-wrap:wrap;row-gap:1.2vmin}
   #dive.dv-map .dv-ttl{flex:1 1 0}#dive.dv-map .dv-x{order:1}
@@ -224,7 +233,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   background:var(--m-btn,#1a2130);color:var(--m-ink,#eef2f8);cursor:pointer}
 .dv-mqa span{font-size:12.5px;color:var(--m-mute,#a3aec1)}
 .dv-qds{background:var(--dv-acc);color:var(--m-on,#0b0f17);border-color:transparent}.dv-qds:disabled{opacity:.5;cursor:default}
-.dv-qdl,.dv-qdh{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.dv-qdl,.dv-qdh,.dv-bhl{margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
 .dv-qdl li,.dv-qdh li{padding:10px 12px;border-radius:10px;background:var(--m-tint,#ffffff08);box-shadow:inset 0 0 0 1px var(--m-line,#ffffff14)}
 .dv-qdl b{display:block;color:var(--m-ink,#fff)}.dv-qdl i{display:block;font-style:normal;font-size:13.5px;color:var(--m-mute,#a3aec1)}
 .dv-qdl .a{display:block;margin-top:4px;font-weight:650;color:var(--dv-dec)}.dv-qdl .n{display:block;font-size:13.5px;color:var(--m-body,#c8d1e0)}
@@ -235,17 +244,14 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mw{position:relative;flex:none}
 .dv-mw[hidden]{display:none}
 .dv-mlr{width:1.05em;height:1.05em;margin-right:.35em;vertical-align:-.17em;transform:rotate(-90deg)}
-.dv-mla{display:inline-block;margin-left:.5em;padding:0 .4em;border:1px solid currentColor;border-radius:4px;font-size:.72em;font-weight:650;letter-spacing:.04em;opacity:.7;vertical-align:.12em}
 .dv-mlr circle{fill:none;stroke-width:3}.dv-mlr .t{stroke:currentColor;opacity:.22}.dv-mlr .f{stroke:var(--m-up,#e0a458);stroke-linecap:round}.dv-mlr.all .f{stroke:var(--m-green,#4cc38a)}
 .dv-mb{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:3px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);
   color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 @media (hover:hover){.dv-mb:hover{color:var(--ink)}}
 .dv-mb:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.dv-mb[aria-expanded="true"]{color:var(--ink);border-color:var(--accent)}
 @media (max-width:640px),(hover:none){.dv-mb{min-height:44px;padding:3px 14px}}
 .dv-mb svg{width:15px;height:15px;flex:none}
 @media (max-width:640px){.dv-mb{font-size:0;gap:0}.dv-mb svg{width:18px;height:18px}}  /* a phone's header row is full: the icon alone */
-.dv-ml{left:0;right:auto}
 /* Maps: a radial constellation (the goal in the centre, the groups as sectors, the items as nodes on a ring),
    a hook line top left, and a card beside the map for the focused item or group (on a phone, a sheet from
    the bottom). A card wipes in from its edge, its contents a beat behind (reduced motion: a cross-fade). */
@@ -255,7 +261,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive.dv-map .dv-cv{cursor:default;transition:filter 700ms cubic-bezier(.65,0,.35,1)}
 #dive.dv-map .dv-cv.dv-hot{cursor:pointer}#dive.dv-map .dv-cv.dv-grab{cursor:grabbing}
 #dive.dv-map .dv-cv.dv-dof{filter:blur(1.3px)}
-.dv-hook{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:64px;width:min(400px,32vw);z-index:2;pointer-events:none;transition:opacity 500ms cubic-bezier(.65,0,.35,1)}
+.dv-hook{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:64px;width:min(400px,32vw);z-index:2;pointer-events:none;transition:opacity 500ms cubic-bezier(.65,0,.35,1);will-change:opacity}   /* its own layer: fading it never repaints the screen */
 #dive.dv-narrow .dv-hook{width:auto;right:max(2.4vmin,env(safe-area-inset-right))}
 #dive.dv-focused .dv-hook{opacity:0;visibility:hidden;transition:opacity 400ms,visibility 0s 400ms}
 .dv-hook[hidden],.dv-hook [hidden]{display:none}
@@ -290,8 +296,11 @@ html.dv-open,html.dv-open body{overflow:hidden}
 #dive .dv-mp>*,#dive .dv-gc>*{opacity:0;transform:translateY(4px);transition:opacity 420ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.65,0,.35,1)}
 #dive .dv-mp.dv-in>*,#dive .dv-gc.dv-in>*{opacity:1;transform:none}
 #dive.dv-narrow .dv-mp,#dive.dv-narrow .dv-gc{left:0;right:0;top:auto;bottom:0;transform:none;width:auto;height:var(--dv-sheet,58%);max-height:none;border-radius:14px 14px 0 0;
-  border-bottom:0;padding:0 16px max(18px,env(safe-area-inset-bottom));clip-path:inset(0 0 100% 0 round 14px 14px 0 0)}
-#dive.dv-narrow .dv-mp.dv-open,#dive.dv-narrow .dv-gc.dv-open{clip-path:inset(0 0 0 0 round 14px 14px 0 0)}
+  border-bottom:0;padding:0 16px max(18px,env(safe-area-inset-bottom));clip-path:none;transform:translateY(100%);
+  transition:transform 420ms cubic-bezier(.2,.8,.2,1),opacity 260ms;will-change:transform,opacity}
+/* on a phone the card is a sheet that slides up: a transform is moved by the compositor, where a clip-path wipe repaints the
+   whole sheet on every frame at the screen's 3x */
+#dive.dv-narrow .dv-mp.dv-open,#dive.dv-narrow .dv-gc.dv-open{transform:none}
 .dv-mp[hidden],.dv-mp [hidden],.dv-gc[hidden],.dv-gc [hidden]{display:none}
 .dv-mph{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;margin:0 -18px 12px;padding:8px 8px 6px 18px;background:var(--m-card,#14181e);border-bottom:1px solid var(--m-line,#262d36)}
 #dive.dv-narrow .dv-mph{margin:0 -16px 12px;padding-left:16px}
@@ -310,6 +319,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpbk .t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (hover:hover){.dv-mpbk:hover{border-color:var(--m-line,#262d36);color:var(--m-ink,#ECECEC)}}
 #dive.dv-narrow .dv-mpbk{min-height:44px}
+#dive.dv-narrow .dv-mp .dv-mctlb{min-height:44px}   /* Stop / Undo: a finger's width on a phone */
 .dv-mpm{font-size:12.5px;color:var(--m-mute,#9AA4B2);line-height:1.5;overflow-wrap:anywhere}
 .dv-mpm .dv-mpb{display:inline;margin:0 0 0 .5em;padding:0;background:none;border-radius:0;font-size:inherit;font-weight:600;color:var(--m-ink,#ECECEC)}
 .dv-mpm .dv-mps{font-size:inherit;color:inherit}.dv-mpm .dv-mps:empty+.dv-mpb{margin-left:0}
@@ -450,7 +460,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 @keyframes dv-pop{0%{transform:scale(1)}40%{transform:scale(1.025)}100%{transform:scale(1)}}
 .dv-mp .dv-mqnote[hidden]{display:none}
 /* on a phone the sheet grows while you write, so the note and what it answers stay in view together */
-#dive.dv-narrow .dv-mp{transition:height 260ms cubic-bezier(.65,0,.35,1),clip-path 560ms cubic-bezier(.65,0,.35,1),opacity 260ms}
+#dive.dv-narrow .dv-mp{transition:height 260ms cubic-bezier(.65,0,.35,1),transform 420ms cubic-bezier(.2,.8,.2,1),opacity 260ms}
 #dive.dv-narrow .dv-mp.dv-typing{height:max(var(--dv-sheet,58%),80%)}
 /* Next chat: once nothing is left to decide on this map, a quiet offer of the chat that needs you next. It sits
    where the card was, takes no focus and blocks nothing; Stay (or Esc) puts it away. Its buttons look like the dock's. */
@@ -512,8 +522,18 @@ html.dv-open,html.dv-open body{overflow:hidden}
 @media (prefers-reduced-motion:reduce){
   #dive.dv-map .dv-cv,.dv-hook,.dv-tip{transition:none}
   #dive .dv-mp,#dive .dv-gc,#dive.dv-narrow .dv-mp,#dive.dv-narrow .dv-gc,#dive .dv-mp.dv-open,#dive .dv-gc.dv-open,#dive.dv-narrow .dv-mp.dv-open,#dive.dv-narrow .dv-gc.dv-open{clip-path:none;transition:opacity 200ms linear}
+  #dive.dv-narrow .dv-mp,#dive.dv-narrow .dv-gc{transform:none}
   #dive .dv-mp>*,#dive .dv-gc>*{transform:none;transition:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.play[data-key].dv-charge{animation:none!important}.dv-help,.dv-toast{transition:none}}
+/* The brain (every chat as one map): a chosen chat's card is the group card, led by its Open button in the chat's tone,
+   what waits on you a count beside its status; History, in a chat's map, lists its earlier maps in a side panel */
+.dv-gcr .dv-bn{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--dv-tone,#E0A458);color:var(--m-bg,#0f1216);font-size:12px;font-weight:750}
+.dv-gcl .dv-bo{margin-bottom:4px;border-color:var(--dv-tone,#6f7a87);font-weight:650}
+.dv-gcl .dv-bo[aria-busy=true]{cursor:progress;opacity:.75}
+.dv-gcl .dv-bhh{margin:12px 0 2px;padding:0 8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute,#9AA4B2)}
+#dive .dv-bhl button{display:block;width:100%;min-height:44px;padding:9px 12px;border-radius:10px;text-align:left;font:inherit;border:1px solid var(--m-line,#ffffff2a);background:var(--m-btn,#1a2130);color:var(--m-ink,#eef2f8);cursor:pointer}
+.dv-bhl b{display:block;color:var(--m-ink,#fff)}.dv-bhl i{display:block;font-style:normal;font-size:13.5px;color:var(--m-mute,#a3aec1)}
+#dive.dv-narrow .dv-hka .dv-hkh{min-height:44px}
 </style>
 <div id="dive" hidden tabindex="-1" role="application" aria-roledescription="map" aria-label="Dive into this reply">
  <div class="dv-stage">
@@ -542,7 +562,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
   <div class="dv-hook" hidden>
    <div class="dv-hkc"></div>
    <div class="dv-hkl"><div class="dv-hkq"></div>
-    <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button><button type="button" class="dv-hknx" hidden aria-haspopup="dialog" aria-expanded="false" title="Chats waiting on you">Next chat</button></div></div>
+    <div class="dv-hka"><button type="button" class="dv-hkgo"></button><button type="button" class="dv-hkb" hidden>‹ Back</button><button type="button" class="dv-hkn" hidden>Next ›</button><button type="button" class="dv-hkt" aria-pressed="false" title="A short guided tour of this map">Tour</button><button type="button" class="dv-hknx" hidden title="All your chats">Next chat</button></div></div>
   </div>
   <aside class="dv-mp" hidden role="dialog" aria-label="Item">
    <div class="dv-mph"><div class="dv-mpg"></div><span class="dv-nav"><button type="button" class="dv-mpv" aria-label="Previous item" title="Previous (←)">‹</button><span class="dv-mpi"></span><button type="button" class="dv-mpw" aria-label="Next item" title="Next (→)">›</button></span><button type="button" class="dv-mpx" aria-label="Back to the map" title="Overview (Esc)">×</button>
@@ -580,11 +600,6 @@ html.dv-open,html.dv-open body{overflow:hidden}
    <button type="button" class="dv-qds">Send all</button>
    <div class="dv-qdm" role="status" aria-live="polite"></div>
    <h3 class="dv-qdhh" hidden>Sent</h3><ul class="dv-qdh" hidden></ul>
-  </aside>
-  <aside class="dv-nq" hidden role="dialog" aria-label="Chats waiting on you">
-   <button type="button" class="dv-qdx" aria-label="Close the chat list">×</button>
-   <div class="dv-qdg">Next chat</div><h2 class="dv-qdt">Waiting on you</h2><div class="dv-qdc"></div>
-   <ol class="dv-qdl"></ol>
   </aside>
   <div class="dv-nxp" hidden role="group" aria-label="Next chat">
    <p class="dv-nxk">Next: <b class="dv-nxh"></b></p><p class="dv-nxs"></p><p class="dv-nxw"></p>
@@ -628,17 +643,20 @@ const LIN=new Float32Array(256);for(let i=0;i<256;i++){const v=i/255;LIN[i]=v<=.
 
 // ---------- measurements, read by the E2E test (and handy in devtools) ----------
 const ST={};
-function stReset(){Object.assign(ST,{gpu:ST.gpu||'',intervals:[],frameAt:[],inputLat:[],capLag:[],flashes:[],haptics:ST.haptics||[],decisions:[],seeks:[],
+function stReset(){Object.assign(ST,{gpu:ST.gpu||'',intervals:[],frameAt:[],frameDrew:[],inputLat:[],capLag:[],flashes:[],haptics:ST.haptics||[],decisions:[],seeks:[],
   launchAt:0,orient:'',fullscreen:false,phase:'idle',renderer:'canvas2d',dpr:0,q:1,draws:0,rasters:0,morphs:[],pulses:[]})}
 stReset();ST.hold={};ST.haptics=[];
 // which renderer draws the page (Canvas 2D rides on it): the E2E holds a GPU to tighter frame times
 ST.gpu=(()=>{try{const c=document.createElement('canvas').getContext('webgl'),e=c&&c.getExtension('WEBGL_debug_renderer_info'),r=e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'';
   const l=c&&c.getExtension('WEBGL_lose_context');if(l)l.loseContext();return String(r||'')}catch(_){return''}})();
+// drawn in software (no GPU): the depth-of-field blur behind a card is left out from the start (see pace)
+// and a map's canvases are drawn at 1 pixel per CSS pixel (a 3x phone screen is 3 million pixels a canvas)
+const SOFT_GL=/SwiftShader|llvmpipe|softpipe|Software/i.test(ST.gpu),SOFT_DPR=1;
 // where a card is drawn: a map's cards glide to a new layout, so their drawn place (px, py) trails their place (x, y)
 const PX=n=>n.px??n.x,PY=n=>n.py??n.y;
 function screenRect(n){const v=view(),z=G.cam.z,r=stage.getBoundingClientRect();
   return{x:r.left+(PX(n)-n.w/2-G.cam.x)*z+v.cx,y:r.top+(PY(n)-n.h/2-G.cam.y)*z+v.cy,w:n.w*z,h:n.h*z}}
-window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
+window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{nodof:G?!!G.nodof:SOFT_GL,t:G?G.t:0,phase:G?G.phase:'idle',follow:G?G.follow:false,paused:G?G.paused:false,
     focus:G&&G.steps[G.fi]?G.steps[G.fi].id:null,cam:G?G.map?G.map.R.cam:G.cam:null,canvas:{w:cv.width,h:cv.height,css:cv.clientWidth,cssH:cv.clientHeight},gate:G&&G.gate?G.gate.node.id:null}))),
   luma:()=>{if(!G)return null;let b='';const out=G.luma.map(f=>{let x='';for(let i=0;i<f.l.length;i+=4096)x+=String.fromCharCode.apply(null,f.l.subarray(i,i+4096));b+=x;return[f.t,f.w,f.h]});return{frames:out,b64:btoa(b)}},
   nodes:()=>G?G.nodes.map(n=>({id:n.id,kind:n.kind,t:n.t,x:n.x,y:n.y,w:n.w,h:n.h,ref:n.ref,al:n.al,st:n.st,layer:n.layer,unb:n.unb,crit:!!n.crit})):[],
@@ -653,7 +671,7 @@ window.__dive={stats:()=>JSON.parse(JSON.stringify(Object.assign({},ST,{t:G?G.t:
       hook:M.hook?{q:M.hook.q,n:M.hook.n?M.hook.n.ref:null,why:M.hook.why}:null,tour:M.tour?{i:M.tour.i,n:M.tour.steps.length,k:M.tour.steps[M.tour.i].k,refs:M.tour.steps[M.tour.i].ns.map(n=>n.ref||n.kind)}:null,
       uik:UIK,theme:dv.dataset.mth||'classic',counts:M.counts,edges:G.edges.map(e=>[e.a.ref,e.b.ref,e.crit,e.hot,e.kind]),mode:R.mode,skip:R.skip,narrow:R.narrow,intro:R.introDone,dof:cv.classList.contains('dv-dof'),
       cam:{cx:c.cx,cy:c.cy,s:c.s,phi:c.phi},rect:R.rect,title:R.title.lines,cardW:R.cardW,sheetH:R.sheetH,
-      groups:M.groups.map(g=>({ref:g.ref,title:g.title,closed:g.doneN,total:g.kids.length,fr:g.fr,cnt:g.cnt,x:g.sx,y:g.sy,lit:g.lit,mode:g.gm,box:rGBox(g,g.gm,c,g.gp)})),
+      groups:(M.brain?[]:M.groups).map(g=>({ref:g.ref,title:g.title,closed:g.doneN,total:g.kids.length,fr:g.fr,cnt:g.cnt,x:g.sx,y:g.sy,lit:g.lit,mode:g.gm,box:rGBox(g,g.gm,c,g.gp)})),
       items:R.ring.map(n=>({ref:n.ref,x:n.sx,y:n.sy,a:n.a,r:rNodeR(n),lit:n.lit,al:n.al,ans:n.ans,chk:n.chk,hot:n.hot,front:n.isFront,end:end(n),
         shown:n!==f&&(R.skip===1||n.k%R.skip===0||n.hot||!!M.find&&n.hit)}))}},
   rect:id=>{if(G&&G.map){const M=G.map,n=M.items.get(id)||M.groups.find(g=>g.ref===id||g.id===id);if(!n)return null;const s=stage.getBoundingClientRect();
@@ -720,13 +738,13 @@ async function launch(e,btn){if(G)return;
 
 function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],chunks:[],chunkOf:[],wordK:-1,chunkK:-1,nodes:[],edges:[],steps:[],fi:0,cur:0,gates:[],
     dec:{},todo:[],gate:null,oc:0,cam:{x:0,y:0,z:1},tgt:null,follow:true,paused:false,inputTs:[],raf:0,lastNow:0,sync:loadNum('replies-dive-sync',0),
-    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,rep:[],gen:0,dirty:true,still:0,
+    cast:loadNum('replies-dive-cast',0)>0,rot:false,helpAt:0,probe:!!window.__diveProbe,luma:[],cache:new Map(),shade:new Map(),q:1,nodof:SOFT_GL,rep:[],gen:0,dirty:true,still:0,
     dash:0,hover:null,ptrs:new Map(),drag:null,pinch:null,summary:false,pad:{},safe:{l:0,t:0,r:1,b:1},player:null,textK:T.v.text,map:null,moved:false,refit:null},o)}
 // a reply's dive and a map share the drawing, camera and tools; only these differ
 function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
   HK.el.hidden=true;GC.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';
-  NX.el.hidden=true;PR.el.hidden=true;H.chatb.hidden=true;H.chatb.setAttribute('aria-expanded','false');hideOffer();
+  H.chatb.hidden=true;H.chatb.setAttribute('aria-expanded','false');hideOffer();
   dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');MP.el.classList.remove('dv-open','dv-in');GC.el.classList.remove('dv-open','dv-in');
   H.prevb.title=map?'Previous decision (Shift+N)':'Previous (←)';H.nextb.title=map?'Next decision (N)':'Next (→)';
   H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=H.linkb.hidden=!map;
@@ -786,8 +804,8 @@ function exitDive(){if(!G)return;clearTimeout(TT.t);TT.hover=TT.byHover=TT.block
   try{screen.orientation.unlock()}catch(_){}
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
-  if(g.map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);MP.el.hidden=true;H.upb.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('');
-    NX.el.hidden=true;PR.el.hidden=true;H.chatb.hidden=true;hideOffer();
+  if(g.map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);MP.el.hidden=true;H.upb.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('',true);
+    PR.el.hidden=true;H.chatb.hidden=true;hideOffer();
     dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');
     const fy=fx.getContext('2d');fy.setTransform(1,0,0,1,0,0);fy.clearRect(0,0,fx.width,fx.height);applyMapLook()}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
@@ -1018,22 +1036,19 @@ const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-
 const PR=(()=>{const el=q('.dv-prop'),f=s=>el.querySelector(s);return{el,q:f('.dv-prq'),b:f('.dv-prb'),o:f('.dv-pro'),m:f('.dv-prm'),x:f('.dv-prx'),kind:'',away:''}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
-const NX=(()=>{const el=q('.dv-nq'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),list:[],at:0,by:'',backs:null}})();
+const NX={list:[],at:0,by:'',backs:null};
 const NXP=(()=>{const el=q('.dv-nxp'),f=s=>el.querySelector(s);return{el,h:f('.dv-nxh'),s:f('.dv-nxs'),w:f('.dv-nxw'),go:f('.dv-nxgo'),stay:f('.dv-nxst'),c:null}})();
 const HK=(()=>{const el=q('.dv-hook'),f=s=>el.querySelector(s);return{el,c:f('.dv-hkc'),q:f('.dv-hkq'),go:f('.dv-hkgo'),b:f('.dv-hkb'),n:f('.dv-hkn'),t:f('.dv-hkt'),h:0,qt:''}})();
 const SRL={el:q('.dv-srl'),sig:''},TIP=q('.dv-tip'),LGD=q('.dv-lg');
 function hashMap(){const m=location.hash.match(/(?:^#|&)map=([^&]*)/);let v='';try{v=m?decodeURIComponent(m[1]):''}catch(_){}return MAPNAME.test(v)?v:''}
-function setHashMap(name){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map='));if(name)p.push('map='+name);
+function setHashMap(name,out){const p=location.hash.slice(1).split('&').filter(x=>x&&!x.startsWith('map=')&&!(out&&x==='brain'));if(name)p.push('map='+name);
   try{history.replaceState(history.state,'',location.pathname+location.search+(p.length?'#'+p.join('&'):''))}catch(_){}}
 function fmtWhen(s){const d=new Date(s);return s&&!isNaN(d)?d.toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):String(s||'')}
 async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   if(typeof audio!=='undefined'&&!audio.paused)audio.pause();
   stReset();ST.launchAt=performance.now();
   dv.hidden=false;document.documentElement.classList.add('dv-open');
-  G=blankG({e:null,btn,ac:null,map:{name,find:'',hide:false,panel:null,gpanel:null,fill:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
-    ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
-    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',cseq:0,cpend:0,poll:0,polling:false,trail:[],
-    rank:[],crit:new Set(),critList:[],critTail:null,hook:null,ring:null,tour:null,pulses:[],counts:{},R:radialState()}});
+  G=blankG({e:null,btn,ac:null,map:mapState(name)});G.map.up=hashBrain()?'brain':'';   // opened under the brain (#brain&map=): ‹ Up leads to it
   applyMapLook();   // the theme from the first frame, before the map arrives
   const me=G;setMode(true);setHashMap(name);
   H.title.textContent='Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;dv.classList.remove('dv-gating');fitTools();
@@ -1048,6 +1063,11 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
   if(G!==me)return;
   if(!m||!Array.isArray(m.groups))m={title:'Map not found',summary:`There is no map called “${name}” on this Mac.`,groups:[]};
   buildMap(m)}
+function mapState(name){return{name,find:'',hide:false,panel:null,gpanel:null,fill:null,done:new Set(),groups:[],items:new Map(),all:[],root:null,total:0,doneN:0,
+    ans:new Map(),chat:null,qf:0,qpanel:null,pend:new Map(),seq:0,chain:Promise.resolve(),sending:false,
+    full:null,path:[],every:new Map(),paths:new Map(),ord:new Map(),sig:'',asig:'',etag:'',cseq:0,cpend:0,poll:0,polling:false,trail:[],
+    rank:[],crit:new Set(),critList:[],critTail:null,hook:null,ring:null,tour:null,pulses:[],counts:{},R:radialState(),brain:false,up:''}}
+const hashBrain=()=>/(?:^#|&)brain(?:&|$)/.test(location.hash);
 // A map has layers: an item's `inside` is a map of its parts. M.full is the whole map as the server sent
 // it, M.path the items stepped into; drawLayer() draws the layer the path leads to, and runs again for a
 // step in or out, and when the map changes on the Mac (pollMap). Ticks and answers are kept by item id
@@ -1063,7 +1083,7 @@ function indexMap(m){const M=G.map;M.every=new Map();M.paths=new Map();M.ord=new
     M.every.set(it.id,it);M.paths.set(it.id,path);M.ord.set(it.id,M.ord.size);const ps=it.inside&&arrv(it.inside.groups);if(ps&&ps.length)walk(ps,[...path,it.id])}};
   walk(m.groups,[])}
 // the legend: the tones on this map, and what a node's look means
-function paintLegend(){const M=G.map,tones=[...new Set(M.groups.map(g=>g.tone))];
+function paintLegend(){if(G.map.brain){brainLegend();return}const M=G.map,tones=[...new Set(M.groups.map(g=>g.tone))];
   const key=(t,cl,c)=>{const s=mk('span','',t),i=mk('i',cl);if(c)i.style.background=c;s.prepend(i);return s};
   LGD.replaceChildren(...tones.map(t=>key(TONE_LABEL[t].toLowerCase(),'',RTONE[t])),key('needs a decision','o'),
     ...([...M.items.values()].some(n=>n.parts)?[key('has parts inside','l')]:[]),key('closed','f'),
@@ -1102,7 +1122,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
     gn.text=(gn.title+'\n'+gn.body).toLowerCase();M.groups.push(gn)}
   M.total=M.items.size;
   applyMapLook();paintLegend();
-  rBuild();HK.el.hidden=false;LGD.hidden=false;G.phase='map';ST.phase='map';G.helpAt=performance.now()+7000;
+  rBuild();if(M.brain)brainDecorate();HK.el.hidden=false;LGD.hidden=false;G.phase='map';ST.phase='map';G.helpAt=performance.now()+7000;
   refreshMap(true);computeSafe();rAutoK();rMeasure();rIntro();if(!o.intro)rIntroEnd();M.R.built=true;
   G.fi=0;setFollow(false);G.moved=false;rApply(rOverT(),false);paintUp();paintSend();
   const f=o.focus&&M.items.get(o.focus);
@@ -1112,9 +1132,10 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
 // stepping into an item's parts, and back out: the layer branches out from its centre as a map does
 function enterLayer(n){const M=G.map;if(!n||!n.parts)return;M.path=[...M.path,n.ref];hz(10);drawLayer({intro:true});
   H.sr.textContent=`Inside ${n.it.title}: ${n.parts} part${n.parts===1?'':'s'}. U goes back up.`}
-function goUp(){const M=G.map;if(!M.path.length)return;const from=M.path[M.path.length-1];M.path=M.path.slice(0,-1);hz(8);drawLayer({focus:from})}
-function paintUp(){const M=G.map,on=!!(M&&M.path.length),was=!H.upb.hidden;H.upb.hidden=!on;
-  if(on){const up=M.path.length>1?M.every.get(M.path[M.path.length-2]):null;H.upb.title=`Up to ${up?strv(up.title):strv(M.full.title)||'the map'} (U)`}
+function goUp(){const M=G.map;if(!M.path.length){if(M.up)brainUp();return}const from=M.path[M.path.length-1];M.path=M.path.slice(0,-1);hz(8);drawLayer({focus:from})}
+function paintUp(){const M=G.map,on=!!(M&&(M.path.length||M.up)),was=!H.upb.hidden;H.upb.hidden=!on;
+  if(on){const up=M.path.length>1?M.every.get(M.path[M.path.length-2]):null;
+    H.upb.title=!M.path.length?(M.up==='brain'?'Up to all your chats (U)':'Up to this chat’s map (U)'):`Up to ${up?strv(up.title):strv(M.full.title)||'the map'} (U)`}
   if(on!==was)fitTools()}
 // the map on the Mac changes as the chat goes on (a refresh from a new reply, a tick, an answer sent):
 // every few seconds the open map takes what changed. A new map redraws in place, on the same layer and
@@ -1123,7 +1144,8 @@ const POLL_MS=6000;
 function typing(){const M=G.map,ae=document.activeElement;return M.pend.size>0||!!(ae&&ae.closest&&ae.closest('.dv-mp textarea,.dv-mp input,.dv-qd textarea'))}
 async function pollMap(me){const M=G&&G.map;if(G!==me||!M||!M.full||document.hidden||G.phase!=='map'||M.sending||M.polling)return;
   M.polling=true;const seq=M.seq,cseq=M.cseq;let j=null;
-  try{j=await getJSON('/api/map?name='+encodeURIComponent(M.name))}catch(_){}
+  try{const r=await fetch('/api/map?name='+encodeURIComponent(M.name),{cache:'no-store',headers:M.etag?{'If-None-Match':M.etag}:{}});
+    if(r.ok){j=await r.json();if(G===me)M.etag=r.headers.get('ETag')||''}}catch(_){}   // 304: nothing changed on the Mac
   M.polling=false;if(G!==me||!j||!Array.isArray(j.groups))return;
   paintProposal(j.proposal);
   if(mapSig(j)!==M.sig&&coreSig(j)===coreSig(M.full)&&!typing()&&!M.sending){   // a helper finished a thin card
@@ -1252,7 +1274,7 @@ function paintWho(n){const el=q('.dv-mwho'),w=n.w;el.hidden=!w;if(!w)return;
   const fr=n.done?[]:[...n.frees].sort((a,b)=>a.idx-b.idx).map(o=>o.it.title);
   el.querySelector('small').textContent=[fr.length?`Moving it frees ${fr.length}: ${fr.slice(0,3).join(', ')}${fr.length>3?'…':''}`:'',n.crit?'on the critical path':''].filter(Boolean).join(' · ');
   el.style.setProperty('--dv-who',RC[WHO_DOT[w.dk]]||(w.k==='did'?RC.green:RC.grey))}
-function mapLabel(n){const M=G.map;if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} closed`;
+function mapLabel(n){const M=G.map;if(M.brain&&n.kind==='mitem')return brainLabel(n);if(n.kind==='mroot')return `${n.title}. ${M.doneN} of ${M.total} closed`;
   const k=n.kids?n.kids.length:0;if(n.kind==='mgroup')return `${TONE_LABEL[n.tone]}: ${n.title}. ${n.doneN} of ${k} closed`;
   const it=n.it;return `${it.title}. ${n.done?'Closed'+(n.why==='ticked'?'':': '+whyText(n)):n.st==='blocked'?`Waits on ${n.need} first`:ST_LABEL[n.st]||''}${n.crit?', on the critical path':''}${n.unb?`, unblocks ${n.unb}`:''}`
     +`${it.action?'. Next step: '+it.action:''}${n.dq?'. '+n.dq.t:''}${n.w?'. '+n.w.t:''}${n.parts?`. ${n.parts} part${n.parts===1?'':'s'} inside`:''}`}
@@ -1263,7 +1285,8 @@ function showItem(n){const M=G.map;if(M.hide&&n.done)setHide(false);return G.ste
 function mapAct(a){const M=G.map,R=M.R;if(G.phase!=='map')return;
   if(a==='find'){toolsShow(true);H.find.focus();H.find.select();return}
   if(a==='hide'){setHide(!M.hide);return}
-  if(a==='up'){if(M.path.length)goUp();return}
+  if(M.brain&&brainAct(a))return;
+  if(a==='up'){if(M.path.length||M.up)goUp();return}
   if(a==='link'){copyMapLink();return}
   if(M.tour&&!M.panel){if(a==='r'||a==='d'||a==='space'||a==='ok'||a==='next'){if(M.tour.i+1<M.tour.steps.length)tourGo(M.tour.i+1);else tour(false)}
     else if(a==='l'||a==='u'||a==='prev')tourGo(M.tour.i-1);return}
@@ -1317,7 +1340,6 @@ function reveal(el,on,delay,before){clearTimeout(el._rt);const R=G&&G.map&&G.map
 function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t),prev=M.panel,was=!P.el.hidden&&P.el.classList.contains('dv-open');
   if(prev!==n)flushPend();M.panel=n;hideOffer();PR.el.hidden=true;
   if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
-  if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);hideGroup();
   const fill=fresh=>{P.el.style.setProperty('--dv-tone',n.group.color);const ri=M.rank.indexOf(n);
     paintBack();P.g.textContent=n.group.title||TONE_LABEL[n.tone];P.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;
@@ -1392,7 +1414,6 @@ function hidePanel(){const M=G.map,n=M.panel;if(!n)return;clearTimeout(MP.el._rt
   if(!MP.el.hidden){ST.morphs.push({kind:'close',ref:n.ref,at:performance.now()-ST.launchAt,calm:calm()});reveal(MP.el,false)}}
 function closePanel(keepFocus){const M=G&&G.map;if(!M||!M.panel&&!M.gpanel)return;rOverview(true);if(!keepFocus)dv.focus({preventScroll:true})}
 function showGroup(g,delay){const M=G.map,el=GC;M.gpanel=g;hidePanel();hideOffer();if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
-  if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);
   const gs=M.R.groupsV,k=g.kids.length,c=g.doneN;
   el.el.style.setProperty('--dv-tone',g.color);el.g.textContent=TONE_LABEL[g.tone];el.i.textContent=`group ${gs.indexOf(g)+1} / ${gs.length}`;el.t.textContent=g.title;
@@ -1452,7 +1473,7 @@ function hookFor(){const M=G.map,open=M.rank,dec=open.filter(n=>n.st==='decide')
   if(ready.length){const quick=ready.slice().sort((a,b)=>words(a)-words(b)||b.val-a.val)[0];
     return{q:`${capW(ready.length)} ${ready.length===1?'is':'are'} ready to go. What’s the quickest win?`,n:quick,why:'the shortest next step'}}
   return{q:`${capW(open.length)} still open, none of them yours to move yet. What comes back first?`,n:open[0],why:ST_LABEL[open[0].st].toLowerCase()}}
-function paintHook(){const M=G.map;if(!M||HK.el.hidden&&!M.root)return;const c=M.counts,t=M.tour&&M.tour.steps[M.tour.i];
+function paintHook(){const M=G.map;if(!M||HK.el.hidden&&!M.root)return;if(M.brain){brainHook();return}HK.t.hidden=false;brainHistBtn();const c=M.counts,t=M.tour&&M.tour.steps[M.tour.i];
   const parts=[[c.ready,'ready'],[c.decide,'to decide'],[c.doing,'AI doing'],[c.waiting,'waiting'],[c.hold,'on hold'],[c.blocked,'blocked'],[c.path,'on the path','cp']].filter(p=>p[0]);
   HK.c.replaceChildren();parts.forEach(([v,l,cl],i)=>{const b=document.createElement('b');b.textContent=String(v);if(cl)b.className=cl;HK.c.append(...(i?[' · ']:[]),b,' '+l)});
   HK.c.append((parts.length?' · ':''),`${M.doneN} of ${M.total} closed`);
@@ -1621,7 +1642,7 @@ MP.ctlb.addEventListener('click',async ev=>{const M=G&&G.map,n=M&&M.panel;if(!n|
 // the weekly proposal: a kind of card you always answer with Claude's pick, unchanged, can move to the AI. It
 // shows while no card or list is open, and × puts it away for this visit (it stays open on the Mac)
 function paintProposal(p){const M=G&&G.map;if(!M||!p||typeof p!=='object'||typeof p.kind!=='string'||PR.away===p.kind){PR.el.hidden=true;return}
-  if(M.panel||M.gpanel||!QD.el.hidden||!NX.el.hidden||!T.panel.hidden){PR.el.hidden=true;return}
+  if(M.brain||M.panel||M.gpanel||!QD.el.hidden||!T.panel.hidden||dv.querySelector('.dv-bhp:not([hidden])')){PR.el.hidden=true;return}   // never over the ring or a list
   if(PR.kind!==p.kind){PR.kind=p.kind;PR.q.textContent=strv(p.question);PR.b.textContent=strv(p.body);PR.m.textContent='';
     PR.o.replaceChildren(...arrv(p.options).filter(o=>o&&typeof o.label==='string').map(o=>{const b=mk('button');b.type='button';b.dataset.c=o.label;
       b.append(mk('b','',o.label),mk('span','',strv(o.gist)),...arrv(o.pros).filter(t=>typeof t==='string').map(t=>{const l=mk('span','p');l.append(mk('i','','+ '),t);return l}),
@@ -1709,7 +1730,7 @@ MP.el._shown=()=>{for(const t of MP.qs.querySelectorAll('.dv-mq:not(.dv-qc) .dv-
 if(window.ResizeObserver)for(const [k,e] of [['--dv-dock',MP.dock],['--dv-head',MP.hd]])new ResizeObserver(()=>{const h=e.offsetHeight+'px';if(h!==MP.el.style.getPropertyValue(k))MP.el.style.setProperty(k,h)}).observe(e);
 MP.in.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!ev.target.closest('.dv-mpib'))return;G.inputTs.push(ev.timeStamp);enterLayer(n)});
 // Copy link: the map's own address (never the key: a browser that needs one is asked for it), to open it in another window
-async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+'#map='+M.name;let ok=false;
+async function copyMapLink(){const M=G&&G.map;if(!M)return;const url=location.origin+location.pathname+(M.brain?'#brain':'#map='+M.name);let ok=false;
   try{await navigator.clipboard.writeText(url);ok=true}catch(_){
     const t=document.createElement('textarea');t.value=url;t.setAttribute('readonly','');t.style.cssText='position:fixed;left:0;top:0;opacity:0';dv.append(t);t.select();
     try{ok=document.execCommand('copy')}catch(_){}t.remove();dv.focus({preventScroll:true})}
@@ -1745,7 +1766,7 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
     li.append(mk('span','',`${r.n} answer${r.n===1?'':'s'} · ${fmtWhen(r.at*1000)} · `),mk('span',bad?'bad':'',dlvText(r.d)));
     if(r.d&&r.d.retryable&&(r.d.status==='failed'||r.d.hold==='draft')){const b=mk('button','','Retry');b.type='button';b.dataset.retry=r.id;li.append(' ',b)}return li}))}
 function showQueue(on){const M=G&&G.map;if(!M)return;
-  if(on){if(M.panel)closePanel(true);if(!T.panel.hidden)showTune(false);hideOffer();if(!NX.el.hidden)showChats(false,true);QD.m.textContent='';QD.m.className='dv-qdm';paintQueue();QD.el.hidden=false;QD.el.scrollTop=0;
+  if(on){if(M.panel)closePanel(true);if(!T.panel.hidden)showTune(false);hideOffer();QD.m.textContent='';QD.m.className='dv-qdm';paintQueue();QD.el.hidden=false;QD.el.scrollTop=0;
     H.help.classList.add('gone');(QD.send.disabled?QD.x:QD.send).focus({preventScroll:true});reloadAnswers().then(watchDelivery)}
   else{QD.el.hidden=true;dv.focus({preventScroll:true})}
   H.sendb.setAttribute('aria-expanded',String(on));computeSafe();paintSend()}
@@ -1789,30 +1810,20 @@ function setNext(j){if(!j||!Array.isArray(j.chats))return;
   // responses that came back in another chat while you're here: say so once
   const backs=new Set(nextOthers().filter(c=>c.back).map(c=>c.maps.join()+'|'+c.title));
   if(NX.backs){const fresh=nextOthers().find(c=>c.back&&!NX.backs.has(c.maps.join()+'|'+c.title));if(fresh)toast(`Responses came back in “${fresh.header||fresh.title}”`)}
-  NX.backs=backs;paintChatB();if(!NX.el.hidden)paintChats()}
+  NX.backs=backs;paintChatB()}
 async function loadNext(ask){const me=G,name=G&&G.map?G.map.name:'';let j=null;
   try{if(ask){const r=await post('/api/next',JSON.stringify({map:name}),{'Content-Type':'application/json'});if(r.ok)j=await r.json()}
     else j=await getJSON('/api/next?map='+encodeURIComponent(name))}catch(_){}
   if(G===me&&G&&G.map)setNext(j);return G===me&&!!j}
-// the hook's Next chat button: there whenever no card is open, while another chat waits on you
-function paintChatB(){const M=G&&G.map,n=nextOthers().length,hid=!M||!n&&NX.el.hidden,txt=n?`Next chat (${n})`:'Next chat';
-  H.chatb.hidden=hid;H.chatb.textContent=txt;H.chatb.title=n?`${n} other chat${n===1?'':'s'} waiting on you`:'Chats waiting on you';
+// the hook's Next chat button: there whenever no card is open, while another chat waits on you; it goes up to the
+// brain (every chat as one map) with that chat chosen
+function paintChatB(){const M=G&&G.map,n=nextOthers().length,hid=!M||!n||M.brain,txt=n?`Next chat (${n})`:'Next chat';
+  H.chatb.hidden=hid;H.chatb.textContent=txt;H.chatb.title=n?`${n} other chat${n===1?'':'s'} waiting on you: see them among all your chats`:'All your chats';
   H.chatb.setAttribute('aria-label',n?`Next chat: ${n} other chat${n===1?'':'s'} waiting on you`:'Next chat');
   if(M&&!HK.el.hidden&&HK.el.offsetHeight!==HK.h){HK.h=HK.el.offsetHeight;computeSafe()}}
-function paintChats(){const M=G.map;
-  NX.c.textContent=NX.list.length?`Best first, across your chats${NX.at?' · ranked '+fmtWhen(NX.at*1000):''}${NX.by==='rule'?' by rule':''}.`:'Nothing is waiting on you in any chat right now.';
-  NX.l.replaceChildren(...NX.list.map((c,i)=>{const li=mk('li');li.append(mk('b','',c.header||c.title),mk('i','',c.subtitle));if(c.why)li.append(mk('span','n',c.why));
-    if(isHere(c))li.append(mk('span','a','This map’s chat'));
-    else{const acts=mk('div','acts'),b=mk('button','',c.map?'Open its map':'Open its chat');b.type='button';b.dataset.ni=String(i);b.setAttribute('aria-label',`Go to ${c.header||c.title}`);acts.append(b);li.append(acts)}
-    return li}))}
-function showChats(on,quiet){const M=G&&G.map;if(!M)return;
-  if(on){if(M.panel||M.gpanel)closePanel(true);if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false')}if(!T.panel.hidden)showTune(false);hideOffer();
-    paintChats();NX.el.hidden=false;NX.el.scrollTop=0;H.help.classList.add('gone');(NX.l.querySelector('button')||NX.x).focus({preventScroll:true});loadNext(true)}
-  else{NX.el.hidden=true;if(!quiet)dv.focus({preventScroll:true})}
-  H.chatb.setAttribute('aria-expanded',String(on));computeSafe();paintChatB()}
 // once nothing is left to decide here: the top chat that isn't this one, offered without taking focus
 async function offerNext(){const M=G&&G.map,me=G;if(!M)return;await loadNext(true);
-  if(G!==me||M.panel||M.gpanel||!QD.el.hidden||!NX.el.hidden||!T.panel.hidden)return;   // you moved on meanwhile
+  if(G!==me||M.panel||M.gpanel||!QD.el.hidden||!T.panel.hidden)return;   // you moved on meanwhile
   const c=nextOthers()[0];if(!c)return;NXP.c=c;
   NXP.h.textContent=c.header||c.title;NXP.s.textContent=c.subtitle;NXP.w.textContent=c.why;NXP.go.title=c.map?'Open its map':'Open its chat';
   if(NXP.el.hidden){NXP.el.hidden=false;void NXP.el.offsetWidth;requestAnimationFrame(()=>{if(NXP.c===c)NXP.el.classList.add('dv-in')})}
@@ -1820,45 +1831,20 @@ async function offerNext(){const M=G&&G.map,me=G;if(!M)return;await loadNext(tru
 function hideOffer(){NXP.c=null;NXP.el.classList.remove('dv-in');NXP.el.hidden=true}
 // its map, in place of this one; a chat without a map opens on its own page
 function goChat(c){if(!c||!G||!G.map)return;hideOffer();
-  if(c.map){exitDive();launchMap(c.map,null);return}
+  if(c.map){if(G.map.up)mapInPlace(c.map,null,'brain');else{exitDive();launchMap(c.map,null)}return}   // under the brain: it stays above
   if(c.page)location.assign(c.page)}
-H.chatb.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);showChats(NX.el.hidden)}});
-NX.x.addEventListener('click',()=>showChats(false));
-NX.l.addEventListener('click',ev=>{const b=ev.target.closest('button[data-ni]');if(!b||!G||!G.map)return;G.inputTs.push(ev.timeStamp);goChat(NX.list[+b.dataset.ni])});
 NXP.go.addEventListener('click',ev=>{if(!G||!G.map)return;G.inputTs.push(ev.timeStamp);goChat(NXP.c)});
 NXP.stay.addEventListener('click',ev=>{if(!G||!G.map)return;G.inputTs.push(ev.timeStamp);hideOffer();dv.focus({preventScroll:true})});
-window.__dive.next=()=>({list:NX.list,others:nextOthers().map(c=>c.header),offer:NXP.el.hidden?null:{header:NXP.h.textContent,subtitle:NXP.s.textContent,why:NXP.w.textContent},open:!NX.el.hidden});
-// the header's Maps list: shown only when there is a map to open
-const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const mk=(t,c)=>{const e=document.createElement(t);e.className=c;return e};
-  const w=mk('div','dv-mw'),b=mk('button','dv-mb'),p=mk('div','panel dv-ml'),l=mk('div','plist');w.hidden=true;
-  b.type='button';b.title='Open a map';b.setAttribute('aria-label','Maps');
+window.__dive.next=()=>({list:NX.list,others:nextOthers().map(c=>c.header),offer:NXP.el.hidden?null:{header:NXP.h.textContent,subtitle:NXP.s.textContent,why:NXP.w.textContent}});
+// the header's Maps button: every chat as one map (the brain), in a tab of its own, as a map opens; a chat's own
+// map, and its earlier ones, are reached from there
+const MAPS=(()=>{const row=document.querySelector('.agrow');if(!row)return null;const w=document.createElement('div'),b=document.createElement('button');
+  w.className='dv-mw';b.className='dv-mb';b.type='button';b.title='All your chats as one map';b.setAttribute('aria-label','Maps: all your chats');
   b.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke-width="1" opacity=".55"/><circle cx="8" cy="8" r="1.9"/><path d="M9.67 6.01L10.64 4.86"/><path d="M8.89 10.44L9.40 11.85"/><path d="M5.44 7.55L3.96 7.29"/><circle cx="11.60" cy="3.71" r="1.5" fill="currentColor" stroke="none"/><circle cx="9.92" cy="13.26" r="1.5" fill="currentColor" stroke="none"/><circle cx="2.49" cy="7.03" r="1.5" fill="currentColor" stroke="none"/></svg>Maps';  // fixed markup, no data
-  b.setAttribute('aria-haspopup','true');b.setAttribute('aria-expanded','false');b.setAttribute('aria-controls','dv-ml');
-  p.id='dv-ml';p.hidden=true;p.setAttribute('role','group');p.setAttribute('aria-label','Maps');p.append(l);w.append(b,p);
-  row.insertBefore(w,row.querySelector('.themes'));return{w,b,p,l}})();
-async function refreshMaps(){if(!MAPS)return;let list=[];
-  try{const r=await fetch('/api/maps',{cache:'no-store'});if(r.ok){const j=await r.json();if(Array.isArray(j.maps))list=j.maps}}catch(_){}
-  MAPS.w.hidden=!list.length;if(!list.length)setMapsList(false);
-  MAPS.l.replaceChildren(...list.map(m=>{const b=document.createElement('button'),sp=(c,t)=>{const s=document.createElement('span');s.className=c;s.textContent=t;return s};
-    b.type='button';b.className='pi';b.dataset.map=String(m.name);const k=+m.items||0,c=Math.min(k,Math.max(0,+m.closed||0));
-    const NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg'),ring=(cl,len)=>{const e=document.createElementNS(NS,'circle');
-      e.setAttribute('cx','9');e.setAttribute('cy','9');e.setAttribute('r','7');e.setAttribute('class',cl);if(len!==undefined)e.setAttribute('stroke-dasharray',`${len} 99`);return e};
-    svg.setAttribute('viewBox','0 0 18 18');svg.setAttribute('class','dv-mlr'+(k&&c>=k?' all':''));svg.setAttribute('aria-hidden','true');
-    svg.append(ring('t'),...(c?[ring('f',(44*c/k).toFixed(2))]:[]));
-    const cs=sp('c',`${c} / ${k} closed`);cs.prepend(svg);b.setAttribute('aria-label',`${m.title||m.name}: ${c} of ${k} closed`);
-    const nm=sp('n',String(m.title||m.name));if(m.auto===true){nm.append(sp('dv-mla','Auto'));b.setAttribute('aria-label',`${m.title||m.name}, made automatically: ${c} of ${k} closed`)}
-    b.append(nm,cs,sp('ago',fmtWhen(String(m.updated||''))));return b}))}
-function setMapsList(open){if(!MAPS)return;MAPS.p.hidden=!open;MAPS.b.setAttribute('aria-expanded',String(open))}
-if(MAPS){MAPS.b.addEventListener('click',async ev=>{const open=MAPS.p.hidden;setMapsList(open);if(!open)return;await refreshMaps();
-    if(ev.detail===0){const f=MAPS.l.querySelector('[data-map]');if(f)f.focus()}});
-  MAPS.l.addEventListener('click',ev=>{const x=ev.target.closest('[data-map]');if(!x)return;setMapsList(false);   // in a tab of its own
-    const p=location.hash.slice(1).split('&').filter(y=>y&&!y.startsWith('map=')&&!y.startsWith('k=')),
-      w=window.open(location.pathname+location.search+'#'+p.concat('map='+x.dataset.map).join('&'),'_blank');if(w)w.opener=null});
-  MAPS.p.addEventListener('keydown',ev=>{const items=[...MAPS.l.querySelectorAll('[data-map]')],i=items.indexOf(document.activeElement);
-    if(ev.key==='Escape'){ev.stopPropagation();setMapsList(false);MAPS.b.focus()}
-    else if(ev.key==='ArrowDown'||ev.key==='ArrowUp'){ev.preventDefault();const n=items[clamp(i+(ev.key==='ArrowDown'?1:-1),0,items.length-1)];if(n)n.focus()}});
-  document.addEventListener('click',ev=>{if(!MAPS.p.hidden&&!ev.target.closest('.dv-mw'))setMapsList(false)});
-  refreshMaps();setInterval(()=>{if(!document.hidden&&!G)refreshMaps()},30000)}
+  w.append(b);row.insertBefore(w,row.querySelector('.themes'));
+  b.addEventListener('click',()=>{const p=location.hash.slice(1).split('&').filter(y=>y&&!y.startsWith('map=')&&!y.startsWith('k=')&&y!=='brain'),
+    t=window.open(location.pathname+location.search+'#'+p.concat('brain').join('&'),'_blank');if(t)t.opener=null});
+  return{w,b}})();
 addEventListener('hashchange',()=>{const n=hashMap();if(n&&!G)launchMap(n,null)});
 
 // ---------- input ----------
@@ -1872,14 +1858,15 @@ addEventListener('keydown',ev=>{
   const a=KEYS[ev.code];ev.stopImmediatePropagation();
   if(ev.target===H.find){findKey(ev);return}  // the filter box keeps its keys
   if(ev.target.closest&&ev.target.closest('.dv-mqt,.dv-mqn')){if(a==='esc'){ev.preventDefault();flushPend();dv.focus({preventScroll:true})}return}  // and so do the answer fields
-  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&!NX.el.hidden)showChats(false);else if(G.map&&!NXP.el.hidden)hideOffer();
+  if(a==='esc'){ev.preventDefault();if(!T.panel.hidden)showTune(false);else if(G.gate)closeGate();else if(G.map&&!QD.el.hidden)showQueue(false);else if(G.map&&brainHistoryOpen())brainHistory(false);else if(G.map&&!NXP.el.hidden)hideOffer();
     else if(G.map&&(G.map.panel||G.map.R.fgroup))closePanel();
-    else if(G.map&&G.map.tour)tour(false);else if(G.map&&G.map.path.length)goUp();else exitDive();return}
+    else if(G.map&&G.map.brain&&G.map.R.focus)closePanel();
+    else if(G.map&&G.map.tour)tour(false);else if(G.map&&(G.map.path.length||G.map.up))goUp();else exitDive();return}
   if(ev.target.closest&&ev.target.closest('.dv-tune')&&a!=='tune')return;  // sliders and buttons in the panel keep their keys
   if(!a||(!G.map&&(a==='hide'||a==='find'||a==='best'||a==='5'||a==='up'||a==='link'||a==='learn'||a==='back')))return;  // map-only keys pass through in a reply dive, as before
   if(/^Key/.test(ev.code)&&(ev.metaKey||ev.ctrlKey))return;  // ⌘/Ctrl+letter stays the browser's (copy, the address bar, find)
-  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-nq button,.dv-nxp button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
-  if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd,.dv-nq')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
+  if(ev.target.closest&&(ev.target.closest('.dv-btn,.dv-tb,.dv-x,.dv-tlm,.dv-mp button,.dv-mp a,.dv-gc button,.dv-qd button,.dv-bhp button,.dv-nxp button,.dv-hook button,.dv-srl button')&&(a==='ok'||a==='space')))return;
+  if(G.map&&ev.target.closest&&ev.target.closest('.dv-mp,.dv-gc,.dv-qd,.dv-bhp')&&(a==='u'||a==='d'))return;  // ↑ ↓ scroll a card  // let a focused button press itself
   ev.preventDefault();if(ev.repeat&&!/^(l|r|u|d|zin|zout)$/.test(a))return;act(a==='best'&&ev.shiftKey?'bestback':a,ev.timeStamp)},true);
 addEventListener('keyup',ev=>{if(G)ev.stopImmediatePropagation()},true);
 let shiftDown=false;addEventListener('keydown',ev=>{shiftDown=ev.shiftKey},true);
@@ -2020,7 +2007,7 @@ T.panel.addEventListener('click',ev=>{if(!G)return;if(ev.target.closest('.dv-tx'
   if(ev.target.closest('.dv-sm')){nudgeSync(-.05);return}if(ev.target.closest('.dv-sp')){nudgeSync(.05);return}if(ev.target.closest('.dv-castb')){setCast(!G.cast);return}
   const b=ev.target.closest('[data-pre]');if(!b)return;const pre=TUNE_PRE[b.dataset.pre];
   for(const k in TUNE_DEF)setTune(k,k in pre?pre[k]:TUNE_DEF[k]);applyTune();saveTune();toast(b.dataset.pre+' look')});
-function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();if(on&&G.map){closePanel();if(!QD.el.hidden)showQueue(false);if(!NX.el.hidden)showChats(false,true);hideOffer()}T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
+function showTune(on){if(!G)return;if(on&&!T.panel.firstChild)buildTune();if(on&&G.map){closePanel();if(!QD.el.hidden)showQueue(false);hideOffer()}T.panel.hidden=!on;H.tuneb.setAttribute('aria-pressed',String(on));
   if(on){H.help.classList.add('gone');paintSync();paintLook();setCast(G.cast,true);const f=T.panel.querySelector('input,button');if(f)f.focus({preventScroll:true})}else dv.focus({preventScroll:true})}
 applyTune();
 function loadNum(k,d){try{const v=parseFloat(localStorage.getItem(k));return isFinite(v)?v:d}catch(_){return d}}
@@ -2037,7 +2024,7 @@ function toast(t){H.toast.textContent=t;H.toast.classList.add('on');clearTimeout
 function frame(ts){if(!G)return;G.raf=requestAnimationFrame(frame);
   if(G.cast&&G.lastNow&&ts-G.lastNow<13)return;
   const dms=G.lastNow?ts-G.lastNow:FRAME_T;G.lastNow=ts;const dt=Math.min(dms,100)/1000;
-  if(G.phase!=='load'&&dms>0&&G.started){ST.intervals.push(dms);ST.frameAt.push(performance.now()-ST.launchAt);if(ST.intervals.length>4000){ST.intervals.splice(0,1000);ST.frameAt.splice(0,1000)}}
+  if(G.phase!=='load'&&dms>0&&G.started){ST.intervals.push(dms);ST.frameAt.push(performance.now()-ST.launchAt);ST.frameDrew.push(G.drew?1:0);if(ST.intervals.length>4000){ST.intervals.splice(0,1000);ST.frameAt.splice(0,1000);ST.frameDrew.splice(0,1000)}}
   G.started=true;
   for(const t of G.inputTs)ST.inputLat.push(ts-t);G.inputTs.length=0;
   pollPad();update(dt);
@@ -2080,12 +2067,19 @@ function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matc
   G.rot=!G.map&&portrait&&coarse&&ST.orient!=='locked';
   if(G.rot){stage.style.width=innerHeight+'px';stage.style.height=innerWidth+'px';stage.style.transform='rotate(90deg) translateY(-100%)'}
   else stage.style.cssText='';
-  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
-  G.dpr=d;ST.dpr=d;cv.width=fx.width=Math.round(W*d);cv.height=fx.height=Math.round(Hh*d);G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
+  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh)));
+  if(SOFT_GL&&G.map&&!G.soft){G.soft=true;G.q=Math.min(G.q,SOFT_DPR/full);ST.q=G.q}   // a map in software starts stepped down (see SOFT_GL)
+  const d=Math.max(Math.min(full,1),full*G.q);
+  G.dpr=d;ST.dpr=d;const cw=Math.round(W*d),ch=Math.round(Hh*d);
+  if(cv.width!==cw||cv.height!==ch){cv.width=fx.width=cw;cv.height=fx.height=ch}   // the same size keeps its bitmaps (a map opened in place)
+  G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
 addEventListener('resize',()=>{if(G){fitTools();layout();mapResize()}});
 // a repaint is paid for in pixels: when repaints keep running under ~40 fps (a slow machine, a
 // software renderer), draw at a lower resolution, in steps, but never under one pixel per CSS pixel
+// a renderer that can't keep up first loses the depth-of-field blur behind a card (a full-screen filter, redone on
+// every frame the canvas changes), then steps down its resolution
 function pace(ms){const r=G.rep;r.push(ms);if(r.length<12)return;const m=r.slice().sort((a,b)=>a-b)[r.length>>1];r.length=0;
+  if(m>24&&!G.nodof&&G.map){G.nodof=true;cv.classList.remove('dv-dof');return}
   if(m>24&&G.dpr>1.01){G.q*=Math.max(.5,Math.min(.85,Math.sqrt(16/m)));ST.q=G.q;layout()}}
 // the free part of the screen: under the top bar, above the caption or the decision panel
 function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row=H.top.offsetTop+H.top.offsetHeight;
@@ -2099,7 +2093,7 @@ function computeSafe(){if(!G||!G.W)return;const m=Math.min(G.W,G.H)*.025;let row
   if(!H.gate.hidden)bot=H.gate.offsetTop-m;
   else if(G.phase==='narr'||G.phase==='load')bot-=Math.min(G.W,G.H)*(.06*T.v.cap*1.18+.04)+m;
   let right=G.W-m*1.5;
-  const side=!G.map?null:!QD.el.hidden?QD.el:!NX.el.hidden?NX.el:null;   // a map's focus card sits over the map: it doesn't move the camera
+  const side=!G.map?null:!QD.el.hidden?QD.el:null;   // a map's focus card sits over the map: it doesn't move the camera
   if(side){if(side.offsetTop>G.H*.3)bot=Math.min(bot,side.offsetTop-m);else right=Math.max(G.W*.3,side.offsetLeft-m)}  // a bottom sheet, or a side panel
   G.safe={l:m*1.5,t:top,r:right,b:Math.max(top+80,bot)};G.dirty=true;
   if(G.map&&G.map.R&&rRegions())rRefit(true)}
@@ -2321,7 +2315,7 @@ function rRegions(){const M=G&&G.map,R=M&&M.R;if(!R||!G.W)return false;const w=G
   const m=14,bar=H.top.offsetTop+H.top.offsetHeight;let y0=bar+8,x1=w-m,y1=h-(nar?16:30),av=null;R.bar=bar;
   if(!HK.el.hidden&&HK.el.offsetHeight){const e=HK.el,b={x0:e.offsetLeft-8,y0:e.offsetTop-8,x1:e.offsetLeft+e.offsetWidth+8,y1:e.offsetTop+e.offsetHeight+8};
     if(nar||b.x1>w*.55)y0=Math.max(y0,b.y1);else av=b}
-  for(const p of [QD.el,NX.el])if(!p.hidden){if(p.offsetTop>h*.3)y1=Math.min(y1,p.offsetTop-m);else x1=Math.min(x1,p.offsetLeft-m)}
+  for(const p of [QD.el])if(!p.hidden){if(p.offsetTop>h*.3)y1=Math.min(y1,p.offsetTop-m);else x1=Math.min(x1,p.offsetLeft-m)}
   const r={x0:m,y0,x1,y1:Math.max(y0+120,y1),av},key=JSON.stringify(r);if(key===R.rk)return false;R.rk=key;R.rect=r;if(R.laid)rAutoK();return true}
 function rLw(){const M=G.map;for(const m of LM){MX.font=`${LF(m)}px ${SANS}`;for(const n of M.items.values())n.lw[m]=MX.measureText(n.lab[m]).width}}
 function rMeasure(){const M=G.map;rLw();for(const n of M.items.values())n.spr=null;rGroupW()}
@@ -2373,14 +2367,14 @@ function rTitle(s){const R=G.map.R,maxW=Math.max(80,2*(R1*s-22)*.82),words=(G.ma
     if(Math.hypot(hw,hh)<=room||fs<=11)break;fs-=1}
   const half=Math.max(Math.max(0,...widths)/2,(lines.length*lh+fs*.9)/2);
   R.title={lines,widths,fs,lh,r0:clamp((half+14)/s,.12,R1-.1)}}
-const rCaption=()=>{const M=G.map,k=M.R.groupsV.length;return M.R.narrow?`${M.doneN} of ${M.total} closed`:`${M.doneN} of ${M.total} closed · ${k} group${k===1?'':'s'}`};
+const rCaption=()=>{const M=G.map,k=M.R.groupsV.length;if(M.brain)return brainCaption();return M.R.narrow?`${M.doneN} of ${M.total} closed`:`${M.doneN} of ${M.total} closed · ${k} group${k===1?'':'s'}`};
 function rGBox(g,mode,c,place){const R=G.map.R,a=g.th+c.phi,x=c.cx+c.s*R1*Math.cos(a),y=c.cy+c.s*R1*Math.sin(a),w=g.w[mode]||0,h=(R.narrow?13:15)*UIK*T.v.text*1.2,ca=Math.cos(a),sa=Math.sin(a);
   if(place==='stack'){const x0=x-w/2,y0=sa<0?y-10-h:y+9;return{x0,y0,x1:x0+w,y1:y0+h}}
   if(place==='inner'){const x0=x-w/2,y0=sa<0?y+9:y-10-h;return{x0,y0,x1:x0+w,y1:y0+h}}   // the centre side of its node: two small sectors side by side take one each
   if(place==='left'||place==='right'){const x0=place==='right'?x+12:x-12-w,y0=y-h/2;return{x0,y0,x1:x0+w,y1:y0+h}}
   const ox=x+12*ca,oy=y+12*sa,x0=ca>.35?ox:ca<-.35?ox-w:ox-w/2,y0=Math.abs(ca)>.35?oy-h/2:sa<0?oy-h:oy;return{x0,y0,x1:x0+w,y1:y0+h}}
 // each group title takes the richest text and place that collides with nothing
-function rGMode(c){const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(R.capW||0)/2+4,th=(tt.lines.length*tt.lh+tt.fs)/2+2+tt.fs*.6,
+function rGMode(c){if(G.map.brain){G.map.R.capOff=false;return}const R=G.map.R,tt=R.title,tw=Math.max(...tt.widths)/2+4,cw=(R.capW||0)/2+4,th=(tt.lines.length*tt.lh+tt.fs)/2+2+tt.fs*.6,
   y0=c.cy-tt.lines.length*tt.lh/2+tt.lh/2-tt.fs*.3,cy=y0+tt.lines.length*tt.lh+tt.fs*.15,ch=11.5*UIK*T.v.text*.75,
   title={x0:c.cx-tw,x1:c.cx+tw,y0:c.cy-th,y1:cy-ch-2},cap={x0:c.cx-cw,x1:c.cx+cw,y0:cy-ch,y1:cy+ch},over=(b,o,p=4,q=2)=>b.x0<o.x1+p&&o.x0<b.x1+p&&b.y0<o.y1+q&&o.y0<b.y1+q,
   tries=[['full','side'],['full','stack'],['short','side'],['short','stack'],['mini','side'],['mini','stack'],   // the old places first, so a map that laid out cleanly keeps its layout
@@ -2435,7 +2429,7 @@ function rChain(n){const R=G.map.R,up=new Map(),down=new Map();
 // an element on the front canvas stays sharp until it has faded back
 function rLayers(fi,fg,he){const t=performance.now()+760,M=G.map;
   for(const arr of [[M.items.values(),fi],[M.groups,fg],[M.R.edges,he]])for(const o of arr[0]){const f=arr[1].has(o);if(o.frontT&&!f)o.frontUntil=t;o.frontT=f}
-  cv.classList.toggle('dv-dof',!!(M.R.focus||M.R.fgroup))}
+  cv.classList.toggle('dv-dof',!G.nodof&&!!(M.R.focus||M.R.fgroup))}
 // how strongly each thing shows: a focus and its chain, a group, a tour step, or a filter's matches; the rest steps back
 function rRel(dur){const M=G.map,R=M.R,f=R.focus,fg=R.fgroup,t=M.tour&&M.tour.steps[M.tour.i],fi=new Set(),fgs=new Set(),he=new Set();
   if(f){const {up,down}=rChain(f),rel=new Set([f]);
@@ -2455,7 +2449,7 @@ function rFocus(n,o){const M=G.map,R=M.R;if(!n||!n.vis)return;rIntroEnd();if(M.t
   R.fx.halo=R.fx.path=R.fx.lead=0;tween(R.fx,'halo',1,520,dur*.62);tween(R.fx,'path',1,620,dur*.35);tween(R.fx,'lead',1,420,dur*.7);
   for(const e of R.edges){if(e.hot){if(prev!==n)e.k=0;tween(e,'k',1,640,dur*.7+e.depth*220)}else tween(e,'k',0,200)}
   R.dotT0=performance.now()+dur*.7+640;
-  showPanel(n,calm()?0:dur*.55);announce();G.dirty=true}
+  if(M.brain)brainCard(n,calm()?0:dur*.55);else showPanel(n,calm()?0:dur*.55);announce();G.dirty=true}
 function rFocusGroup(g){const M=G.map,R=M.R;if(!g)return;rIntroEnd();if(M.tour)tour(false,true);
   if(R.focus)M.trail.push(R.focus.ref);R.focus=null;R.fgroup=g;dv.classList.add('dv-focused');TIP.classList.remove('on');rRel(620);
   for(const e of R.edges)tween(e,'k',0,200);
@@ -2473,9 +2467,15 @@ function rStep(d){const R=G.map.R,ring=R.ring;if(!ring.length)return;
 function rIntro(){const M=G.map,R=M.R,n=R.ring.length,per=Math.min(26,900/Math.max(1,n));
   R.groupsV.forEach((g,i)=>{g.tSpoke=420+i*110;g.tLabel=g.tSpoke+380});
   R.ring.forEach((x,k)=>{x.tFan=1000+k*per;x.tNode=x.tFan+300;x.tLabel=x.tFan+360});
-  R.tEdges=1000+n*per+420;R.introEnd=R.tEdges+520;R.introT0=performance.now();R.introDone=false;if(calm())rIntroEnd()}
+  R.tEdges=1000+n*per+420;R.introEnd=R.tEdges+520;R.introK=1;
+  // the brain's ring, and a chat's map opened in its place, open in at most INTRO_QUICK_MS, whatever their size:
+  // the same opening, every start and length scaled down, so stepping through chats never waits on it
+  if(M.brain||M.up){const k=Math.min(1,INTRO_QUICK_MS/R.introEnd);R.introK=k;R.introEnd*=k;R.tEdges*=k;
+    for(const g of R.groupsV){g.tSpoke*=k;g.tLabel*=k}for(const x of R.ring){x.tFan*=k;x.tNode*=k;x.tLabel*=k}}
+  R.introT0=performance.now();R.introDone=false;if(calm())rIntroEnd()}
+const INTRO_QUICK_MS=700;
 function rIntroEnd(){const M=G.map,R=M.R;if(R.introDone)return;R.introDone=true;ST.introDone=performance.now()-ST.launchAt;if(M.ring)M.ring.t0=performance.now();G.dirty=true}
-const ip=(start,dur)=>{const R=G.map.R;return R.introDone?1:smo((performance.now()-R.introT0-start)/dur)};
+const ip=(start,dur)=>{const R=G.map.R;return R.introDone?1:smo((performance.now()-R.introT0-start)/(dur*(R.introK||1)))};
 // what's under a point: a node (or its label), a group (its node or title), or the sector it lies in
 function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e9;
   for(const n of R.ring){const dx=x-n.sx,dy=y-n.sy,d=Math.hypot(dx,dy);if(d<bd){bd=d;best=n}if(n===R.focus)continue;
@@ -2483,6 +2483,7 @@ function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e
       L=rNodeR(n)+NGAP+n.lw[n.hot&&R.focus&&!R.narrow?'full':R.mode]+4;
     if(shown&&(u>4&&u<L||-u>4&&-u<L&&n.hot&&rBlocked(n,'full'))&&Math.abs(v)<(touch?16:9))return{n}}
   if(best&&bd<=rad)return{n:best};
+  if(M.brain)return null;
   let gn=null,gd=1e9;for(const g of R.groupsV){const d=Math.hypot(x-g.sx,y-g.sy);if(d<gd){gd=d;gn=g}}
   if(gn&&gd<(touch?22:12))return{g:gn};   // the nearest node, before any title: a title can sit near a neighbour's node
   for(const g of R.groupsV){const b=rGBox(g,g.gm,R.cam,g.gp);if(x>b.x0-4&&x<b.x1+4&&y>b.y0-4&&y<b.y1+4)return{g}}
@@ -2492,11 +2493,12 @@ function rHit(x,y,touch){const M=G.map,R=M.R,rad=touch?22:13;let best=null,bd=1e
 function rHover(p){const M=G.map,R=M.R,h=rHit(p.x,p.y,false),n=h&&h.n||null,g=h&&!h.sector&&h.g||null;
   cv.classList.toggle('dv-hot',!!h);
   if(n!==R.hover||g!==R.hoverG){R.hover=n;R.hoverG=g;G.dirty=true}
-  if(n&&n!==R.focus){const it=n.it;TIP.replaceChildren(mk('div','',it.title),mk('div','s',[it.badge,n.done?'closed':n.dq&&n.dq.k==='open'?'needs a decision':ST_LABEL[n.st],n.crit?'critical path':'',n.unb?`unblocks ${n.unb}`:''].filter(Boolean).join(' · ')),...(n.w?[mk('div','s',n.w.s)]:[]));
+  if(n&&M.brain)brainPeek(n);
+  if(n&&n!==R.focus){const it=n.it;if(M.brain)TIP.replaceChildren(mk('div','',it.title),mk('div','s',n.row.status));else TIP.replaceChildren(mk('div','',it.title),mk('div','s',[it.badge,n.done?'closed':n.dq&&n.dq.k==='open'?'needs a decision':ST_LABEL[n.st],n.crit?'critical path':'',n.unb?`unblocks ${n.unb}`:''].filter(Boolean).join(' · ')),...(n.w?[mk('div','s',n.w.s)]:[]));
     TIP.classList.add('on');const tw=TIP.offsetWidth,th=TIP.offsetHeight;TIP.style.left=clamp(p.x+14,8,G.W-tw-8)+'px';TIP.style.top=clamp(p.y+16,8,G.H-th-8)+'px'}
   else TIP.classList.remove('on')}
 function rTap(x,y,touch){const R=G.map.R,intro=!R.introDone;rIntroEnd();const h=rHit(x,y,touch);
-  if(h&&h.n){if(h.n!==R.focus)rFocus(h.n)}
+  if(h&&h.n){if(h.n!==R.focus)rFocus(h.n);else if(G.map.brain)brainOpen(h.n)}
   else if(h&&h.g){if(h.g!==R.fgroup)rFocusGroup(h.g);else if(h.sector)rOverview(true)}
   else if(!intro&&(R.focus||R.fgroup))rOverview(true)}
 // free zoom about a point: the richest label length the spacing allows
@@ -2543,7 +2545,7 @@ function rLabel(x,n,mode,alpha,sweep,color,inward){if(alpha<=.01)return;const w=
 // an item with parts inside: a dashed orbit around its node, and (without decisions) its closed parts filling it
 function rParts(x,n,r,alpha,col,fill){x.save();x.globalAlpha=alpha*.75;x.setLineDash([1.6,2.2]);x.beginPath();x.arc(n.sx,n.sy,r+3.4,0,TAU);x.lineWidth=1.1;x.strokeStyle=col;x.stroke();x.restore();
   if(fill&&n.ans>0){x.globalAlpha=alpha;x.beginPath();x.arc(n.sx,n.sy,r+3.4,-Math.PI/2,-Math.PI/2+TAU*n.ans);x.lineWidth=1.6;x.strokeStyle=col;x.stroke()}x.globalAlpha=alpha}
-const rNodeR=n=>{const b=n.nQ?4.6:3.2;return b+(6.4-b)*n.chk};
+const rNodeR=n=>{if(n.br)return n.br;const b=n.nQ?4.6:3.2;return b+(6.4-b)*n.chk};   // br: a chat's node in the brain
 // a node: a grey dot, or a ring in its group's tone when it holds decisions; answers fill a ring around it,
 // and closing it fills it and writes a check
 function rNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const col=n.group.color,r=rNodeR(n)*grow;x.globalAlpha=alpha;x.beginPath();x.arc(n.sx,n.sy,r,0,TAU);
@@ -2571,13 +2573,13 @@ function rLayer(x,isBack){const M=G.map,R=M.R,c=R.cam,d=G.dpr,inL=o=>o.isFront!=
   x.setTransform(1,0,0,1,0,0);x._f=null;if(isBack){x.fillStyle=RC.bg;x.fillRect(0,0,cv.width,cv.height)}else x.clearRect(0,0,fx.width,fx.height);
   if(!R.built)return;x.setTransform(d,0,0,d,0,0);x.lineCap='butt';
   if(isBack){const g=ip(80,900);x.globalAlpha=1;x.strokeStyle=RC.guide;x.lineWidth=1;x.beginPath();x.arc(c.cx,c.cy,c.s,-Math.PI/2+c.phi,-Math.PI/2+c.phi+TAU*g);x.stroke();
-    for(const gr of M.groups){if(gr.al<=.01||!gr.rv.length)continue;const p=ip(gr.tSpoke+200,700);if(p<=0)continue;   // a tone arc along each group's items
+    for(const gr of M.brain?[]:M.groups){if(gr.al<=.01||!gr.rv.length)continue;const p=ip(gr.tSpoke+200,700);if(p<=0)continue;   // a tone arc along each group's items
       const a0=gr.rv[0].th-R.dth*.42+c.phi,a1=gr.rv[gr.rv.length-1].th+R.dth*.42+c.phi;x.globalAlpha=.32*gr.lit*gr.al;x.strokeStyle=gr.color;x.lineWidth=1.2;
       x.beginPath();x.arc(c.cx,c.cy,c.s*.955,a0,a0+(a1-a0)*p);x.stroke()}}
-  for(const gr of M.groups){if(!inL(gr)||gr.al<=.01)continue;const p=ip(gr.tSpoke,420);if(p<=0)continue;   // spokes: centre to group
+  for(const gr of M.brain?[]:M.groups){if(!inL(gr)||gr.al<=.01)continue;const p=ip(gr.tSpoke,420);if(p<=0)continue;   // spokes: centre to group
     const a=rP(R.title.r0,gr.th),b=rP(R1,gr.th);x.globalAlpha=.55*gr.lit*gr.al;x.strokeStyle=gr.color;x.lineWidth=1.2;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(lerp(a[0],b[0],p),lerp(a[1],b[1],p));x.stroke()}
   x.lineWidth=1;
-  for(const n of M.items.values()){if(!inL(n)||n.al<=.01)continue;const p=ip(n.tFan,380);if(p<=0)continue;   // fans: group to item
+  for(const n of M.brain?[]:M.items.values()){if(!inL(n)||n.al<=.01)continue;const p=ip(n.tFan,380);if(p<=0)continue;   // fans: group to item
     const [p0,p1,p2,p3]=rFan(n);x.globalAlpha=.26*n.lit*n.al;x.strokeStyle=n.group.color;x.beginPath();cubicTo(x,p0,p1,p2,p3,p);x.stroke()}
   // links: dashed gold, the critical path solid; on a focus, its chain draws itself, gold up to what it waits on, blue down to what waits on it
   const ep=ip(R.tEdges,520);
@@ -2587,7 +2589,7 @@ function rLayer(x,isBack){const M=G.map,R=M.R,c=R.cam,d=G.dpr,inL=o=>o.isFront!=
       if(!focusing)arrowHead(x,g,.42*ep*al*fade,RC.gold,4)}
     if(hk>0){const col=e.kind==='down'?RC.down:RC.up,m=lerpPt(g.a,g.c,hk),end=quadPt(g.a,g.c,g.b,hk);x.globalAlpha=.95*al;x.strokeStyle=col;x.lineWidth=1.7;
       x.beginPath();x.moveTo(g.a[0],g.a[1]);x.quadraticCurveTo(m[0],m[1],end[0],end[1]);x.stroke();if(hk>.9)arrowHead(x,g,(hk-.9)*10*al,col,6)}}
-  for(const n of M.items.values())if(inL(n))rNode(x,n,n.lit*n.al,ip(n.tNode,260));
+  for(const n of M.items.values())if(inL(n))(M.brain?brainNode:rNode)(x,n,n.lit*n.al,ip(n.tNode,260));
   x.globalAlpha=1;const k=R.modeK,mA=R.modeFrom,mB=R.mode;
   for(const n of M.items.values()){if(!inL(n)||n===R.focus||n.al<=.01)continue;const sw=ip(n.tLabel,420);if(sw<=0)continue;
     if(n.hot&&focusing){const hm=R.narrow?mB:'full';rLabel(x,n,hm,n.al,sw,RC.ink,rBlocked(n,hm));continue}
@@ -2595,7 +2597,7 @@ function rLayer(x,isBack){const M=G.map,R=M.R,c=R.cam,d=G.dpr,inL=o=>o.isFront!=
     if(R.skip>1&&n.k%R.skip&&n!==R.hover&&!hit)continue;
     if(k<1&&mA!==mB)rLabel(x,n,k<.5?mA:mB,a*smo(Math.abs(1-2*k)),sw,col);else rLabel(x,n,mB,a,sw,col)}   // a new length: dip, swap the text, return
   // group nodes, each ringed by how much of it is closed, and their titles with the count
-  for(const gr of M.groups){if(!inL(gr)||gr.al<=.01)continue;const p=ip(gr.tSpoke+300,300);if(p<=0)continue;const A=gr.lit*gr.al;
+  for(const gr of M.brain?[]:M.groups){if(!inL(gr)||gr.al<=.01)continue;const p=ip(gr.tSpoke+300,300);if(p<=0)continue;const A=gr.lit*gr.al;
     x.globalAlpha=A;x.beginPath();x.arc(gr.sx,gr.sy,5.5,-Math.PI/2,-Math.PI/2+TAU*p);x.fillStyle=gr.fr>=.999?gr.color:RC.bg;x.fill();x.strokeStyle=gr.color;x.lineWidth=1.6;x.stroke();
     if(p>=1&&gr.kids.length){x.globalAlpha=A*.2;x.beginPath();x.arc(gr.sx,gr.sy,9.5,0,TAU);x.stroke();
       if(gr.fr>.001){x.globalAlpha=A;x.beginPath();x.arc(gr.sx,gr.sy,9.5,-Math.PI/2,-Math.PI/2+TAU*gr.fr);x.stroke()}}
@@ -2613,7 +2615,7 @@ function rLayer(x,isBack){const M=G.map,R=M.R,c=R.cam,d=G.dpr,inL=o=>o.isFront!=
 // the front layer's effects: the route from the centre to the focus, its halo, the leader to its card, one slow
 // dot along each link of its chain (every 2.8 s, fading at both ends), the hover ring, the tour's and the
 // hook's gold rings, and a point of light along each link out of an item just ticked off. Nothing flashes.
-function rFx(x){const M=G.map,R=M.R,now=performance.now();
+function rFx(x){const M=G.map,R=M.R,now=performance.now();if(M.brain){brainFx(x,now);return}
   if(R.focus){const n=R.focus,g=n.group,col=g.color;
     if(R.fx.path>0){const p=R.fx.path,a=rP(R.title.r0,g.th),b=rP(R1,g.th),sp=clamp(p*2,0,1),fp=clamp(p*2-1,0,1);x.globalAlpha=.9;x.strokeStyle=col;x.lineWidth=1.8;
       x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(lerp(a[0],b[0],sp),lerp(a[1],b[1],sp));x.stroke();if(fp>0){const [p0,p1,p2,p3]=rFan(n);x.beginPath();cubicTo(x,p0,p1,p2,p3,fp);x.stroke()}}
@@ -2684,6 +2686,202 @@ H.card.addEventListener('click',async ev=>{const b=ev.target.closest('.dv-btn');
     if(ok){if(typeof autoAnswered==='function')autoAnswered();last='';poll()}if(fail)b.disabled=false;return}
   if(a==='todo'){let ok=0;for(const key of G.todo){try{const r=await post('/api/brief/check',JSON.stringify({id:G.e.id,key,done:true}),{'Content-Type':'application/json'});if(r.ok)ok++}catch(_){}}
     msg.textContent=ok===G.todo.length?`Ticked ${ok}.`:`Ticked ${ok} of ${G.todo.length}.`;if(typeof briefs!=='undefined'&&briefs.delete)briefs.delete(G.e.id)}});
+// ---------- the brain: every chat as one map ----------
+// The page's way into the maps (the header's Maps button, #brain, a map's ‹ Up and Next chat). Its top level is a
+// plain ring of chats, with no sectors: the ones running, and the closed ones still waiting on you (GET /api/brain,
+// about the size of the Next chat list). A node's look says what it needs: a filled badge with the count of what
+// waits on you, a blue ring when the chat is working, a grey dot when it is idle, a faded ring once it has
+// settled. Choosing one turns the ring to it, draws a line to each chat it shares a PR, ticket or repo with, and
+// opens its card; opening it (Enter, its Open button, or a second tap) shows its one living map, sectors by state,
+// in place of the ring, and ‹ Up comes back. A chat with no map yet has one made from its whole history first.
+// Its map is fetched only then, or ahead of time when a node is hovered, focused or chosen (?peek=1, which leaves
+// its answers unseen), and kept here; the ring itself is polled with its ETag and only while the tab is shown.
+// The ring is drawn by the map's own renderer (a map with one group whose sector isn't drawn), so the per-zoom
+// label bitmaps, the dirty-only repaint and pace()'s resolution steps are the same.
+const BRAIN_POLL_MS=10000,BRAIN_KEEP=12,BRAIN_FRESH_MS=15000,KEYRE=/^[0-9a-f]{8}(?:-[0-9]{1,3})?$/;
+const BR={data:null,tag:'',sig:'',cache:new Map(),inflight:new Map(),making:new Set(),loading:null};
+const brainRows=()=>BR.data?BR.data.chats:[];
+function brainClean(j){if(!j||!Array.isArray(j.chats))return null;const bool=v=>v===true,int=v=>Number.isInteger(v)&&v>0?v:0;
+  const chats=j.chats.filter(c=>c&&typeof c==='object'&&KEYRE.test(strv(c.key))).map(c=>({key:c.key,title:strv(c.title)||c.key,header:strv(c.header),
+    status:strv(c.status),why:strv(c.why),need:int(c.need),busy:bool(c.busy),open:bool(c.open),asking:bool(c.asking),back:bool(c.back),settled:bool(c.settled),
+    map:MAPNAME.test(strv(c.map))?c.map:'',made:bool(c.made)&&MAPNAME.test(strv(c.map)),page:CHATPATH.test(strv(c.page))?c.page:'',
+    history:arrv(c.history).filter(h=>h&&MAPNAME.test(strv(h.name))).map(h=>({name:h.name,title:strv(h.title)||h.name,updated:strv(h.updated)})),
+    shared:arrv(c.shared).filter(s=>s&&KEYRE.test(strv(s.chat))&&s.chat!==c.key).map(s=>({chat:s.chat,via:strv(s.via)}))}));
+  return{sig:strv(j.sig),chats}}
+// the ring as a map: one group, whose sector the renderer leaves out, of one item per chat
+function brainFull(rows){return{title:rows.length?'Your chats':'No chats right now',summary:'',updated:'',groups:[{id:'chats',title:'',tone:'info',
+  items:rows.map(r=>({id:r.key,title:r.title,subtitle:r.status,body:r.header,points:r.why?[r.why]:[]}))}]}}
+async function brainFetch(){if(BR.loading)return BR.loading;
+  BR.loading=(async()=>{let changed=false;
+    try{const r=await fetch('/api/brain',{cache:'no-store',headers:BR.data&&BR.tag?{'If-None-Match':BR.tag}:{}});   // 304: the ring is as it was
+      if(r.ok){const j=brainClean(await r.json());if(j){BR.tag=r.headers.get('ETag')||'';changed=j.sig!==BR.sig||!BR.data;BR.data=j;BR.sig=j.sig}}}catch(_){}
+    BR.loading=null;return changed})();
+  return BR.loading}
+// a chat's map, fetched ahead (peek) or to open it, kept for the next look; an unchanged one is a 304
+function brainMapGet(name,peek){if(!MAPNAME.test(name||''))return Promise.resolve(null);const c=BR.cache.get(name);
+  if(c&&peek&&performance.now()-c.at<BRAIN_FRESH_MS)return Promise.resolve(c.m);
+  const k=name+(peek?'?':'');if(BR.inflight.has(k))return BR.inflight.get(k);
+  const p=(async()=>{let m=c?c.m:null;
+    try{const r=await fetch('/api/map?name='+encodeURIComponent(name)+(peek?'&peek=1':''),{cache:'no-store',headers:c&&c.tag?{'If-None-Match':c.tag}:{}});
+      if(r.ok){const j=await r.json();if(j&&Array.isArray(j.groups)){m=j;BR.cache.delete(name);BR.cache.set(name,{m,tag:r.headers.get('ETag')||'',at:performance.now()})}}
+      else if(r.status===304&&c)c.at=performance.now()}catch(_){}
+    BR.inflight.delete(k);while(BR.cache.size>BRAIN_KEEP)BR.cache.delete(BR.cache.keys().next().value);return m})();
+  BR.inflight.set(k,p);return p}
+function brainPeek(n){const r=n&&n.row;if(r&&r.made)brainMapGet(r.map,true)}
+// what a chat's node, card and legend call it, and its colour
+const brainState=r=>r.asking?'Asking you':r.need?'Needs you':r.busy?'Working':r.settled?'Settled':r.open?'Idle':'Closed';
+const brainCol=r=>r.need||r.asking?RTONE.decide:r.busy?RC.down:RC.grey;
+// the ring, (re)drawn from the rows: settled chats count as closed, so Hide done hides them
+function brainDraw(o){const M=G.map,rows=brainRows();M.rows=new Map(rows.map(r=>[r.key,r]));M.full=brainFull(rows);M.sig=mapSig(M.full);indexMap(M.full);
+  M.done=new Set(rows.filter(r=>r.settled).map(r=>r.key));M.ans=new Map();M.chat=null;drawLayer(o||{})}
+// after the renderer builds its nodes: each knows its row, its size and its label at every length (the longest
+// carries the status)
+function brainDecorate(){const M=G.map;for(const n of M.items.values()){const r=n.row=M.rows.get(n.ref);if(!r)continue;
+  n.br=r.need||r.asking?7.5:r.busy?5:3.6;const t=r.title;n.lab={xl:trunc(r.status?`${trunc(t,30)} · ${r.status}`:t,52),full:trunc(t,32),short:trunc(t,17),tiny:trunc(t,7)}}}
+function brainNode(x,n,alpha,grow){if(alpha<=.01||grow<=0)return;const r=n.row||{},cx=n.sx,cy=n.sy,rad=n.br*grow;x.globalAlpha=alpha;x.beginPath();x.arc(cx,cy,rad,0,TAU);
+  if(r.need||r.asking){x.fillStyle=RTONE.decide;x.fill();
+    if(grow>=1&&r.need){const t=r.need>99?'99+':String(r.need);sf(x,`700 ${t.length>1?8.5:10}px ${SANS}`);x.textAlign='center';x.textBaseline='middle';x.fillStyle=RC.bg;x.fillText(t,cx,cy+.5)}
+    if(r.busy){x.beginPath();x.arc(cx+rad*.78+2.6,cy-rad*.78-2.6,2.6,0,TAU);x.fillStyle=RC.down;x.fill()}}   // and working: a blue dot at its shoulder
+  else if(r.busy){x.fillStyle=RC.bg;x.fill();x.lineWidth=1.6;x.strokeStyle=RC.down;x.stroke();x.beginPath();x.arc(cx,cy,rad*.42,0,TAU);x.fillStyle=RC.down;x.fill();
+    x.save();x.globalAlpha=alpha*.7;x.setLineDash([1.6,2.2]);x.beginPath();x.arc(cx,cy,rad+3.4,0,TAU);x.lineWidth=1.1;x.stroke();x.restore()}
+  else if(r.settled){x.globalAlpha=alpha*.55;x.lineWidth=1.2;x.strokeStyle=RC.grey;x.stroke()}
+  else{x.fillStyle=RC.grey;x.fill()}
+  x.globalAlpha=alpha}
+// the front layer: the route out to the chosen chat, its halo and the leader to its card, a line to each chat it
+// shares a PR, ticket or repo with (and what), the hover ring, and the hook's gold ring
+function brainFx(x,now){const M=G.map,R=M.R,f=R.focus;
+  if(f&&f.row){const col=brainCol(f.row),p=R.fx.path;
+    if(p>0){const a=rP(R.title.r0,f.th),k=clamp(p*1.4,0,1);x.globalAlpha=.85;x.strokeStyle=col;x.lineWidth=1.6;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(lerp(a[0],f.sx,k),lerp(a[1],f.sy,k));x.stroke();
+      for(const s of f.row.shared){const o=M.items.get(s.chat);if(!o||!o.vis||o.al<.05)continue;const g=rEdge({a:f,b:o}),m=lerpPt(g.a,g.c,p),end=quadPt(g.a,g.c,g.b,p);
+        x.globalAlpha=.9*o.al;x.strokeStyle=RC.gold;x.lineWidth=1.4;x.beginPath();x.moveTo(g.a[0],g.a[1]);x.quadraticCurveTo(m[0],m[1],end[0],end[1]);x.stroke();
+        if(p>=1&&s.via){const q=quadPt(g.a,g.c,g.b,.5);sf(x,`${11*UIK*T.v.text}px ${SANS}`);x.textAlign='center';x.textBaseline='middle';x.lineJoin='round';
+          x.lineWidth=4;x.strokeStyle=RC.bg;x.strokeText(s.via,q[0],q[1]);x.fillStyle=RC.gold;x.fillText(s.via,q[0],q[1])}}}
+    if(R.fx.halo>0){x.globalAlpha=.85;x.strokeStyle=col;x.lineWidth=1.2;x.beginPath();x.arc(f.sx,f.sy,f.br+6,-Math.PI/2,-Math.PI/2+TAU*R.fx.halo);x.stroke()}
+    if(R.fx.lead>0)rLeader(x,f.sx,f.sy,f.br+8,col,GC.el)}
+  if(R.hover&&R.hover!==f){const n=R.hover;x.globalAlpha=.9;x.strokeStyle=RC.ink;x.lineWidth=1;x.beginPath();x.arc(n.sx,n.sy,n.br+5,0,TAU);x.stroke()}
+  if(M.ring&&M.ring.n&&M.ring.n.vis&&R.introDone&&!f&&!M.find){const n=M.ring.n,k=calm()?1:RATE.smooth((now-M.ring.t0)/900);
+    x.globalAlpha=.95;x.strokeStyle=RC.up;x.lineWidth=1.6;x.beginPath();x.arc(n.sx,n.sy,n.br+6,-Math.PI/2,-Math.PI/2+TAU*k);x.stroke()}
+  x.globalAlpha=1}
+function brainCaption(){const rs=brainRows(),need=rs.filter(r=>r.need||r.asking).length,busy=rs.filter(r=>r.busy).length;
+  return[need?`${need} need${need===1?'s':''} you`:'',busy?`${busy} working`:'',`${rs.length} chat${rs.length===1?'':'s'}`].filter(Boolean).join(' · ')}
+function brainLabel(n){const r=n.row;return r?`${r.title}. ${brainState(r)}${r.status?': '+r.status:''}.${r.header?' Working on '+r.header+'.':''} Enter opens its map.`:n.it.title}
+function brainLegend(){const rs=brainRows(),key=(t,c,ring)=>{const s=mk('span','',t),i=mk('i',ring?'o':'');if(c)i.style[ring?'borderColor':'background']=c;s.prepend(i);return s};
+  LGD.replaceChildren(...[[rs.some(r=>r.need||r.asking),'needs you',RTONE.decide],[rs.some(r=>r.busy),'working',RC.down,1],[rs.some(r=>r.open&&!r.busy&&!r.need),'idle',RC.grey],
+    [rs.some(r=>r.settled),'settled',RC.grey,1]].filter(k=>k[0]).map(k=>key(k[1],k[2],k[3])))}
+// the hook: how many chats need you, and the one to start with
+function brainHook(){const M=G.map,rs=brainRows(),need=rs.filter(r=>r.need||r.asking),busy=rs.filter(r=>r.busy);
+  const top=need[0]||busy[0]||null,n=top&&M.items.get(top.key);
+  HK.c.replaceChildren();[[need.length,'need you'],[busy.length,'working'],[rs.length,rs.length===1?'chat':'chats']].filter(p=>p[0]).forEach(([v,l],i)=>{const b=mk('b','',String(v));HK.c.append(...(i?[' · ']:[]),b,' '+l)});
+  const q=!rs.length?'No chat is running, and none is waiting on you.':need.length?`${capW(need.length)} chat${need.length===1?' needs':'s need'} you. Which one first?`
+    :busy.length?`Nothing waits on you. ${capW(busy.length)} ${busy.length===1?'chat is':'chats are'} working.`:'Nothing waits on you right now.';
+  HK.b.hidden=HK.n.hidden=HK.t.hidden=true;H.chatb.hidden=true;BHB.hidden=true;HK.go.hidden=!n;
+  if(n){HK.go.replaceChildren('→ '+top.title,Object.assign(document.createElement('i'),{textContent:' · '+(top.status||brainState(top).toLowerCase())}));HK.go.dataset.ref=top.key;HK.go.title='Choose it'}
+  if(!M.ring||M.ring.n!==n)M.ring=n?{n,t0:performance.now()}:null;
+  if(q!==HK.qt){HK.qt=q;HK.q.textContent=q;if(HK.q.animate)HK.q.animate(calm()?[{opacity:0},{opacity:1}]:[{clipPath:'inset(0 100% 0 0)'},{clipPath:'inset(0 0 0 0)'}],{duration:calm()?200:850,easing:calm()?'linear':EASE})}
+  if(HK.el.offsetHeight!==HK.h){HK.h=HK.el.offsetHeight;computeSafe()}}
+// a chosen chat's card (the group card's place and look): what it is doing, what waits, Open, the chats it shares
+// work with, and its earlier maps
+function brainCard(n,delay){const M=G.map,r=n.row,el=GC;if(!r)return;const same=M.gpanel===n&&!el.el.hidden&&el.el.classList.contains('dv-open');M.gpanel=n;hideOffer();brainHistory(false,true);
+  if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}if(!T.panel.hidden)showTune(false);
+  el.el.style.setProperty('--dv-tone',brainCol(r));el.g.textContent=brainState(r);el.i.textContent=`${G.steps.indexOf(n)+1} / ${G.steps.length}`;el.t.textContent=r.title;
+  el.r.replaceChildren(...(r.need?[mk('span','dv-bn',String(r.need))]:[]),r.status||brainState(r).toLowerCase());
+  el.b.textContent=[r.header&&r.header.toLowerCase()!==r.title.toLowerCase()?`Its map: ${r.header}.`:'',r.why?r.why+'.':''].filter(Boolean).join(' ');el.b.hidden=!el.b.textContent;
+  const row=(cls,data,t,st)=>{const li=mk('li'),b=mk('button',cls);b.type='button';for(const [k,v] of Object.entries(data))b.dataset[k]=v;b.append(mk('span','t',t),mk('span','st',st||''));li.append(b);return[li,b]};
+  const making=BR.making.has(r.key),[oli,ob]=row('dv-bo',{bo:r.key},making?'Making its map…':r.made?'Open its map ›':'Make its map ›',
+    making?'from the whole chat':r.made?(BR.cache.has(r.map)?'ready':''):'from the whole chat');
+  if(making){ob.setAttribute('aria-busy','true');ob.setAttribute('aria-disabled','true')}
+  const items=[oli];if(r.page)items.push(row('',{bp:r.page},'Open the chat','conversation')[0]);
+  for(const s of r.shared){const o=M.rows.get(s.chat);if(o)items.push(row('',{ref:s.chat},o.title,'shares '+s.via)[0])}
+  if(r.history.length){const h=mk('li','dv-bhh','History');items.push(h,...r.history.map(x=>row('',{bh:x.name,bc:r.key},x.title,fmtWhen(x.updated))[0]))}
+  el.l.replaceChildren(...items);if(!same){el.el.scrollTop=0;reveal(el.el,true,delay)}/* the same chat's card (Making its map…) changes in place */H.help.classList.add('gone');brainPeek(n);G.dirty=true;
+  // the chats it shares work with stay in sight, sharp, beside it
+  for(const s of r.shared){const o=M.items.get(s.chat);if(o&&o.vis){o.hot=true;o.frontT=true;tween(o,'lit',1,620)}}}
+GC.l.addEventListener('click',ev=>{const b=ev.target.closest('button[data-bo],button[data-bp],button[data-bh]'),M=G&&G.map;if(!b||!M)return;G.inputTs.push(ev.timeStamp);
+  if(b.dataset.bp){if(CHATPATH.test(b.dataset.bp))location.assign(b.dataset.bp);return}
+  const r=M.rows&&M.rows.get(b.dataset.bo||b.dataset.bc);if(!r)return;
+  if(b.dataset.bo){const n=M.items.get(r.key);if(n)brainOpen(n);return}
+  brainGoMap(b.dataset.bh,r.made?r.map:'brain',r.key)});
+// opening a chat: its living map in place of the ring, made first if it has none
+async function brainOpen(n){const M=G&&G.map,me=G,r=n&&n.row;if(!M||!M.brain||!r||BR.making.has(r.key))return;
+  if(!r.made){BR.making.add(r.key);if(M.R.focus===n)brainCard(n,0);H.sr.textContent=`Making the map of ${r.title} from the whole chat. This takes a minute.`;
+    let j=null,err='';try{const res=await post('/api/brain/make',JSON.stringify({chat:r.key}),{'Content-Type':'application/json'});j=await res.json().catch(()=>null);
+      if(!res.ok)err=j&&typeof j.error==='string'?j.error:'Couldn’t make its map'}catch(_){err='Couldn’t reach your Mac'}
+    BR.making.delete(r.key);const ok=!err&&j&&MAPNAME.test(strv(j.name));if(ok){r.map=j.name;r.made=true}
+    const here=G===me&&G.map.brain&&G.map.R.focus&&G.map.R.focus.ref===r.key;
+    if(!ok){if(G===me){toast(err||'Couldn’t make its map');if(here)brainCard(G.map.R.focus,0)}return}
+    if(!here){if(G===me)toast(`The map of “${r.title}” is ready`);return}}
+  brainGoMap(r.map,'brain',r.key)}
+async function brainGoMap(name,up,from){const me=G;if(!MAPNAME.test(name||''))return;const c=BR.cache.get(name);
+  const m=c?c.m:await brainMapGet(name,false);if(G!==me)return;mapInPlace(name,m,up,from,!!c)}
+// a map shown in place of what is open (the ring, or another map), with a way back up: the same full screen, a fresh state
+function mapInPlace(name,m,up,from,stale){const old=G;if(!old)return;flushPend();if(old.map){clearInterval(old.map.poll);clearInterval(old.map.npoll)}cancelAnimationFrame(old.raf);
+  brainHistory(false,true);
+  G=blankG({e:null,btn:old.btn,ac:null,q:old.q,nodof:old.nodof,map:mapState(name)});const me=G;G.map.up=up||'';G.map.from=from||'';
+  applyMapLook();setMode(true);setHashMap(name);brainHashOn();H.title.textContent=m&&strv(m.title)||'Map';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';
+  layout();paintTools();dv.focus({preventScroll:true});G.raf=requestAnimationFrame(frame);
+  if(!m||!Array.isArray(m.groups))m={title:'Map not found',summary:`There is no map called “${name}” on this Mac.`,groups:[]};
+  buildMap(m);if(stale)pollMap(me)}   // a map fetched ahead is checked again at once, and its chat's answers are now seen
+// back up: a chat's earlier map goes back to the chat's own; a chat's map goes back to the ring, its chat chosen
+function brainUp(){const M=G&&G.map;if(!M||!M.up)return;
+  if(M.up!=='brain'){brainGoMap(M.up,'brain',M.from);return}
+  const r=brainRows().find(x=>x.key===M.from||x.map===M.name||x.history.some(h=>h.name===M.name));brainShow(r?r.key:'')}
+function brainHashOn(){if(!hashBrain())try{history.replaceState(history.state,'',location.pathname+location.search+'#'+location.hash.slice(1).split('&').filter(Boolean).concat('brain').join('&'))}catch(_){}}
+// the ring itself, in place of whatever is open (or opened afresh), with `focus` chosen
+async function brainShow(focus,btn){const fresh=!G,old=G;
+  if(fresh){if(typeof audio!=='undefined'&&!audio.paused)audio.pause();stReset();ST.launchAt=performance.now();dv.hidden=false;document.documentElement.classList.add('dv-open')}
+  else{flushPend();if(old.map){clearInterval(old.map.poll);clearInterval(old.map.npoll)}cancelAnimationFrame(old.raf);brainHistory(false,true)}
+  G=blankG({e:null,btn:old?old.btn:btn,ac:null,q:old?old.q:1,nodof:old?old.nodof:SOFT_GL,map:Object.assign(mapState(''),{brain:true})});const me=G;
+  applyMapLook();setMode(true);setHashMap('');brainHashOn();PR.el.hidden=true;H.title.textContent='Your chats';H.end.hidden=true;H.gate.hidden=true;H.cap.textContent='';H.doneb.hidden=true;H.tl.hidden=true;
+  dv.classList.remove('dv-gating');fitTools();
+  if(fresh){H.help.innerHTML=matchMedia('(pointer:coarse)').matches?'Tap a chat to choose it, tap it again to open its map · drag to explore · pinch to zoom'
+      :'<kbd>←</kbd><kbd>→</kbd> step · <kbd>Enter</kbd> open its map · <kbd>N</kbd> next one that needs you · <kbd>/</kbd> filter · <kbd>H</kbd> hide settled · <kbd>O</kbd> overview · <kbd>Esc</kbd> back';
+    H.help.classList.remove('gone');
+    if(btn)try{if(dv.requestFullscreen){await dv.requestFullscreen({navigationUI:'hide'});ST.fullscreen=true}else if(dv.webkitRequestFullscreen){dv.webkitRequestFullscreen();ST.fullscreen=true}}catch(_){}
+    if(G!==me)return}
+  layout();paintTools();dv.focus({preventScroll:true});G.raf=requestAnimationFrame(frame);
+  if(!BR.data)await brainFetch();if(G!==me)return;
+  const key=typeof focus==='function'?(brainRows().find(focus)||{}).key:focus;
+  brainDraw({intro:fresh,focus:key||''});G.map.poll=setInterval(()=>brainPoll(me),BRAIN_POLL_MS);if(!fresh)brainPoll(me)}
+// the ring follows the Mac: polled with its ETag, never while the tab is hidden; a change redraws it in place,
+// the chosen chat still chosen, unless something is being typed in the filter
+async function brainPoll(me){if(G!==me||!G.map.brain||document.hidden)return;const changed=await brainFetch();
+  if(!changed||G!==me||!G.map.brain||document.activeElement===H.find)return;const R=G.map.R;brainDraw({focus:R.focus?R.focus.ref:'',live:true})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&G&&G.map&&G.map.brain)brainPoll(G)});
+// the brain's own keys: Enter opens the chosen chat, N the next one that needs you, [ ] step like ← →
+function brainAct(a){const M=G.map,R=M.R;
+  if(a==='ok'){if(R.focus)brainOpen(R.focus);else if(R.ring.length)rFocus(M.ring&&M.ring.n&&M.ring.n.vis?M.ring.n:R.ring[0]);return true}
+  if(a==='best'||a==='bestback'){const list=R.ring.filter(n=>n.row&&(n.row.need||n.row.asking));if(!list.length){toast('No chat needs you right now');return true}
+    const i=R.focus?list.indexOf(R.focus):-1,d=a==='best'?1:-1;rFocus(list[i<0?(d>0?0:list.length-1):(i+d+list.length)%list.length]);return true}
+  if(a==='gnext'||a==='gprev'){rStep(a==='gnext'?1:-1);return true}
+  return a==='space'||a==='learn'||a==='back'||a==='up'||/^[1-5]$/.test(a)}
+// History: in a chat's map under the brain, its earlier (per-reply) maps, newest first; one opens in place, ‹ Up back here
+const BHB=(()=>{const b=mk('button','dv-hkh','History');b.type='button';b.hidden=true;b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');HK.t.after(b);return b})();
+const BHP=(()=>{const el=mk('aside','dv-bhp');el.hidden=true;el.setAttribute('role','dialog');el.setAttribute('aria-label','Earlier maps of this chat');
+  const x=mk('button','dv-bhx','×');x.type='button';x.setAttribute('aria-label','Close the history');
+  const t=mk('h2','dv-bht'),c=mk('div','dv-bhc','Earlier maps of this chat, newest first. ‹ Up comes back to its map.'),l=mk('ol','dv-bhl');
+  el.append(x,mk('div','dv-bhg','History'),t,c,l);QD.el.after(el);return{el,x,t,l}})();
+const brainRowOf=M=>M&&M.up==='brain'?brainRows().find(r=>r.made&&r.map===M.name)||null:null;
+function brainHistBtn(){const M=G&&G.map;if(!M||M.brain)return;if(M.up&&!BR.data&&!BR.loading)brainFetch().then(()=>{if(G&&G.map===M)brainHistBtn()});
+  const r=brainRowOf(M),n=r?r.history.length:0,t=`History (${n})`;BHB.hidden=!n;if(n&&BHB.textContent!==t){BHB.textContent=t;BHB.title=`${n} earlier map${n===1?'':'s'} of this chat`}
+  if(!n&&!BHP.el.hidden)brainHistory(false,true)}
+function brainHistory(on,quiet){const M=G&&G.map,r=on&&brainRowOf(M);if(on&&!r)return;
+  if(r){if(M.panel||M.gpanel)closePanel(true);if(!QD.el.hidden)showQueue(false);if(!T.panel.hidden)showTune(false);hideOffer();BHP.t.textContent=r.title;
+    BHP.l.replaceChildren(...r.history.map(h=>{const li=mk('li'),b=mk('button');b.type='button';b.dataset.bh=h.name;b.append(mk('b','',h.title),mk('i','',fmtWhen(h.updated)));li.append(b);return li}));
+    BHP.el.hidden=false;PR.el.hidden=true;BHP.el.scrollTop=0;H.help.classList.add('gone');(BHP.l.querySelector('button')||BHP.x).focus({preventScroll:true})}
+  else{if(BHP.el.hidden)return;BHP.el.hidden=true;if(!quiet&&G)dv.focus({preventScroll:true})}
+  BHB.setAttribute('aria-expanded',String(!BHP.el.hidden))}
+const brainHistoryOpen=()=>!BHP.el.hidden;
+BHB.addEventListener('click',ev=>{if(G&&G.map&&G.phase==='map'){G.inputTs.push(ev.timeStamp);brainHistory(BHP.el.hidden)}});
+BHP.x.addEventListener('click',()=>brainHistory(false));
+BHP.l.addEventListener('click',ev=>{const b=ev.target.closest('button[data-bh]'),M=G&&G.map;if(!b||!M)return;G.inputTs.push(ev.timeStamp);brainGoMap(b.dataset.bh,M.name,M.from)});
+// Next chat, in a map: up to the ring, with that chat chosen
+H.chatb.addEventListener('click',ev=>{const M=G&&G.map;if(!M||M.brain||G.phase!=='map')return;G.inputTs.push(ev.timeStamp);const c=nextOthers()[0];
+  brainShow(c?r=>r.page===c.page||c.maps.includes(r.map):'')});
+window.__dive.brain=()=>{const M=G&&G.map;return{rows:brainRows().map(r=>({key:r.key,need:r.need,busy:r.busy,settled:r.settled,made:r.made,map:r.map,shared:r.shared.map(s=>s.chat)})),
+  on:!!(M&&M.brain),up:M?M.up:'',from:M?M.from||'':'',cached:[...BR.cache.keys()],making:[...BR.making],tag:BR.tag,history:!BHP.el.hidden,histBtn:!BHB.hidden}};
+addEventListener('hashchange',()=>{if(!G&&hashBrain()&&!hashMap())brainShow('',null)});
+{if(hashBrain()&&!hashMap()){const go=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!G&&hashBrain()&&!hashMap())brainShow('',null)}));
+  if(document.readyState==='complete')go();else addEventListener('load',go,{once:true})}}
 // A link straight to a map (#map=<name>) opens once the page has loaded: opened earlier, the page's own start-up
 // resized the view and took the keyboard focus after the map had fitted itself, so it opened cropped and deaf to keys.
 {const n=hashMap();if(n){const go=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!G&&hashMap()===n)launchMap(n,null)}));

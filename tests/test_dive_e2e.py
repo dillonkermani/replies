@@ -278,6 +278,71 @@ def map_fixture(data):
                                for i, c in (("c", "Red"), ("d", "Small"))]}, fh)
 
 
+# The brain: five made-up chats around a house. Porch (open, two decisions) and Pond (working) link the same PR;
+# Gate (closed, one decision) links an issue in Porch's repo; Rain barrel is open with no map yet (made when
+# opened); Bird box closed an hour ago with nothing waiting (settled). Written in a test and taken away after.
+def brain_sid(c):
+    return c * 4 + "-1111-4222-8333-444455556666"
+
+
+BRAIN_PR = "https://github.com/acme/porch/pull/12"
+BRAIN = {  # key: (title, session status or None for closed, maps)
+    "b1b1b1b1": ("Porch lights", "idle"),
+    "b2b2b2b2": ("Pond pump", "busy"),
+    "b3b3b3b3": ("Gate latch", None),
+    "b4b4b4b4": ("Rain barrel", "idle"),
+    "b5b5b5b5": ("Bird box", None),
+}
+BRAIN_HISTORY = "r-20990101-090000-b1b1b1"
+
+
+def brain_maps():
+    q = lambda qid, text: {"id": qid, "header": "", "question": text, "options": [{"label": "Yes"}, {"label": "No"}]}
+    porch = {"title": "Porch lights", "updated": "2099-01-02T09:00:00Z", "chat": brain_sid("b1"), "summary": "Two calls left.", "groups": [
+        {"id": "d", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "bulb", "title": "Pick a bulb", "action": "Warm or cool", "questions": [{"id": "q", "question": "Which light?", "options": [
+                {"label": "Warm", "recommended": True, "gist": "Softer at night", "cons": ["Dimmer"]}, {"label": "Cool", "gist": "Brighter", "cons": ["Harsh"]}]}],
+             "links": [{"label": "PR 12", "url": BRAIN_PR}]},
+            {"id": "timer", "title": "Timer or sensor", "questions": [q("q", "A motion sensor?")]}]},
+        {"id": "g", "title": "AI doing", "tone": "go", "items": [{"id": "wire", "title": "Run the wire", "who": {"doing": "a helper"}}]},
+        {"id": "i", "title": "Done, for reference", "tone": "info", "items": [{"id": "box", "title": "Junction box", "badge": "done"}]}]}
+    pond = {"title": "Pond pump", "updated": "2099-01-02T09:00:00Z", "chat": brain_sid("b2"), "groups": [
+        {"id": "g", "title": "AI doing", "tone": "go", "items": [
+            {"id": "pump", "title": "Wire the pump", "body": "Same change as " + BRAIN_PR + ".", "who": {"doing": "a helper"}}]}]}
+    gate = {"title": "Gate latch", "updated": "2099-01-02T09:00:00Z", "chat": brain_sid("b3"), "groups": [
+        {"id": "d", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "latch", "title": "Which latch", "questions": [q("q", "Brass?")],
+             "links": [{"label": "Issue 7", "url": "https://github.com/acme/porch/issues/7"}]}]}]}
+    first = {"title": "Porch: first pass", "updated": "2099-01-01T09:00:00Z", "chat": brain_sid("b1"), "groups": [
+        {"id": "g", "title": "Go", "tone": "go", "items": [{"id": "measure", "title": "Measure the porch"}]}]}
+    return {"chat-b1b1b1b1": porch, "chat-b2b2b2b2": pond, "chat-b3b3b3b3": gate, BRAIN_HISTORY: first}
+
+
+def brain_fixture(home, data, pid):
+    """Writes the brain's chats; returns every path written, to take away after."""
+    made = []
+
+    def put(path, obj, lines=False):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write("\n".join(json.dumps(o) for o in obj) + "\n" if lines else json.dumps(obj))
+        made.append(path)
+    for name, m in brain_maps().items():
+        put(os.path.join(data, "maps", name + ".json"), m)
+    for i, (key, (title, status)) in enumerate(BRAIN.items()):
+        sid = brain_sid(key[:2])
+        put(os.path.join(home, ".claude", "projects", "-brain", sid + ".jsonl"),
+            [{"type": "custom-title", "customTitle": title}, {"type": "user", "message": {"role": "user", "content": f"Sort out the {title.lower()}."}},
+             {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "On it: two parts left."}]}}], lines=True)
+        if status:
+            put(os.path.join(home, ".claude", "sessions", f"{90 + i}.json"),
+                {"pid": pid, "sessionId": sid, "status": status, "cwd": "/tmp/" + key})
+    put(os.path.join(data, "r", "20990101-080000-b5b5b5.json"),
+        {"id": "20990101-080000-b5b5b5", "kind": "reply", "created": time.time() - 3600, "status": "ready",
+         "session": brain_sid("b5")[:8], "session_id": brain_sid("b5"), "script": "Done."})
+    return made
+
+
 def pct(xs, p):
     s = sorted(xs)
     return s[min(len(s) - 1, int(len(s) * p))] if s else 0.0
@@ -295,6 +360,18 @@ def worst_window_drop(intervals):
         worst = max(worst, sum(m[1] for m in win))
     # whole frames over 60: 1000 / FRAME_MS is 59.99999999999999, which made 9 dropped frames 0.15000000000000002
     return worst / 60
+
+
+def worst_window_at(intervals, at):
+    """Where worst_window_drop's worst second lands: (share dropped, start ms, end ms) on the frames' own clock
+    (`at`, ms since the view opened), so a failure on a slow runner says which step it was."""
+    worst = (0, 0.0, 0.0)
+    marks = [(t, max(0, round(d / FRAME_MS) - 1)) for d, t in zip(intervals, at)]
+    for i, (end, _) in enumerate(marks):
+        drop = sum(m[1] for m in marks[:i + 1] if m[0] > end - 1000)
+        if drop > worst[0]:
+            worst = (drop, end - 1000, end)
+    return worst[0] / 60, worst[1], worst[2]
 
 
 def contrast(fg, bg):
@@ -1122,7 +1199,8 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(links, [["https://example.com/quote", "_blank", "noopener noreferrer", "The quote ↗"]])
         self.assertTrue(page.locator(".dv-mpa").is_hidden(), "nothing comes first")
         self.assertIn("Book the electrician", page.inner_text(".dv-mpu"), "what it holds up")
-        self.assertTrue(page.evaluate("__dive.map().dof"), "the rest of the map steps back")
+        # the rest of the map steps back, behind a blur unless the renderer has left it out (software, or too slow for it)
+        self.assertEqual(page.evaluate("__dive.map().dof"), not page.evaluate("__dive.stats().nodof"))
         # the card follows the arrow keys round the ring; "Waits for" jumps to the item that comes first
         page.keyboard.press("ArrowRight")
         wait_js(page, "__dive.map().panel==='sparky'&&document.querySelector('.dv-mpt').textContent==='Book the electrician'", 3000)
@@ -1253,33 +1331,22 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
-    def test_the_maps_list_opens_a_map_and_reply_dives_are_unchanged(self):
-        maps = os.path.join(self.data, "maps")
-        os.rename(maps, maps + ".off")
-        try:
-            ctx, page = self.page()
-            page.wait_for_timeout(500)
-            self.assertTrue(page.locator(".dv-mw").is_hidden(), "no maps, no Maps button")
-            ctx.close()
-        finally:
-            os.rename(maps + ".off", maps)
+    def test_the_maps_button_opens_the_brain_and_reply_dives_are_unchanged(self):
         ctx, page = self.page()
-        page.wait_for_selector(".dv-mw:not([hidden])")
         mb = page.locator(".dv-mb")
-        self.assertEqual([mb.get_attribute(a) for a in ("aria-haspopup", "aria-expanded", "aria-controls")],
-                         ["true", "false", "dv-ml"])
-        page.click(".dv-mb")
-        page.wait_for_selector(".dv-ml:not([hidden]) [data-map]")
-        self.assertEqual(page.locator(".dv-ml [data-map]").count(), 4)
-        row = page.locator(f'.dv-ml [data-map="{MAP_NAME}"]')
-        self.assertEqual(row.count(), 1)
-        self.assertIn("Kitchen refit", row.inner_text())
-        self.assertRegex(row.inner_text(), r"\d / 7 closed")
+        mb.wait_for()
+        self.assertEqual(mb.get_attribute("aria-label"), "Maps: all your chats")
         tabs = self.watch_tabs(ctx)
-        row.click()   # a map opens in a tab of its own; the dashboard stays as it was
-        tab = self.tab(page, tabs, 1)
-        self.assertEqual(tab.evaluate("location.hash"), f"#map={MAP_NAME}")
-        self.assertEqual(tab.inner_text(".dv-title"), "Kitchen refit")
+        mb.click()   # every chat as one map, in a tab of its own; the dashboard stays as it was
+        for _ in range(100):
+            if tabs:
+                break
+            page.wait_for_timeout(50)
+        tab = tabs[0]
+        tab.wait_for_url(re.compile(r"#brain$"), timeout=10000)
+        self.wait_map(tab)
+        wait_js(tab, "__dive.brain().on", 8000)
+        self.assertEqual(tab.inner_text(".dv-title"), "Your chats")
         self.assertTrue(page.locator("#dive").is_hidden())
         self.assertEqual(page.evaluate("location.hash"), "")
         tab.close()
@@ -1414,12 +1481,9 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertTrue(page.locator("#dive").is_hidden())
         tab.close()
         page.wait_for_selector("#dive", state="hidden")
-        page.click(".dv-mb")
-        row = page.locator(f'.dv-ml [data-map="{name}"]')
-        row.wait_for(timeout=3000)
-        self.assertEqual(row.locator(".dv-mla").inner_text(), "Auto")
-        self.assertEqual(row.get_attribute("aria-label"), "Kitchen, made for you, made automatically: 0 of 7 closed")
-        self.assertEqual(page.locator(f'.dv-ml [data-map="{MAP_NAME}"] .dv-mla').count(), 0, "only auto-made maps")
+        listed = {m["name"]: m for m in json.loads(urllib.request.urlopen(self.base + "/api/maps").read())["maps"]}
+        self.assertTrue(listed[name]["auto"])
+        self.assertFalse(listed[MAP_NAME]["auto"], "only auto-made maps")
         # the setting, beside the voice settings: on by default, and the server keeps it
         page.click("#mus")
         amap = page.locator("#amap")
@@ -2332,19 +2396,12 @@ class DiveEndToEnd(unittest.TestCase):
         self.wait_map(page)
         self.assertEqual(page.inner_text(".dv-title"), "Pond pump")
         self.assertTrue(page.locator(".dv-nxp").is_hidden())
-        # and back: the hook's Next chat lists every chat waiting on you, this one marked
+        # and back: the hook's Next chat goes up to every chat, as one map, with the one waiting on you chosen
         wait_js(page, "!document.querySelector('.dv-hknx').hidden", 5000)
         page.click(".dv-hknx")
-        page.wait_for_selector(".dv-nq:not([hidden])")
-        self.assertEqual(page.get_attribute(".dv-hknx", "aria-expanded"), "true")
-        rows = page.evaluate("[...document.querySelectorAll('.dv-nq .dv-qdl li')].map(li=>li.textContent)")
-        self.assertTrue(any(r.startswith("Pond pump") and "This map’s chat" in r for r in rows), rows)
-        self.assertTrue(any(r.startswith("Porch light") and "Open its map" in r for r in rows), rows)
-        page.keyboard.press("Escape")
-        page.wait_for_selector(".dv-nq", state="hidden")
-        page.click(".dv-hknx")
-        page.click(".dv-nq button[data-ni]")
-        wait_js(page, "location.hash==='#map=nx-here'&&!!__dive.map()&&__dive.map().name==='nx-here'", 5000)
+        wait_js(page, "__dive.brain().on&&!!__dive.map()&&!!__dive.map().focus&&__dive.map().gcard", 8000)
+        self.assertIn("Porch light", page.inner_text(".dv-gc"))
+        self.assertIn("brain", page.evaluate("location.hash"))
         self.assertEqual(self.errors, [])
         # reduced motion: it fades, it doesn't move
         ctx2, calm = self.sized_page("/#map=nx-here", 1440, 900, reduced_motion="reduce")
@@ -2815,16 +2872,9 @@ class DiveEndToEnd(unittest.TestCase):
 
     def test_closed_out_shows_in_the_maps_list_and_on_each_group(self):
         """Closed out: ticked, every question answered (queued or sent), or a finished badge; never by a look."""
-        ctx, page = self.page()
-        listed = lambda: (page.click(".dv-mb"), page.wait_for_selector(f'.dv-ml:not([hidden]) [data-map="{MIX_NAME}"]'),
-                          page.inner_text(f'.dv-ml [data-map="{MIX_NAME}"]'))[2]
-        row = listed()
-        self.assertIn("3 / 6 closed", row, "read from the map file and its saved ticks and answers, before it's opened")
-        self.assertEqual(page.get_attribute(f'.dv-ml [data-map="{MIX_NAME}"]', "aria-label"), "Closing mix: 3 of 6 closed")
-        self.assertEqual(page.locator(f'.dv-ml [data-map="{MIX_NAME}"] svg.dv-mlr circle').count(), 2, "a ring, filled part way")
-        tabs = self.watch_tabs(ctx)
-        page.click(f'.dv-ml [data-map="{MIX_NAME}"]')
-        page = self.tab(page, tabs, 1)   # the map's own tab, from here on (listed() too)
+        listed = lambda: next(m for m in json.loads(urllib.request.urlopen(self.base + "/api/maps").read())["maps"] if m["name"] == MIX_NAME)
+        self.assertEqual((listed()["closed"], listed()["items"]), (3, 6), "read from the map file and its saved ticks and answers, before it's opened")
+        ctx, page = self.map_page(f"/#map={MIX_NAME}")
         self.settle(page)
         m = page.evaluate("__dive.map()")
         self.assertEqual(sorted(m["closed"]), ["a", "b", "c"])
@@ -2857,8 +2907,7 @@ class DiveEndToEnd(unittest.TestCase):
         page.wait_for_selector(".dv-mp", state="hidden")
         page.keyboard.press("Escape")
         page.wait_for_selector("#dive", state="hidden")
-        listed()   # the list refetches as it opens: wait for the fresh count, not the rows from before
-        wait_js(page, f"document.querySelector('.dv-ml [data-map=\"{MIX_NAME}\"]').textContent.includes('4 / 6 closed')", 5000)
+        self.assertEqual(listed()["closed"], 4)
         self.assertEqual(self.errors, [])
         ctx.close()
 
@@ -2921,11 +2970,11 @@ class DiveEndToEnd(unittest.TestCase):
     def unrenderable(self, st):
         return self.software(st) and pct(self.steady(st), .5) > SW_UNRENDERABLE_P50_MS
 
-    def check_frames(self, st):
+    def check_frames(self, st, floor_ok=True):
         iv = self.steady(st)
         self.assertGreater(len(iv), 60, "enough frames to judge")
         p50, p95, p99, mx = pct(iv, .5), pct(iv, .95), pct(iv, .99), max(iv)
-        if self.software(st) and st["q"] < 1 and st["dpr"] <= 1:
+        if self.software(st) and st["q"] < 1 and st["dpr"] <= 1 and floor_ok:
             # stepped down as far as it goes (1 pixel per CSS px keeps text sharp): hold 24 fps, not 60
             print(f"  software renderer at its lowest resolution: 24 fps enforced, not 60", file=sys.stderr)
             self.assertLessEqual(p95, SW_FLOORED_P95_MS, f"p95={p95:.1f}")
@@ -2982,6 +3031,283 @@ class DiveEndToEnd(unittest.TestCase):
               f"worst-1s-drop={worst_window_drop(iv):.1%}\n"
               f"  input p95={pct(st['inputLat'], .95):.1f} ms  captions {min(st['capLag']):.0f}..{max(st['capLag']):.0f} ms  "
               f"seeks={len(st['seeks'])}", file=sys.stderr)
+
+
+@unittest.skipIf(sync_playwright is None, "Playwright not installed")
+class BrainEndToEnd(unittest.TestCase):
+    """The brain, on a phone: the ring of chats from #brain, a chat chosen and its card, its map opened in place
+    and ‹ Up back, its history, a chat with no map yet made on open, and the old links. Its own server and home,
+    so its chats stay out of the dive's Next chat list. Every chat and map here is made up."""
+    settle, check_frames, steady, software, unrenderable, check_input = (DiveEndToEnd.settle, DiveEndToEnd.check_frames,
+        DiveEndToEnd.steady, DiveEndToEnd.software, DiveEndToEnd.unrenderable, DiveEndToEnd.check_input)
+    wait_map, item = DiveEndToEnd.wait_map, DiveEndToEnd.item
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="brain-e2e-")
+        home, data = os.path.join(cls.tmp, "home"), os.path.join(cls.tmp, "data")
+        os.makedirs(os.path.join(data, "r"))
+        brain_fixture(home, data, os.getpid())
+        cls.data = data
+        fake = os.path.join(cls.tmp, "bin")   # Make its map: the stand-in claude answers a made-up map after a second
+        os.makedirs(fake)
+        made = os.path.join(cls.tmp, "made-map.json")
+        with open(made, "w") as fh:
+            json.dump(MADE_MAP, fh)
+        for tool, script in (("tmux", "exit 1\n"),
+                             ("claude", f'for a in "$@"; do if [ "$a" = "-p" ]; then cat >/dev/null; sleep 1; cat "{made}"; exit 0; fi; done\nexit 1\n')):
+            with open(os.path.join(fake, tool), "w") as fh:
+                fh.write("#!/bin/sh\n" + script)
+            os.chmod(os.path.join(fake, tool), 0o755)
+        cls.port = free_pair()
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0", REPLIES_CARD_FILL="0",
+                   PATH=fake + os.pathsep + os.environ.get("PATH", ""))
+        cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
+        cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
+        cls.base = f"http://127.0.0.1:{cls.port}"
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(cls.base + "/api/style", timeout=1).read()
+                break
+            except OSError:
+                time.sleep(.1)
+        else:
+            raise RuntimeError("server didn't start")
+        cls.pw = sync_playwright().start()
+        args = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"]
+        if os.environ.get("REPLIES_E2E_GL"):
+            args.append("--use-angle=" + os.environ["REPLIES_E2E_GL"])
+        cls.browser = cls.pw.chromium.launch(args=args, channel=os.environ.get("REPLIES_E2E_CHANNEL") or None)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.proc.terminate()
+        cls.proc.wait(5)
+        cls.log.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def phone(self, url):
+        """A phone (390x844 at 3x, touch), throttled like a slow runner when asked, on `url`."""
+        ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, has_touch=True)
+        ctx.add_init_script("window.__lt=[];try{new PerformanceObserver(l=>{for(const e of l.getEntries())__lt.push([e.startTime,e.duration])})"
+                            ".observe({type:'longtask',buffered:true})}catch(_){}")
+        page = ctx.new_page()
+        slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)
+        if slow > 1:
+            ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
+        self.errors, self.marks, self.load = [], [], []
+        page.on("pageerror", lambda e: self.errors.append(str(e)))
+        page.goto(self.base + url)
+        self.wait_map(page)
+        self.addCleanup(ctx.close)
+        return page
+
+    def brain(self, page):
+        return page.evaluate("__dive.brain()")
+
+    def mark(self, page, what):
+        """A step, on the frames' clock (ms since the view opened), to say where a bad second landed."""
+        self.marks.append((page.evaluate("performance.now()-__dive.stats().launchAt"), what, page.evaluate("__dive.stats().inputLat.length")))
+        self.load.append(round(os.getloadavg()[0], 1))
+
+    def where(self, page, st):
+        """The worst second of frames, the steps it overlaps, the slowest inputs and the long tasks in it."""
+        iv, at = self.steady(st), [t for t in st["frameAt"] if t > (st["frameAt"][0] if st["frameAt"] else 0) + WARMUP_MS]
+        drop, t0, t1 = worst_window_at(iv, at)
+        steps = [w for i, (t, w, _) in enumerate(self.marks) if t <= t1 and (i + 1 == len(self.marks) or self.marks[i + 1][0] >= t0)]
+        launch = page.evaluate("performance.timeOrigin+__dive.stats().launchAt-performance.timeOrigin")
+        lt = [(round(a - launch), round(d)) for a, d in page.evaluate("window.__lt||[]")]
+        print(f"  worst second {t0:.0f}..{t1:.0f} ms dropped {drop:.0%} during {steps}; "
+              f"long tasks there {[x for x in lt if t0 - 200 <= x[0] <= t1]} (of {len(lt)}: {sorted(lt, key=lambda x: -x[1])[:3]}); slowest inputs {[round(x) for x in sorted(st['inputLat'])[-4:]]}; long frames there "
+              f"{[(round(t), round(d)) for d, t in zip(iv, at) if t0 < t <= t1 and d > 2 * FRAME_MS]}; steps at {[(round(t), w) for t, w, _ in self.marks]}", file=sys.stderr)
+        first = st["frameAt"][0] if st["frameAt"] else 0
+        win = [(d, dr) for d, t, dr in zip(st["intervals"], st["frameAt"], st.get("frameDrew") or []) if t > first + WARMUP_MS and t0 < t <= t1]
+        # a long frame in which the map drew nothing is the machine (or the page's DOM), not the canvas
+        print(f"  that second: {len(win)} frames, the map drew in {sum(dr for _, dr in win)}, long ones that drew "
+              f"{sum(1 for d, dr in win if d > 2 * FRAME_MS and dr)} of {sum(1 for d, _ in win if d > 2 * FRAME_MS)}; "
+              f"load average at each step {self.load}", file=sys.stderr)
+        lat, cut = st["inputLat"], [k for _, _, k in self.marks] + [len(st["inputLat"])]
+        print(f"  inputs by step: {[(w, [round(x) for x in lat[cut[i]:cut[i + 1]]]) for i, (_, w, _) in enumerate(self.marks)]}", file=sys.stderr)
+
+    def tap_chat(self, page, key):
+        r = page.evaluate(f"__dive.rect({json.dumps(key)})")
+        self.assertIsNotNone(r, key)
+        page.touchscreen.tap(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        wait_js(page, f"__dive.map().focus==={json.dumps(key)}&&__dive.map().gcard", 4000)
+
+    def big(self, page, sel):
+        b = page.locator(sel).first.bounding_box()
+        self.assertIsNotNone(b, sel)
+        self.assertGreaterEqual(min(b["width"], b["height"]), 44 - .5, sel)
+
+    def test_ring_to_a_chat_and_up_again_on_a_phone(self):
+        # what the ring costs on first load: the summary only, never a chat's map
+        req = urllib.request.Request(self.base + "/api/brain", headers={"Accept-Encoding": "gzip"})
+        with urllib.request.urlopen(req) as r:
+            gz, tag = len(r.read()), r.headers["ETag"]
+        print(f"\n  brain: /api/brain {gz} bytes gzipped for {len(BRAIN)} chats", file=sys.stderr)
+        page = self.phone("/#brain")
+        maps = []
+        page.on("request", lambda q: maps.append(q.url) if "/api/map?" in q.url else None)
+        wait_js(page, "__dive.brain().on&&__dive.brain().rows.length>0", 8000)
+        self.settle(page)
+        rows = {r["key"]: r for r in self.brain(page)["rows"]}
+        # running chats, the closed one still waiting on a decision, and the one that settled an hour ago (faded)
+        self.assertEqual(set(rows), set(BRAIN))
+        self.assertEqual((rows["b1b1b1b1"]["need"], rows["b2b2b2b2"]["busy"], rows["b3b3b3b3"]["need"]), (2, True, 1))
+        self.assertTrue(rows["b5b5b5b5"]["settled"])
+        self.assertFalse(rows["b4b4b4b4"]["made"])
+        self.assertIn("b2b2b2b2", rows["b1b1b1b1"]["shared"], "the same PR links Porch and Pond")
+        self.assertIn("b1b1b1b1", rows["b3b3b3b3"]["shared"], "and an issue in its repo links Porch and Gate")
+        m = page.evaluate("__dive.map()")
+        self.assertEqual(m["groups"], [], "the top level is a plain ring, no sectors")
+        self.assertEqual(page.text_content(".dv-hkc"), "2 need you · 1 working · 5 chats")
+        self.assertEqual(maps, [], "the ring loads no chat's map")
+        self.assertTrue(self.brain(page)["tag"])
+
+        self.mark(page, "choose a chat")
+        # a tap chooses a chat: its card, Open first, and the chats it shares work with; its map is fetched ahead
+        self.tap_chat(page, "b1b1b1b1")
+        self.settle(page)
+        self.assertIn("Porch lights", page.inner_text(".dv-gc"))
+        self.assertIn("shares PR acme/porch#12", page.inner_text(".dv-gcl"))
+        for sel in (".dv-gcl .dv-bo", ".dv-gcl button[data-ref]", ".dv-gcl button[data-bh]"):
+            self.big(page, sel)
+        wait_js(page, "__dive.brain().cached.includes('chat-b1b1b1b1')", 4000)
+        self.assertTrue(all("peek=1" in u for u in maps), maps)
+        sheet = page.locator(".dv-gc").bounding_box()
+        self.assertAlmostEqual(sheet["y"] + sheet["height"], 844, delta=1)
+
+        # Open: the chat's own map, in sectors by state, in place, with ‹ Up
+        self.mark(page, "open its map")
+        page.tap(".dv-gcl .dv-bo")
+        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.settle(page)
+        b = self.brain(page)
+        self.assertEqual((b["up"], b["from"]), ("brain", "b1b1b1b1"))
+        self.assertIn("map=chat-b1b1b1b1", page.evaluate("location.hash"))
+        self.assertIn("brain", page.evaluate("location.hash"))
+        self.assertEqual({g["ref"] for g in page.evaluate("__dive.map().groups")}, {"group:d", "group:g", "group:i"})
+        b = page.locator(".dv-upb").bounding_box()   # in the toolbar, whose buttons are all 40 px (check_toolbar)
+        self.assertGreaterEqual(min(b["width"], b["height"]), 40 - .5)
+        # History: its earlier map, opened in place; Up goes back to the chat's map, then to the ring
+        wait_js(page, "__dive.brain().histBtn", 4000)
+        self.big(page, ".dv-hkh")
+        self.mark(page, "history")
+        page.tap(".dv-hkh")
+        wait_js(page, "__dive.brain().history", 3000)
+        self.big(page, ".dv-bhp button[data-bh]")
+        page.tap(".dv-bhp button[data-bh]")
+        wait_js(page, f"__dive.map().name==={json.dumps(BRAIN_HISTORY)}", 5000)
+        self.assertEqual(self.brain(page)["up"], "chat-b1b1b1b1")
+        self.settle(page)
+        self.mark(page, "up to the chat")
+        page.tap(".dv-upb")
+        wait_js(page, "__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.settle(page)
+        self.mark(page, "up to the ring")
+        page.tap(".dv-upb")
+        wait_js(page, "__dive.brain().on&&__dive.map().focus==='b1b1b1b1'", 5000)
+        self.settle(page)
+        self.assertNotIn("map=", page.evaluate("location.hash"))
+        # a drag on the ring (above its card's sheet) still moves the camera
+        cam0 = page.evaluate("__dive.stats().cam")
+        self.mark(page, "drag")
+        page.mouse.move(320, 170)
+        page.mouse.down()
+        page.mouse.move(240, 130, steps=6)
+        page.mouse.up()
+        page.wait_for_timeout(150)
+        self.assertNotEqual(cam0, page.evaluate("__dive.stats().cam"))
+
+        # a chat with no map yet: Open makes it from the whole chat first, then shows it
+        self.mark(page, "overview, choose a chat with no map")
+        page.keyboard.press("KeyO")
+        self.settle(page)
+        self.tap_chat(page, "b4b4b4b4")
+        self.assertIn("Make its map", page.inner_text(".dv-gcl .dv-bo"))
+        self.mark(page, "make its map")
+        page.tap(".dv-gcl .dv-bo")
+        wait_js(page, "__dive.brain().making.includes('b4b4b4b4')", 3000)
+        self.assertIn("Making its map", page.inner_text(".dv-gcl .dv-bo"))
+        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b4b4b4b4'", 20000)
+        self.mark(page, "made: its map")
+        self.settle(page)
+
+        st = page.evaluate("__dive.stats()")
+        iv = self.steady(st)
+        print(f"  brain on a phone: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} frames p50={pct(iv, .5):.1f} "
+              f"p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms", file=sys.stderr)
+        self.where(page, st)
+        if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
+            print("  software renderer under 30 fps: frame timing reported, not enforced", file=sys.stderr)
+        else:
+            self.check_frames(st, floor_ok=False)  # a phone is held to 60 fps even at its lowest resolution
+            self.check_input(st)
+        self.assertEqual(self.errors, [])
+
+    def test_a_chat_opened_from_the_ring_asks_only_what_you_decide(self):
+        """A chat's map opened from the ring is the same map as anywhere: a "Needs you" card keeps Claude's pick
+        hidden until you choose, and the AI's own work has Stop, not a card to approve."""
+        page = self.phone("/#brain")
+        wait_js(page, "__dive.brain().on&&__dive.brain().rows.length>0", 8000)
+        self.settle(page)
+        self.tap_chat(page, "b1b1b1b1")
+        self.settle(page)
+        self.assertTrue(page.is_hidden(".dv-prop"), "nothing over the ring")
+        page.tap(".dv-gcl .dv-bo")
+        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.settle(page)
+        self.assertEqual([g["title"] for g in page.evaluate("__dive.map().groups")], ["Needs you", "AI doing", "Done, for reference"])
+
+        def open_item(ref):
+            page.keyboard.press("KeyO")
+            self.settle(page)
+            r = page.evaluate(f"__dive.rect({json.dumps(ref)})")
+            self.assertIsNotNone(r, ref)
+            page.touchscreen.tap(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        open_item("bulb")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        self.assertTrue(page.is_hidden(".dv-mctl"), "a decision of yours has no Stop")
+        self.assertEqual(page.locator(".dv-mq .dv-mqb .l").all_inner_texts()[:2], ["Cool", "Warm"], "a neutral order, never the lean first")
+        lean = page.inner_text(".dv-mq .dv-mqlean")
+        self.assertIn("shows once you choose", lean)
+        self.assertNotIn("Warm", lean, "Claude's pick stays hidden until you choose")
+        page.tap(".dv-mq .dv-mqb >> nth=0")
+        wait_js(page, "document.querySelector('.dv-mq .dv-mqlean').textContent.includes('Claude’s pick: Warm')", 3000)
+        page.keyboard.press("Escape")
+        open_item("wire")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mctl:not([hidden])")
+        self.assertEqual(page.inner_text(".dv-mctlb"), "Stop")
+        self.assertEqual(page.locator(".dv-mp .dv-mclose").count(), 0, "no close-out card on the AI's own work")
+        self.assertEqual(page.locator(".dv-mp .dv-mq").count(), 0)
+        self.big(page, ".dv-mctlb")
+        self.assertTrue(page.is_hidden(".dv-prop"))
+        self.assertEqual(self.errors, [])
+
+    def test_old_and_new_links_open_where_they_point(self):
+        # #brain&map=: that map, with ‹ Up to the ring
+        page = self.phone("/#brain&map=chat-b2b2b2b2")
+        wait_js(page, "__dive.map().name==='chat-b2b2b2b2'", 5000)
+        self.assertEqual(self.brain(page)["up"], "brain")
+        self.settle(page)
+        page.keyboard.press("KeyU")
+        wait_js(page, "__dive.brain().on&&__dive.map().focus==='b2b2b2b2'", 8000)
+        # an old #map= link: just the map, as before, with no Up
+        page = self.phone("/#map=chat-b3b3b3b3")
+        wait_js(page, "__dive.map().name==='chat-b3b3b3b3'", 5000)
+        self.assertEqual(self.brain(page)["up"], "")
+        self.assertFalse(page.locator(".dv-upb").is_visible())
+        self.assertFalse(page.locator(".dv-hkh").is_visible(), "no History outside the brain")
+        # and Esc on the ring leaves it, the link with it
+        page = self.phone("/#brain")
+        wait_js(page, "__dive.brain().on", 8000)
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#dive", state="hidden")
+        self.assertNotIn("brain", page.evaluate("location.hash"))
+        self.assertEqual(self.errors, [])
 
 
 def st_cur(st, nodes):

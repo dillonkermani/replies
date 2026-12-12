@@ -2959,6 +2959,38 @@ class DecideNotApprove(unittest.TestCase):
             self.get_map("hall")
         self.assertEqual(len(self.sent), 1, "the page's own fetch does")
 
+    def test_a_peek_from_the_brain_fills_nothing_and_sends_nothing(self):
+        """The brain fetches a chat's map ahead (peek=1) before anyone opened it: that starts no helper fill and
+        sends no AI pick. Opening it does both."""
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        work, proj = os.path.join(self.home, "work"), os.path.join(self.home, "projects", "-work")
+        os.makedirs(work)
+        os.makedirs(proj)
+        with open(os.path.join(proj, self.CHAT + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "user", "cwd": work}) + "\n")
+        self.put("thin", self.thin_map())
+        calls = []
+
+        def run(args, **kw):
+            calls.append(args)
+            return mock.Mock(returncode=1, stdout="", stderr="")
+        with self.fake_queue(), mock.patch.object(server, "FILL_ON", True), mock.patch.dict(server._cwds, clear=True), \
+                mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            for name in ("hall", "thin"):
+                self.assertEqual(self.call(f"/api/map?name={name}&peek=1")[0], 200)
+            time.sleep(.3)
+            self.assertEqual((self.sent, calls), ([], []), "a peek acts on nothing")
+            self.get_map("hall")
+            self.get_map("thin")
+            for _ in range(100):
+                if calls:
+                    break
+                time.sleep(.02)
+        self.assertEqual(len(self.sent), 1, "opening it sends the AI's pick")
+        self.assertTrue(calls, "and has its thin cards filled")
+
     def test_move_it_is_refused_when_the_kind_was_flagged_costly_after_it_was_proposed(self):
         self.put("runs", self.kinds_map(10, "run-dev-build"))
         for k in range(10):
@@ -4363,6 +4395,168 @@ class NextChat(unittest.TestCase):
         self.assertEqual(self.call("/api/next")[1]["chats"], [
             {"title": "", "header": "", "subtitle": "", "why": "", "map": "", "maps": ["ok-map"], "page": "", "open": False, "busy": False,
              "back": False, "here": False}])
+
+
+class Brain(unittest.TestCase):
+    """The brain (GET /api/brain, POST /api/brain/make, ?peek=1): every chat as one map, through the real
+    handler on a real socket, on Next chat's world of five made-up chats. Only the model call that makes a
+    chat's map is replaced, at the subprocess boundary."""
+    A, B, C, D, E, T, KEY, MAP, MODEL = NextChat.A, NextChat.B, NextChat.C, NextChat.D, NextChat.E, NextChat.T, NextChat.KEY, NextChat.MAP, NextChat.MODEL
+    setUp, world, put, call, get_map, fake_run = NextChat.setUp, NextChat.world, NextChat.put, NextChat.call, NextChat.get_map, NextChat.fake_run
+    put_map, put_answers, session, resp, reply = NextChat.put_map, NextChat.put_answers, NextChat.session, NextChat.resp, NextChat.reply
+    MODEL_MAP = MakeMap.MODEL_MAP
+    PR = "https://github.com/acme/shed/pull/4"
+
+    def brain(self, now=None, headers=None):
+        with mock.patch.object(server.time, "time", return_value=self.T + 200 if now is None else now):
+            return self.call("/api/brain", headers=headers)
+
+    def rows(self, now=None):
+        code, out = self.brain(now)
+        self.assertEqual(code, 200)
+        return {r["key"]: r for r in out["chats"]}
+
+    def make(self, key):
+        with mock.patch.object(server.subprocess, "run", side_effect=self.fake_run), mock.patch.object(server.time, "time", return_value=self.T + 200):
+            return self.call("/api/brain/make", {"chat": key})
+
+    # ---- which chats ----
+    def test_the_ring_holds_running_chats_and_closed_ones_still_waiting_on_you(self):
+        rows = self.rows()
+        a, b, c, d, e = (rows[k[:8]] for k in (self.A, self.B, self.C, self.D, self.E))
+        self.assertEqual(set(rows), {k[:8] for k in (self.A, self.B, self.C, self.D, self.E)}, "the map that names no chat is nobody's")
+        self.assertEqual((b["open"], b["need"], b["settled"], b["status"]), (False, 3, False, "3 decisions open · closed"),
+                         "closed, but three decisions still wait on you")
+        self.assertEqual((c["busy"], c["need"], c["status"]), (True, 0, "1 ready to start · working"), "working, nothing waiting")
+        self.assertEqual((a["back"], a["need"]), (True, 1), "its responses came back: that waits on you too")
+        self.assertEqual((d["need"], e["need"]), (1, 1), "a failed send, an answer not sent")
+        self.assertEqual((a["title"], a["header"], a["map"], a["made"], a["page"]), ("Shed work", "Shed build", "chat-0a0a0a0a", True, "/c/shed-work-0a0a0a0a"))
+        self.assertEqual(list(rows)[-1], c["key"], "waiting on you first, the chat only working after")
+        out = json.dumps(self.brain()[1])
+        for sid in (self.A, self.B, self.C, self.D, self.E):
+            self.assertNotIn(sid, out, "never a whole session id: the server keeps those")
+
+    def test_a_closed_chat_with_nothing_waiting_fades_then_leaves_after_a_day(self):
+        f = "0f" * 4 + "-1111-2222-3333-444455556666"
+        self.reply("20990101-000200-ffffff", f, self.T)   # its last reply, then the chat closed
+        row = self.rows(self.T + 3600)[f[:8]]
+        self.assertEqual((row["settled"], row["open"], row["need"], row["made"], row["status"]), (True, False, 0, False, "closed"))
+        self.assertEqual(list(self.rows(self.T + 3600))[-1], f[:8], "settled chats come last")
+        self.assertNotIn(f[:8], self.rows(self.T + 24 * 3600 + 1), "a day on, it is gone")
+        self.assertIn(self.B[:8], self.rows(self.T + 30 * 24 * 3600), "one still waiting on you never fades")
+
+    def test_a_closed_chat_with_work_ready_to_start_still_waits_on_you(self):
+        f = "0f" * 4 + "-1111-2222-3333-444455556666"
+        self.put_map("chat-0f0f0f0f", f, "Gate hinge", [{"id": "g", "title": "Go", "tone": "go", "items": [{"id": "oil", "title": "Oil the hinge"}]}])
+        self.reply("20990101-000200-ffffff", f, self.T)   # its last reply, then the chat closed
+        self.assertTrue(server.next_score(next(c for c in server.next_inputs(self.T + 3600, every=True) if c["chat"] == f))[1],
+                        "Next chat counts it as waiting on you")
+        row = self.rows(self.T + 3600)[f[:8]]
+        self.assertEqual((row["open"], row["settled"]), (False, False))
+        self.assertIn(f[:8], self.rows(self.T + 30 * 24 * 3600), "so it never fades out of the ring")
+
+    def test_a_chats_living_map_is_its_own_and_its_earlier_maps_are_history(self):
+        self.put_map("r-20990101-000000-aaaaaa", self.A, "Shed: first pass", [{"id": "g", "title": "Go", "tone": "go", "items": [{"id": "x", "title": "X"}]}])
+        a = self.rows()[self.A[:8]]
+        self.assertEqual((a["map"], [h["name"] for h in a["history"]]), ("chat-0a0a0a0a", ["r-20990101-000000-aaaaaa"]))
+        self.assertEqual(a["history"][0]["title"], "Shed: first pass")
+
+    def test_two_chats_whose_ids_start_alike_get_short_keys_never_more_of_the_id(self):
+        twin = self.A[:8] + "-9999-2222-3333-444455556666"
+        self.session(twin, "busy", 8)
+        rows = self.rows()
+        self.assertEqual({k for k in rows if k.startswith(self.A[:8])}, {self.A[:8], self.A[:8] + "-1"})
+        self.assertTrue(all(len(k) <= 12 for k in rows), list(rows))
+        code, _ = self.make(self.A[:8] + "-1")
+        self.assertNotEqual(code, 400, "the counter key opens its chat")
+        self.assertEqual(self.make(twin[:13])[0], 400, "more of the id is never a key")
+
+    def test_a_renamed_chat_shows_its_new_title_on_the_next_poll(self):
+        for _ in range(2):  # the second read answers from memory
+            self.assertEqual(self.rows()[self.A[:8]]["title"], "Shed work")
+        path = os.path.join(self.projects, "-shed", self.A + ".jsonl")
+        with open(path, "a") as fh:
+            fh.write(json.dumps({"type": "custom-title", "customTitle": "Shed roof"}) + "\n")
+        st = os.stat(path)
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns + 10**9))  # a later write, even on a coarse clock
+        self.assertEqual(self.rows()[self.A[:8]]["title"], "Shed roof")
+
+    # ---- shared work ----
+    def test_what_a_link_names_most_specific_first(self):
+        self.assertEqual(server.brain_refs(self.PR), [("PR:acme/shed#4", "PR acme/shed#4"), ("repo:acme/shed", "repo acme/shed")])
+        self.assertEqual(server.brain_refs("https://gitlab.com/Acme/Shed/-/merge_requests/9"), [("PR:acme/shed#9", "PR acme/shed#9"), ("repo:acme/shed", "repo acme/shed")])
+        self.assertEqual(server.brain_refs("https://bitbucket.org/acme/shed/pull-requests/3/overview"), [("PR:acme/shed#3", "PR acme/shed#3"), ("repo:acme/shed", "repo acme/shed")])
+        self.assertEqual(server.brain_refs("https://github.com/acme/shed/blob/main/plan.md"), [("repo:acme/shed", "repo acme/shed")])
+        self.assertEqual(server.brain_refs("https://tickets.example.com/browse/SHED-12?focus=1"),
+                         [("link:tickets.example.com/browse/shed-12", "link tickets.example.com/browse/SHED-12")])
+        for nothing in ("https://github.com/", "https://github.com/settings/tokens", "https://example.com/", "not a url", "mailto:a@example.com"):
+            self.assertEqual(server.brain_refs(nothing), [], nothing)
+
+    def test_chats_that_share_a_pr_or_a_repo_are_linked_by_the_most_specific(self):
+        q = {"id": "q", "question": "Go?", "options": [{"label": "Yes"}]}
+        self.put_map("chat-0b0b0b0b", self.B, "Garden plan", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "bed", "title": "Bed", "questions": [q], "links": [{"label": "PR", "url": self.PR}]}]}])
+        self.put_map("chat-0c0c0c0c", self.C, "Fence repair", [{"id": "g", "title": "Go", "tone": "go", "items": [
+            {"id": "posts", "title": "Set the posts", "body": f"Same change as {self.PR}, see there."}]}])
+        self.put_map("chat-0d0d0d0d", self.D, "Paint shed", [{"id": "d", "title": "Decide", "tone": "decide", "items": [
+            {"id": "colour", "title": "Colour", "questions": [q], "links": [{"label": "Issue", "url": "https://github.com/acme/shed/issues/2"}]}]}])
+        rows = self.rows()
+        shared = lambda k: [(s["chat"], s["via"]) for s in rows[k[:8]]["shared"]]
+        self.assertEqual(shared(self.B), [(self.C[:8], "PR acme/shed#4"), (self.D[:8], "repo acme/shed")])
+        self.assertEqual(shared(self.D), [(self.B[:8], "repo acme/shed"), (self.C[:8], "repo acme/shed")])
+        self.assertEqual(shared(self.A), [], "nothing in common")
+
+    # ---- the poll ----
+    def test_an_unchanged_ring_is_a_304_and_a_change_is_new_bytes(self):
+        code, first = self.brain()
+        self.assertEqual(code, 200)
+        with self.http.open(urllib.request.Request(self.base + "/api/brain"), timeout=5) as r:
+            tag = r.headers["ETag"]
+        self.assertTrue(tag)
+        self.assertEqual(self.brain(headers={"If-None-Match": tag})[0], 304)
+        self.put_answers("chat-0b0b0b0b", [{"item": "bed0", "q": "q", "choice": ["Yes"], "at": self.T, "sent": None}])
+        code, after = self.brain(headers={"If-None-Match": tag})
+        self.assertEqual(code, 200)
+        self.assertNotEqual(after["sig"], first["sig"])
+        self.assertEqual({r["key"]: r["status"] for r in after["chats"]}[self.B[:8]], "2 decisions open · 1 answer not sent · closed")
+
+    def test_a_peek_leaves_a_chats_responses_unseen(self):
+        self.assertTrue(self.rows()[self.A[:8]]["back"])
+        with mock.patch.object(server.time, "time", return_value=self.T + 200):   # a plain read marks them seen; a peek doesn't
+            self.assertEqual(self.call("/api/map?name=chat-0a0a0a0a&peek=1")[0], 200)
+            self.assertTrue(self.rows()[self.A[:8]]["back"], "fetched ahead: its responses are still news")
+            self.assertEqual(self.call("/api/map?name=chat-0a0a0a0a")[0], 200)
+        self.assertFalse(self.rows()[self.A[:8]]["back"], "opened: seen")
+
+    # ---- opening a chat ----
+    def test_opening_a_chat_with_no_map_makes_it_once_from_its_whole_history(self):
+        g = "0f" * 4 + "-1111-2222-3333-444455556666"
+        self.session(g, "idle", 7)
+        with open(os.path.join(self.projects, "-shed", g + ".jsonl"), "w") as fh:
+            for rec in ({"type": "user", "message": {"role": "user", "content": "plan the compost bins"}},
+                        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "text", "text": "Two bins, side by side."}]}}):
+                fh.write(json.dumps(rec) + "\n")
+        row = self.rows()[g[:8]]
+        self.assertEqual((row["made"], row["map"], row["need"]), (False, "chat-" + g[:8], 0))
+        self.out = "```json\n" + json.dumps(self.MODEL_MAP) + "\n```"
+        code, out = self.make(g[:8])
+        self.assertEqual((code, out["name"], out["made"]), (200, "chat-" + g[:8], True))
+        self.assertEqual(len(self.calls), 1, "one model call, the same one /replies:map-latest makes")
+        self.assertIn("plan the compost bins", self.calls[0][1]["input"])
+        self.assertEqual(self.get_map("chat-" + g[:8])[1]["title"], self.MODEL_MAP["title"])
+        self.assertTrue(self.rows()[g[:8]]["made"])
+        # opened again: it is there, no second call
+        self.assertEqual(self.make(g[:8]), (200, {"name": "chat-" + g[:8], "made": False}))
+        self.assertEqual(len(self.calls), 1)
+
+    def test_opening_a_chat_takes_only_a_key_on_the_ring(self):
+        self.assertEqual(self.make(self.A[:8]), (200, {"name": "chat-0a0a0a0a", "made": False}))
+        self.assertEqual(self.make("0123abcd")[0], 404, "a key not on the ring")
+        for bad in ("../etc", "", None, 7, "ABCDEF12", "x" * 8):
+            self.assertEqual(self.make(bad)[0], 400, bad)
+        self.assertEqual(self.calls, [])
+        code, _ = self.call("/api/brain/make", raw=b'{"chat": "0a0a0a0a"}', headers={"X-Replies": ""})
+        self.assertNotEqual(code, 200, "a post without the page's header is refused")
 
 
 class PlayLatest(unittest.TestCase):
