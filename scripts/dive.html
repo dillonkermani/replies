@@ -65,7 +65,7 @@ html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!i
 .dv-tune [data-mt][aria-pressed=true],.dv-tune [data-ms][aria-pressed=true],.dv-tune .dv-autot[aria-pressed=true]{background:var(--dv-acc);color:var(--m-on,#0b0f17);border-color:transparent}
 .dv-tune .dv-sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-left:6px}
 .dv-help{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:calc(max(2vmin,env(safe-area-inset-top)) + 60px);max-width:min(560px,60vw);
-  padding:1.2vmin 1.8vmin;border-radius:1.2vmin;background:var(--m-panel,rgba(14,18,28,.9));font-size:max(12px,1.8vmin);line-height:1.6;color:var(--m-body,#c8d1e0);transition:opacity .8s;pointer-events:none}
+  padding:1.2vmin 1.8vmin;border-radius:1.2vmin;background:var(--m-panel,rgba(14,18,28,.9));font-size:max(12px,1.8vmin);line-height:1.6;color:var(--m-body,#c8d1e0);transition:opacity .8s;pointer-events:none;will-change:opacity}
 .dv-help kbd{font:inherit;font-weight:800;color:var(--m-ink,#fff);padding:0 .6vmin;border-radius:.5vmin;background:var(--m-tint,#ffffff1f)}
 .dv-help.gone{opacity:0}
 .dv-cap{position:absolute;left:50%;bottom:calc(max(2vmin,env(safe-area-inset-bottom)) + 5.4vmin);transform:translateX(-50%);max-width:88%;
@@ -135,10 +135,13 @@ html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!i
 #dive.dv-map .dv-tgl.dv-tdot::after{content:"";position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--dv-acc)}
 #dive.dv-map .dv-tools{position:absolute;z-index:4;top:calc(max(2vmin,env(safe-area-inset-top)) - 6px);right:var(--dv-tr,calc(max(2.4vmin,env(safe-area-inset-right)) + 80px + 2.8vmin - 6px));
   max-width:calc(100% - max(2.4vmin,env(safe-area-inset-left)) - var(--dv-tr,calc(max(2.4vmin,env(safe-area-inset-right)) + 80px + 2.8vmin)));padding:5px;border-radius:14px;
+  border:1px solid transparent}
+/* the tray behind the tools fades as one layer (opacity), so tucking them away never repaints the screen under them */
+#dive.dv-map .dv-tools::before{content:"";position:absolute;inset:-1px;z-index:-1;border-radius:inherit;pointer-events:none;
   border:1px solid var(--m-line,#262d36);background:var(--m-panel,rgba(14,18,28,.97));box-shadow:0 8px 28px var(--m-shadow,#0008);
-  transition:background-color .2s ease,border-color .2s ease,box-shadow .2s ease}
+  transition:opacity .2s ease;will-change:opacity}
 #dive.dv-map .dv-tools>*{transition:opacity .2s ease,transform .2s ease,visibility 0s}
-#dive.dv-map:not(.dv-tshow) .dv-tools{pointer-events:none;background:transparent;border-color:transparent;box-shadow:none}
+#dive.dv-map:not(.dv-tshow) .dv-tools{pointer-events:none}#dive.dv-map:not(.dv-tshow) .dv-tools::before{opacity:0}
 #dive.dv-map:not(.dv-tshow) .dv-tools>*{opacity:0;visibility:hidden;transform:translateX(12px);pointer-events:none;transition:opacity .16s ease,transform .16s ease,visibility 0s .16s}
 #dive.dv-map .dv-tools>.dv-upb{order:8}#dive.dv-map .dv-tools>.dv-sendb{order:9}
 #dive.dv-map.dv-tb3:not(.dv-tshow) .dv-tools>.dv-prevb,#dive.dv-map.dv-tb3:not(.dv-tshow) .dv-tools>.dv-nextb,
@@ -147,7 +150,7 @@ html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!i
 @media (max-width:700px){#dive.dv-map .dv-tools{left:max(2.4vmin,env(safe-area-inset-left));right:max(2.4vmin,env(safe-area-inset-right));max-width:none;top:calc(max(2vmin,env(safe-area-inset-top)) + 46px)}
   #dive.dv-map:not(.dv-tshow) .dv-tools>*{transform:translateY(-8px)}}
 #dive.dv-map.dv-tfit .dv-tools>*{transform:none!important;transition:none!important}   /* measured as laid out, tucked or not */
-@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools>*,#dive.dv-map:not(.dv-tshow) .dv-tools>*{transition:none!important}}
+@media (prefers-reduced-motion:reduce){#dive.dv-map .dv-tools,#dive.dv-map .dv-tools::before,#dive.dv-map .dv-tools>*,#dive.dv-map:not(.dv-tshow) .dv-tools>*{transition:none!important}}
 #dive.dv-map.dv-tb1 .dv-find{width:120px}
 #dive.dv-map.dv-tb2 .dv-findw{width:40px;height:40px}
 #dive.dv-map.dv-tb2 .dv-find{position:absolute;right:0;top:0;width:40px;min-width:0;padding:0;cursor:pointer;color:transparent;
@@ -258,7 +261,7 @@ html.dv-open body::before,html.dv-open body::after{animation-play-state:paused!i
 #dive.dv-map .dv-cv{cursor:default;transition:filter 700ms cubic-bezier(.65,0,.35,1)}
 #dive.dv-map .dv-cv.dv-hot{cursor:pointer}#dive.dv-map .dv-cv.dv-grab{cursor:grabbing}
 #dive.dv-map .dv-cv.dv-dof{filter:blur(1.3px)}
-.dv-hook{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:64px;width:min(400px,32vw);z-index:2;pointer-events:none;transition:opacity 500ms cubic-bezier(.65,0,.35,1)}
+.dv-hook{position:absolute;left:max(2.4vmin,env(safe-area-inset-left));top:64px;width:min(400px,32vw);z-index:2;pointer-events:none;transition:opacity 500ms cubic-bezier(.65,0,.35,1);will-change:opacity}   /* its own layer: fading it never repaints the screen */
 #dive.dv-narrow .dv-hook{width:auto;right:max(2.4vmin,env(safe-area-inset-right))}
 #dive.dv-focused .dv-hook{opacity:0;visibility:hidden;transition:opacity 400ms,visibility 0s 400ms}
 .dv-hook[hidden],.dv-hook [hidden]{display:none}
@@ -642,7 +645,7 @@ stReset();ST.hold={};ST.haptics=[];
 ST.gpu=(()=>{try{const c=document.createElement('canvas').getContext('webgl'),e=c&&c.getExtension('WEBGL_debug_renderer_info'),r=e?c.getParameter(e.UNMASKED_RENDERER_WEBGL):'';
   const l=c&&c.getExtension('WEBGL_lose_context');if(l)l.loseContext();return String(r||'')}catch(_){return''}})();
 // drawn in software (no GPU): the depth-of-field blur behind a card is left out from the start (see pace)
-// and its canvases start at no more than 1.5 pixels per CSS pixel (a 3x phone screen is 3 million pixels a canvas)
+// and a map's canvases are drawn at 1 pixel per CSS pixel (a 3x phone screen is 3 million pixels a canvas)
 const SOFT_GL=/SwiftShader|llvmpipe|softpipe|Software/i.test(ST.gpu),SOFT_DPR=1;
 // where a card is drawn: a map's cards glide to a new layout, so their drawn place (px, py) trails their place (x, y)
 const PX=n=>n.px??n.x,PY=n=>n.py??n.y;
@@ -2059,7 +2062,7 @@ function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matc
   G.rot=!G.map&&portrait&&coarse&&ST.orient!=='locked';
   if(G.rot){stage.style.width=innerHeight+'px';stage.style.height=innerWidth+'px';stage.style.transform='rotate(90deg) translateY(-100%)'}
   else stage.style.cssText='';
-  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,SOFT_GL?SOFT_DPR:3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
+  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,SOFT_GL&&G.map?SOFT_DPR:3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
   G.dpr=d;ST.dpr=d;const cw=Math.round(W*d),ch=Math.round(Hh*d);
   if(cv.width!==cw||cv.height!==ch){cv.width=fx.width=cw;cv.height=fx.height=ch}   // the same size keeps its bitmaps (a map opened in place)
   G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
