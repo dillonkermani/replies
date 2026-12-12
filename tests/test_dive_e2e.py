@@ -361,6 +361,18 @@ def worst_window_drop(intervals):
     return worst / 60
 
 
+def worst_window_at(intervals, at):
+    """Where worst_window_drop's worst second lands: (share dropped, start ms, end ms) on the frames' own clock
+    (`at`, ms since the view opened), so a failure on a slow runner says which step it was."""
+    worst = (0, 0.0, 0.0)
+    marks = [(t, max(0, round(d / FRAME_MS) - 1)) for d, t in zip(intervals, at)]
+    for i, (end, _) in enumerate(marks):
+        drop = sum(m[1] for m in marks[:i + 1] if m[0] > end - 1000)
+        if drop > worst[0]:
+            worst = (drop, end - 1000, end)
+    return worst[0] / 60, worst[1], worst[2]
+
+
 def contrast(fg, bg):
     def lum(c):
         def ch(v):
@@ -3078,11 +3090,13 @@ class BrainEndToEnd(unittest.TestCase):
     def phone(self, url):
         """A phone (390x844 at 3x, touch), throttled like a slow runner when asked, on `url`."""
         ctx = self.browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=3, has_touch=True)
+        ctx.add_init_script("window.__lt=[];try{new PerformanceObserver(l=>{for(const e of l.getEntries())__lt.push([e.startTime,e.duration])})"
+                            ".observe({type:'longtask',buffered:true})}catch(_){}")
         page = ctx.new_page()
         slow = float(os.environ.get("REPLIES_E2E_CPU_SLOWDOWN") or 0)
         if slow > 1:
             ctx.new_cdp_session(page).send("Emulation.setCPUThrottlingRate", {"rate": slow})
-        self.errors = []
+        self.errors, self.marks = [], []
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto(self.base + url)
         self.wait_map(page)
@@ -3091,6 +3105,21 @@ class BrainEndToEnd(unittest.TestCase):
 
     def brain(self, page):
         return page.evaluate("__dive.brain()")
+
+    def mark(self, page, what):
+        """A step, on the frames' clock (ms since the view opened), to say where a bad second landed."""
+        self.marks.append((page.evaluate("performance.now()-__dive.stats().launchAt"), what))
+
+    def where(self, page, st):
+        """The worst second of frames, the steps it overlaps, the slowest inputs and the long tasks in it."""
+        iv, at = self.steady(st), [t for t in st["frameAt"] if t > (st["frameAt"][0] if st["frameAt"] else 0) + WARMUP_MS]
+        drop, t0, t1 = worst_window_at(iv, at)
+        steps = [w for i, (t, w) in enumerate(self.marks) if t <= t1 and (i + 1 == len(self.marks) or self.marks[i + 1][0] >= t0)]
+        launch = page.evaluate("performance.timeOrigin+__dive.stats().launchAt-performance.timeOrigin")
+        lt = [(round(a - launch), round(d)) for a, d in page.evaluate("window.__lt||[]")]
+        print(f"  worst second {t0:.0f}..{t1:.0f} ms dropped {drop:.0%} during {steps}; "
+              f"long tasks there {[x for x in lt if t0 - 200 <= x[0] <= t1]} (of {len(lt)}: {sorted(lt, key=lambda x: -x[1])[:3]}); slowest inputs {[round(x) for x in sorted(st['inputLat'])[-4:]]}; long frames there "
+              f"{[(round(t), round(d)) for d, t in zip(iv, at) if t0 < t <= t1 and d > 2 * FRAME_MS]}; steps at {[(round(t), w) for t, w in self.marks]}", file=sys.stderr)
 
     def tap_chat(self, page, key):
         r = page.evaluate(f"__dive.rect({json.dumps(key)})")
@@ -3128,6 +3157,7 @@ class BrainEndToEnd(unittest.TestCase):
         self.assertEqual(maps, [], "the ring loads no chat's map")
         self.assertTrue(self.brain(page)["tag"])
 
+        self.mark(page, "choose a chat")
         # a tap chooses a chat: its card, Open first, and the chats it shares work with; its map is fetched ahead
         self.tap_chat(page, "b1b1b1b1")
         self.settle(page)
@@ -3141,6 +3171,7 @@ class BrainEndToEnd(unittest.TestCase):
         self.assertAlmostEqual(sheet["y"] + sheet["height"], 844, delta=1)
 
         # Open: the chat's own map, in sectors by state, in place, with ‹ Up
+        self.mark(page, "open its map")
         page.tap(".dv-gcl .dv-bo")
         wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
         self.settle(page)
@@ -3154,6 +3185,7 @@ class BrainEndToEnd(unittest.TestCase):
         # History: its earlier map, opened in place; Up goes back to the chat's map, then to the ring
         wait_js(page, "__dive.brain().histBtn", 4000)
         self.big(page, ".dv-hkh")
+        self.mark(page, "history")
         page.tap(".dv-hkh")
         wait_js(page, "__dive.brain().history", 3000)
         self.big(page, ".dv-bhp button[data-bh]")
@@ -3161,15 +3193,18 @@ class BrainEndToEnd(unittest.TestCase):
         wait_js(page, f"__dive.map().name==={json.dumps(BRAIN_HISTORY)}", 5000)
         self.assertEqual(self.brain(page)["up"], "chat-b1b1b1b1")
         self.settle(page)
+        self.mark(page, "up to the chat")
         page.tap(".dv-upb")
         wait_js(page, "__dive.map().name==='chat-b1b1b1b1'", 5000)
         self.settle(page)
+        self.mark(page, "up to the ring")
         page.tap(".dv-upb")
         wait_js(page, "__dive.brain().on&&__dive.map().focus==='b1b1b1b1'", 5000)
         self.settle(page)
         self.assertNotIn("map=", page.evaluate("location.hash"))
         # a drag on the ring (above its card's sheet) still moves the camera
         cam0 = page.evaluate("__dive.stats().cam")
+        self.mark(page, "drag")
         page.mouse.move(320, 170)
         page.mouse.down()
         page.mouse.move(240, 130, steps=6)
@@ -3178,19 +3213,24 @@ class BrainEndToEnd(unittest.TestCase):
         self.assertNotEqual(cam0, page.evaluate("__dive.stats().cam"))
 
         # a chat with no map yet: Open makes it from the whole chat first, then shows it
+        self.mark(page, "overview, choose a chat with no map")
         page.keyboard.press("KeyO")
         self.settle(page)
         self.tap_chat(page, "b4b4b4b4")
         self.assertIn("Make its map", page.inner_text(".dv-gcl .dv-bo"))
+        self.mark(page, "make its map")
         page.tap(".dv-gcl .dv-bo")
         wait_js(page, "__dive.brain().making.includes('b4b4b4b4')", 3000)
         self.assertIn("Making its map", page.inner_text(".dv-gcl .dv-bo"))
         wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b4b4b4b4'", 20000)
+        self.mark(page, "made: its map")
+        self.settle(page)
 
         st = page.evaluate("__dive.stats()")
         iv = self.steady(st)
         print(f"  brain on a phone: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} frames p50={pct(iv, .5):.1f} "
               f"p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms", file=sys.stderr)
+        self.where(page, st)
         if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
             print("  software renderer under 30 fps: frame timing reported, not enforced", file=sys.stderr)
         else:
