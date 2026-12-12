@@ -97,8 +97,9 @@ the shake and the flowing dash, and the camera moves quickly instead of gliding.
 A map is a mind map you, Claude, or a script write as a JSON file, opened full screen in the same
 view with no voice. Put it in the data folder's `maps` folder, as `maps/<name>.json`, where the
 name is lowercase letters, digits and dashes (up to 40). The data folder holds `heard.json` and
-`r/`: it is the Data folder setting, or the plugin's own folder. Once a map is there, a **Maps**
-button in the header lists it. A map picked from the page (the Maps list, a reply's **Open map** or
+`r/`: it is the Data folder setting, or the plugin's own folder. The **Maps** button in the header
+opens all your chats as one map (see [All your chats](#all-your-chats)), and each chat's maps from there.
+A map opened from the page (the **Maps** button, a reply's **Open map** or
 **Map ready**, or a finished **Make map**) always opens in a new tab, so the replies page stays where
 it was; only if the browser blocks new tabs does it open on the page. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
 **Copy link** in a map's toolbar (or L) copies its address, `…/#map=<name>`, to paste into another
@@ -177,13 +178,12 @@ Keys: ← → go round the ring, `[` and `]` step through the groups, **N** open
 (Shift+N back; Prev and Next do the same), 1 to 5 answer the question in focus on the card, Enter
 moves to the next decision, O shows the whole map and Esc closes the card, then the map.
 
-**Closed out** is one rule, used by the maps list, the count line, the goal and every group: an item
+**Closed out** is one rule, used by `GET /api/maps`, the count line, the goal and every group: an item
 is closed when it is ticked done, when every question on it has an answer (queued or sent), when
 its `badge` says it is finished (Done, Merged, Closed, Shipped, Complete, Completed or Resolved), or
 when every part `inside` it is closed. Opening or reading an item never closes it, nor does
 picking a way to close it out, and neither does a group's tone (`go` means ready to go). Counts are the top layer's.
-The **Maps** list shows each map's closed / total with a small ring before you open it. On the map,
-each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
+On a map, each group's node carries a ring filled by its closed share and a `k/n` count after its title, and an
 item with some of its questions answered shows that share as a ring round its node.
 
 The map opens fitted to the window and fits again when the window is resized, until you pan or zoom
@@ -351,8 +351,8 @@ depends on") says nothing; names like UTF-8, SHA-256 or GPT-4 aren't tickets; an
 don't count. A reply shorter than 120 characters qualifies only on 3 or more question cards; single
 questions and plain explanations never qualify.
 
-Each chat has one map, `maps/chat-<first 8 characters of its id>.json`, marked **Auto** in the Maps
-list. Once a chat has a map (its auto map, or else the newest map made from one of its replies with
+Each chat has one map, `maps/chat-<first 8 characters of its id>.json` (`"auto": true` in
+`GET /api/maps`). Once a chat has a map (its auto map, or else the newest map made from one of its replies with
 Make map), **every** new reply in it refreshes that map, whether or not the reply qualifies, so what
 the reply finished is ticked and what it changed is redrawn each turn. The old map goes to the model,
 with what is ticked or badged finished marked, so the same work keeps its ids, done stays done, an item that
@@ -384,10 +384,30 @@ of up to 5 open items (80 characters each). Never a chat's id. Its answer is kep
 changes; if the call fails the rule's list stands. `REPLIES_NEXT_MODEL=0` keeps it to the rule.
 The list is `next.json` in the data folder.
 
-On a map, **Next chat** beside **Tour** opens the list (shown when another chat waits on you), and once
+On a map, **Next chat** beside **Tour** goes up to [all your chats](#all-your-chats) with the top one
+chosen (shown when another chat waits on you), and once
 nothing is left to decide on the map, the top chat that isn't this one is offered where the card was:
 **Go to it** opens its map in place of this one (or its chat, if it has no map), **Stay** (or Esc)
 puts the offer away. It never takes focus or blocks the map.
+
+#### All your chats
+
+The **Maps** button (or a link ending `#brain`) opens one map of every chat: the ones running, and the
+closed ones where something still waits on you (the same things Next chat counts). A closed chat with
+nothing waiting stays a day, faded (**H** hides it), then leaves. It is a plain ring of chats, best
+first: each shows its title and a one-line status, a filled badge with the count of what waits on you,
+a blue ring while it works, a grey dot when idle. Choosing one turns the ring to it, draws a line to
+every chat that links the same PR, issue or repo (or the same page elsewhere), with what they share,
+and opens its card. **Open its map** (Enter, or a second tap) shows that chat's own map, in sectors by
+state, in place of the ring; if it has none yet it is made first from the whole chat, as
+`/replies:map-latest` makes it. **‹ Up** (U) comes back. A chat's earlier maps, made from single replies,
+are under **History** on its map. Old `#map=<name>` links open the map alone, as before; `#brain&map=<name>`
+opens it with Up to the ring.
+
+The page reads `GET /api/brain`, a summary about the size of the Next chat list, never every chat's
+map: a chat's map is fetched when it is opened, or ahead when it is hovered or chosen (without marking
+its answers seen), and kept. The ring is checked every 10 seconds, only while the tab is shown, and
+unchanged it costs a 304.
 
 #### Map this chat
 
