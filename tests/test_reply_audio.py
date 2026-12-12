@@ -2769,6 +2769,8 @@ class DecideNotApprove(unittest.TestCase):
             {"id": "b", "title": "Moved kind, costly this time", "questions": [dict(q, kind="run-dev-build", costly=True)]}]}]})
         got = {it["id"]: it for it in self.get_map("mix")[1]["groups"][0]["items"]}
         self.assertNotIn("questions", got["a"])
+        self.assertEqual((got["a"]["owner"], "close" in got["a"]), ("ai", False),
+                         "an item whose questions all moved is the AI's work, not a close-out for the reader")
         self.assertIn("questions", got["b"], "a costly card is always asked")
         # the next kind to qualify waits for the week to pass
         self.put("tests", self.kinds_map(10, "run-unit-tests"))
@@ -2779,6 +2781,16 @@ class DecideNotApprove(unittest.TestCase):
         self.assertEqual(server.cal_proposal(week)["kind"], "run-unit-tests")
         self.assertEqual(self.call("/api/proposal", {"kind": "run-unit-tests", "choice": "Keep asking"})[0], 200)
         self.assertIsNone(server.cal_proposal(week + server.CAL_EVERY + 1), "Keep asking starts its count over")
+
+    def test_a_kind_named_for_costly_work_is_never_proposed_even_unflagged(self):
+        for kind in ("deploy-prod", "send-customer-email", "pay-invoice", "merge-pr-master"):
+            self.assertTrue(server.CAL_COSTLY_KIND.search(kind), kind)
+        for kind in ("run-dev-build", "run-unit-tests", "merge-pr-dev"):
+            self.assertFalse(server.CAL_COSTLY_KIND.search(kind), kind)
+        self.put("deploys", self.kinds_map(12, "deploy-prod"))
+        for k in range(12):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="deploys")
+        self.assertIsNone(server.cal_proposal(), "no card flagged costly, but the name says it is")
 
     def test_one_changed_pick_breaks_the_run(self):
         self.put("runs", self.kinds_map(11, "run-dev-build"))
@@ -2892,6 +2904,31 @@ class DecideNotApprove(unittest.TestCase):
             self.assertIn('<ai_kinds>\n["run-dev-build"]\n</ai_kinds>', sent[0])
         with open(os.path.join(self.maps, "thin.fill.json")) as fh:
             self.assertEqual(sorted(json.load(fh)), ["a", "b", "c"])
+
+    def test_a_map_with_more_thin_cards_than_ever_cached_fills_each_once(self):
+        n = 45
+        opt = lambda label: {"label": label, "gist": label + " it", "cons": []}
+        items = [{"id": f"t{k}", "title": f"Pick {k}", "questions": [
+            {"id": "q", "question": f"Which {k}?", "options": [opt("Left"), opt("Right"), opt("Hold off")]}]} for k in range(n)]
+        self.put("many", {"title": "Many", "chat": self.CHAT, "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": items}]})
+        calls = []
+
+        def run(args, **kw):
+            calls.append(1)
+            return mock.Mock(returncode=0, stdout=json.dumps({"fact": "", "cons": [{"label": "Left", "cons": ["Far"]}]}), stderr="")
+        with mock.patch.object(server, "FILL_ON", True), mock.patch.object(server.subprocess, "run", side_effect=run), \
+                contextlib.redirect_stderr(io.StringIO()):
+            for _ in range(n * 2):
+                got = self.get_map("many")[1]
+                self.wait_fills()
+                if all(it["questions"][0]["prep"] == "ready" for it in got["groups"][0]["items"]):
+                    break
+            for _ in range(5):  # looks after every card is ready start nothing
+                self.get_map("many")
+                self.wait_fills()
+        self.assertEqual(len(calls), n, "each card is filled once, however many the map holds")
+        with open(os.path.join(self.maps, "many.fill.json")) as fh:
+            self.assertEqual(len(json.load(fh)), n)
 
     def test_the_helper_stays_off_when_turned_off(self):
         self.put("thin", self.thin_map())

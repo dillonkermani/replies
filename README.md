@@ -265,7 +265,8 @@ is being prepared, and its options can be picked. `REPLIES_CARD_FILL=0` turns th
 when a wrong call is costly (policy, legal, clinical, irreversible, outward-facing, production or
 spend). Each answer to one adds a record to `calibration.json` in the data folder; your first pick on
 a card is what counts. After 10 unchanged picks of Claude's choice in a row for a kind that was never
-costly, the map shows one proposal, at most once a week: move that kind to the AI. **Move it** adds it
+costly (no card of it flagged, and no costly word in its name, such as `prod`, `deploy`, `email` or
+`spend`), the map shows one proposal, at most once a week: move that kind to the AI. **Move it** adds it
 to `ai-kinds.json`, which the map prompt is given and the server applies (cards of that kind become
 the AI's own work); **Keep asking** starts its count over; **Hold** asks again next week at the earliest.
 

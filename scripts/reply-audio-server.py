@@ -1757,17 +1757,20 @@ def _map_owners(groups, kinds=()):
       written where the reader has a choice, so they are never dropped for want of a name);
     - whoever is working on it now (`who.doing`);
     - whoever will do it, decides it or did it, as the reply names them; a close-out of a kind moved to
-      the AI makes it the AI's, unless someone else is named;
+      the AI, or questions all of moved kinds, make it the AI's, unless someone else is named;
     - its group: the AI's work ("AI doing": tone go, titled for the AI), or the reader's (tone decide);
     - waiting on an open item: that item's owner, followed along `after` as the page's whoOf does;
     - else by tone: go (an older map's "Do now") is the reader's; wait, stop and info are others'."""
     every = {it["id"]: it for it in _all_items(groups)}
     moved = lambda k, costly: bool(k) and k in kinds and not costly
+    all_moved = set()  # items whose every question was of a moved kind: the AI's work now
     for it in every.values():
         qs = [q for q in it.get("questions") or [] if not moved(q.get("kind"), q.get("costly"))]
         if qs:
             it["questions"] = qs
         else:
+            if it.get("questions"):
+                all_moved.add(it["id"])
             it.pop("questions", None)
     shut = lambda it: bool(MAP_CLOSED_BADGE.fullmatch(it["badge"]))
 
@@ -1782,7 +1785,7 @@ def _map_owners(groups, kinds=()):
         else:
             named = next((who[k] for k in ("will", "decides", "did") if who.get(k)), "")
             o = _who_owner(named) if named else None
-            if moved(it.get("kind"), it.get("costly")) and o != "others":
+            if (moved(it.get("kind"), it.get("costly")) or it["id"] in all_moved) and o != "others":
                 o = "ai"
             if o is None:
                 tone = it["_tone"]
@@ -2843,7 +2846,6 @@ FILL_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fil
 FILL_ON = os.environ.get("REPLIES_CARD_FILL", "") != "0"
 FILL_MAX = 2
 FILL_RETRY = 900  # a fill that failed is tried again on a look this long after
-FILL_MAX_SAVED = 40  # cards kept per map
 FILL_DERIVED = ("owner", "thin", "prep", "fact")  # what a read adds to a map, kept out of the model's <previous_map>
 _filling = set()
 _filling_lock = threading.Lock()
@@ -2974,13 +2976,17 @@ def _fill_run(name, item_id, q, sig, card, key):
         entry = {"sig": sig, "at": now, "fill": fill} if fill is not None else {"sig": sig, "at": now, "failed": now}
         os.makedirs(MAPS_DIR, exist_ok=True)
         with _maps_lock:
-            ids, saved = _map_ids(read_map(name) or {"groups": []}), _fill_saved(name)
-            flat = [(i, x, e) for i, qs in saved.items() if i in ids and isinstance(qs, dict)
-                    for x, e in qs.items() if isinstance(e, dict) and (i, x) != (item_id, q["id"])]
-            flat.sort(key=lambda r: r[2].get("at") if type(r[2].get("at")) in (int, float) else 0, reverse=True)
+            # kept: every card still on the map (so the file is bounded by the map's own size, and a
+            # card is never pushed out while it is there and then filled again on the next look)
+            live = {(it["id"], x["id"]) for it in _all_items((read_map(name) or {"groups": []})["groups"])
+                    for x in it.get("questions") or []}
+            saved = _fill_saved(name)
             out = {}
-            for i, x, e in flat[:FILL_MAX_SAVED - 1] + [(item_id, q["id"], entry)]:
-                out.setdefault(i, {})[x] = e
+            for i, qs in saved.items():
+                for x, e in (qs.items() if isinstance(qs, dict) else ()):
+                    if isinstance(e, dict) and (i, x) in live and (i, x) != (item_id, q["id"]):
+                        out.setdefault(i, {})[x] = e
+            out.setdefault(item_id, {})[q["id"]] = entry
             write_json(os.path.join(MAPS_DIR, name + ".fill.json"), out)
     finally:
         with _filling_lock:
@@ -3014,6 +3020,13 @@ CAL_MAX = 500  # records kept, newest
 CAL_STREAK = 10
 CAL_EVERY = 7 * 86400
 CAL_CHOICES = {"Move it": "move", "Keep asking": "keep", "Hold": "hold"}
+# A kind whose name says it is costly (policy, clinical, irreversible, outward-facing, production, spend) is
+# never proposed, even when no card of it was flagged `costly`. Matched at the start of any part of the
+# kebab-case name; it errs towards asking.
+CAL_COSTLY_KIND = re.compile(
+    r"(?:^|-)(?:polic|legal|complian|clinic|medic|patient|health|dose|irreversib|delet|destroy|drop|purg|wipe|"
+    r"rm|prod|deploy|releas|ship|master|main|publish|public|post|email|mail|send|announc|customer|user|extern|"
+    r"outward|spend|pay|cost|budget|buy|purchas|bill|invoice|refund|money|pric|secret|cred|key|token|password)")
 _cal_lock = threading.Lock()
 
 
@@ -3074,13 +3087,13 @@ def cal_record(name, item_id, q, lean, unchanged):
 
 
 def _cal_candidate(st, moved):
-    """The kind to propose, or None: never costly, not moved yet, CAL_STREAK unchanged picks in a row at the
+    """The kind to propose, or None: never costly (by a card's flag or the kind's name), not moved yet, CAL_STREAK unchanged picks in a row at the
     end (counted from its last Keep asking), the longest such run first."""
     by, best = {}, None
     for r in sorted(st["records"], key=lambda r: r["at"]):
         by.setdefault(r["kind"], []).append(r)
     for kind, rs in sorted(by.items()):
-        if kind in moved or any(r.get("costly") is True for r in rs):
+        if kind in moved or CAL_COSTLY_KIND.search(kind) or any(r.get("costly") is True for r in rs):
             continue
         said = st["answered"].get(kind) or {}
         if said.get("choice") == "keep":
