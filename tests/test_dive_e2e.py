@@ -3091,6 +3091,21 @@ class BrainEndToEnd(unittest.TestCase):
     def brain(self, page):
         return page.evaluate("__dive.brain()")
 
+    def switch(self, page, act, cond, ms):
+        """`act` shows another view in place (a map, or the ring) and `cond` waits for it. Each one rebuilds the
+        canvas and plays an intro, as a launch does, so its frames are left out like the launch's (steady)."""
+        clock = "performance.now()-__dive.stats().launchAt"
+        t0 = page.evaluate(clock)
+        act()
+        wait_js(page, cond, ms)
+        self.switches.append((t0, page.evaluate(clock) + WARMUP_MS))
+
+    def between(self, st):
+        """The stats without the frames inside a switch and its warm-up."""
+        keep = [(d, at) for d, at in zip(st["intervals"], st["frameAt"])
+                if not any(a <= at <= b for a, b in self.switches)]
+        return dict(st, intervals=[d for d, _ in keep], frameAt=[at for _, at in keep])
+
     def tap_chat(self, page, key):
         r = page.evaluate(f"__dive.rect({json.dumps(key)})")
         self.assertIsNotNone(r, key)
@@ -3109,6 +3124,7 @@ class BrainEndToEnd(unittest.TestCase):
             gz, tag = len(r.read()), r.headers["ETag"]
         print(f"\n  brain: /api/brain {gz} bytes gzipped for {len(BRAIN)} chats", file=sys.stderr)
         page = self.phone("/#brain")
+        self.switches = []
         maps = []
         page.on("request", lambda q: maps.append(q.url) if "/api/map?" in q.url else None)
         wait_js(page, "__dive.brain().on&&__dive.brain().rows.length>0", 8000)
@@ -3140,8 +3156,7 @@ class BrainEndToEnd(unittest.TestCase):
         self.assertAlmostEqual(sheet["y"] + sheet["height"], 844, delta=1)
 
         # Open: the chat's own map, in sectors by state, in place, with ‹ Up
-        page.tap(".dv-gcl .dv-bo")
-        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.switch(page, lambda: page.tap(".dv-gcl .dv-bo"), "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
         self.settle(page)
         b = self.brain(page)
         self.assertEqual((b["up"], b["from"]), ("brain", "b1b1b1b1"))
@@ -3156,15 +3171,12 @@ class BrainEndToEnd(unittest.TestCase):
         page.tap(".dv-hkh")
         wait_js(page, "__dive.brain().history", 3000)
         self.big(page, ".dv-bhp button[data-bh]")
-        page.tap(".dv-bhp button[data-bh]")
-        wait_js(page, f"__dive.map().name==={json.dumps(BRAIN_HISTORY)}", 5000)
+        self.switch(page, lambda: page.tap(".dv-bhp button[data-bh]"), f"__dive.map().name==={json.dumps(BRAIN_HISTORY)}", 5000)
         self.assertEqual(self.brain(page)["up"], "chat-b1b1b1b1")
         self.settle(page)
-        page.tap(".dv-upb")
-        wait_js(page, "__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.switch(page, lambda: page.tap(".dv-upb"), "__dive.map().name==='chat-b1b1b1b1'", 5000)
         self.settle(page)
-        page.tap(".dv-upb")
-        wait_js(page, "__dive.brain().on&&__dive.map().focus==='b1b1b1b1'", 5000)
+        self.switch(page, lambda: page.tap(".dv-upb"), "__dive.brain().on&&__dive.map().focus==='b1b1b1b1'", 5000)
         self.settle(page)
         self.assertNotIn("map=", page.evaluate("location.hash"))
         # a drag on the ring (above its card's sheet) still moves the camera
@@ -3181,12 +3193,13 @@ class BrainEndToEnd(unittest.TestCase):
         self.settle(page)
         self.tap_chat(page, "b4b4b4b4")
         self.assertIn("Make its map", page.inner_text(".dv-gcl .dv-bo"))
-        page.tap(".dv-gcl .dv-bo")
-        wait_js(page, "__dive.brain().making.includes('b4b4b4b4')", 3000)
-        self.assertIn("Making its map", page.inner_text(".dv-gcl .dv-bo"))
-        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b4b4b4b4'", 20000)
+        def make():   # the wait for the model is the server's, not the page's: left out with the switch it ends in
+            page.tap(".dv-gcl .dv-bo")
+            wait_js(page, "__dive.brain().making.includes('b4b4b4b4')", 3000)
+            self.assertIn("Making its map", page.inner_text(".dv-gcl .dv-bo"))
+        self.switch(page, make, "!__dive.brain().on&&__dive.map().name==='chat-b4b4b4b4'", 20000)
 
-        st = page.evaluate("__dive.stats()")
+        st = self.between(page.evaluate("__dive.stats()"))
         iv = self.steady(st)
         print(f"  brain on a phone: dpr={st['dpr']:.2f} (scale {st['q']:.2f}) draws={st['draws']} frames p50={pct(iv, .5):.1f} "
               f"p95={pct(iv, .95):.1f} max={max(iv):.1f} ms input p95={pct(st['inputLat'], .95):.1f} ms", file=sys.stderr)
