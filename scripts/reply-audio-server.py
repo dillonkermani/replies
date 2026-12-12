@@ -1757,8 +1757,9 @@ def _map_owners(groups, kinds=()):
       written where the reader has a choice, so they are never dropped for want of a name);
     - whoever is working on it now (`who.doing`);
     - whoever will do it, decides it or did it, as the reply names them; a close-out of a kind moved to
-      the AI, or questions all of moved kinds, make it the AI's, unless someone else is named;
-    - its group: the AI's work ("AI doing": tone go, titled for the AI), or the reader's (tone decide);
+      the AI makes it the AI's, unless someone else is named;
+    - its group: the AI's work ("AI doing": tone go, titled for the AI), or the reader's (tone decide),
+      which is the AI's instead when every question it had was of a moved kind and it isn't costly;
     - waiting on an open item: that item's owner, followed along `after` as the page's whoOf does;
     - else by tone: go (an older map's "Do now") is the reader's; wait, stop and info are others'."""
     every = {it["id"]: it for it in _all_items(groups)}
@@ -1785,19 +1786,20 @@ def _map_owners(groups, kinds=()):
         else:
             named = next((who[k] for k in ("will", "decides", "did") if who.get(k)), "")
             o = _who_owner(named) if named else None
-            if (moved(it.get("kind"), it.get("costly")) or it["id"] in all_moved) and o != "others":
+            if moved(it.get("kind"), it.get("costly")) and o != "others":
                 o = "ai"
             if o is None:
                 tone = it["_tone"]
                 dep = next((every[a] for a in it["after"] if not shut(every[a])), None)
+                mine = "ai" if it["id"] in all_moved and it.get("costly") is not True else "you"
                 if tone == "go" and _GROUP_AI.search(it["_group"]):
                     o = "ai"
                 elif tone == "decide":
-                    o = "you"
+                    o = mine
                 elif dep is not None and dep["id"] not in seen and not shut(it):
                     o = own(dep, seen | {it["id"]})
                 else:
-                    o = "you" if tone == "go" else "others"
+                    o = mine if tone == "go" else "others"
         it["owner"] = o
         return o
     for it in every.values():

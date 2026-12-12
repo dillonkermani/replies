@@ -2766,8 +2766,15 @@ class DecideNotApprove(unittest.TestCase):
         q = {"id": "q", "question": "Build now?", "options": [{"label": "Yes"}, {"label": "No"}]}
         self.put("mix", {"title": "Mix", "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
             {"id": "a", "title": "Moved kind", "questions": [dict(q, kind="run-dev-build")]},
-            {"id": "b", "title": "Moved kind, costly this time", "questions": [dict(q, kind="run-dev-build", costly=True)]}]}]})
-        got = {it["id"]: it for it in self.get_map("mix")[1]["groups"][0]["items"]}
+            {"id": "b", "title": "Moved kind, costly this time", "questions": [dict(q, kind="run-dev-build", costly=True)]},
+            {"id": "c", "title": "Costly item, moved question", "kind": "ship-it", "costly": True,
+             "questions": [dict(q, kind="run-dev-build")]}]},
+            {"id": "s", "title": "Blocked", "tone": "stop", "items": [
+                {"id": "d", "title": "Parked, moved question", "questions": [dict(q, kind="run-dev-build")]}]}]})
+        groups = self.get_map("mix")[1]["groups"]
+        got = {it["id"]: it for g in groups for it in g["items"]}
+        self.assertEqual(got["c"]["owner"], "you", "a costly item stays the reader's, whatever its questions' kind")
+        self.assertEqual(got["d"]["owner"], "others", "a blocked item stays where its group puts it")
         self.assertNotIn("questions", got["a"])
         self.assertEqual((got["a"]["owner"], "close" in got["a"]), ("ai", False),
                          "an item whose questions all moved is the AI's work, not a close-out for the reader")
