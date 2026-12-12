@@ -269,7 +269,13 @@ when a wrong call is costly (policy, legal, clinical, irreversible, outward-faci
 spend). A kind whose name says it is costly is treated the same, flagged or not: production, deploys and
 releases, force-push, reset, revert, drop, delete or wipe of data, approving or merging to test, master or
 main, notifying, messaging or pinging people, email, payments and secrets. Each answer to one adds a record to `calibration.json` in the data folder; your first pick on
-a card is what counts. After 10 unchanged picks of Claude's choice in a row for a kind that was never
+a card is what counts.
+
+**Moving kinds to the AI (experimental, off by default).** Set `REPLIES_AI_KINDS=1` to turn it on. Off,
+the agree rate above is still recorded and maps still carry `kind` and `costly`, but no proposal is
+shown, `POST /api/proposal` answers 404, and `ai-kinds.json` is ignored: the map prompt is not given it
+and every question and close-out is asked as usual. It stays off until the open items in
+[#51](https://github.com/dillonkermani/replies/issues/51) are done. On: after 10 unchanged picks of Claude's choice in a row for a kind that was never
 costly (no card of it flagged, and no costly word in its name), the map shows one proposal, at most once a week: move that kind to the AI. **Move it** adds it
 to `ai-kinds.json` (checked again first: a kind flagged costly since it was proposed is refused and
 stays yours), which the map prompt is given and the server applies. A question of a moved kind is no

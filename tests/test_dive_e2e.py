@@ -527,8 +527,9 @@ class DiveEndToEnd(unittest.TestCase):
             os.chmod(os.path.join(fake, tool), 0o755)
         cls.fake = fake
         # Next chat ranks by rule here (REPLIES_NEXT_MODEL=0), and thin cards aren't filled in (REPLIES_CARD_FILL=0):
-        # their model calls would share the stand-in claude with Make map and Learn more
-        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0", REPLIES_CARD_FILL="0",
+        # their model calls would share the stand-in claude with Make map and Learn more. Moving kinds to the AI
+        # (REPLIES_AI_KINDS=1), experimental and off by default, is on so its page stays covered
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0", REPLIES_CARD_FILL="0", REPLIES_AI_KINDS="1",
                    PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)

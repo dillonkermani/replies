@@ -2642,6 +2642,9 @@ class DecideNotApprove(unittest.TestCase):
     def setUp(self):
         MapDecisions.setUp(self)
         self.data = os.path.dirname(self.maps)
+        p = mock.patch.object(server, "AI_KINDS_ON", True)  # moving kinds is experimental and off by default
+        p.start()
+        self.addCleanup(p.stop)
 
     def owners(self, m):
         return {it["id"]: it["owner"] for it in server._all_items(m["groups"])}
@@ -3149,6 +3152,69 @@ class DecideNotApprove(unittest.TestCase):
             got = self.get_map("thin")[1]
         q = got["groups"][0]["items"][0]["questions"][0]
         self.assertEqual((q["thin"], q.get("prep")), (True, None))
+
+
+class MovedKindsOff(unittest.TestCase):
+    """Moving kinds to the AI is off by default (REPLIES_AI_KINDS): with an ai-kinds.json present, nothing
+    is moved, nothing is sent for the AI, no proposal is made and the map prompt carries no <ai_kinds>, while
+    every answer is still recorded towards the agree rate."""
+    CHAT, MAP = MapDecisions.CHAT, MapDecisions.MAP
+    KEY = MapRoutes.KEY
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+    answer, fake_queue = MapDecisions.answer, MapDecisions.fake_queue
+    moved_map, kinds_map = DecideNotApprove.moved_map, DecideNotApprove.kinds_map
+
+    def setUp(self):
+        MapDecisions.setUp(self)
+        self.data = os.path.dirname(self.maps)
+        self.assertFalse(server.AI_KINDS_ON, "off unless REPLIES_AI_KINDS=1")
+
+    def test_an_ai_kinds_file_changes_nothing_while_it_is_off(self):
+        self.put("hall", self.moved_map())
+        self.put("runs", self.kinds_map(3, "run-dev-build"))
+        with self.fake_queue():
+            plain = {n: self.get_map(n)[1] for n in ("hall", "runs")}
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint", "run-dev-build"]}, fh)
+        for n in ("hall", "runs"):
+            os.utime(os.path.join(self.maps, n + ".json"), (time.time() + 60,) * 2)  # written after the move
+        with self.fake_queue():
+            moved = {n: self.get_map(n)[1] for n in ("hall", "runs")}
+            self.get_map("hall")
+        self.assertEqual(moved, plain, "the same maps as with no kinds moved")
+        self.assertEqual(self.sent, [], "nothing is sent for the AI")
+        self.assertFalse(os.path.exists(os.path.join(self.maps, "hall.auto.json")))
+        items = server._all_items(moved["hall"]["groups"])
+        self.assertTrue(all("questions" in it and "auto" not in it for it in items), "every question is still asked")
+        self.assertTrue(all(it["owner"] == "you" and "close" in it for it in server._all_items(moved["runs"]["groups"])))
+        self.assertEqual(server.ai_kinds(), [])
+        with mock.patch.object(server, "AI_KINDS_ON", True):  # the same file, switched on, does move them
+            self.assertEqual(server.ai_kinds(), ["pick-paint", "run-dev-build"])
+
+    def test_no_proposal_while_it_is_off_but_answers_are_still_recorded(self):
+        self.put("runs", self.kinds_map(12, "run-dev-build"))
+        for k in range(12):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="runs")
+        with open(os.path.join(self.data, "calibration.json")) as fh:
+            recs = json.load(fh)["records"]
+        self.assertEqual([(r["kind"], r["matched_lean"], r["unchanged"]) for r in recs], [("run-dev-build", True, True)] * 12)
+        self.assertNotIn("proposal", self.get_map("runs")[1])
+        self.assertIsNone(server.cal_proposal(time.time() + server.CAL_EVERY + 1))
+        self.assertEqual(self.call("/api/proposal", {"kind": "run-dev-build", "choice": "Move it"})[0], 404)
+        self.assertFalse(os.path.exists(os.path.join(self.data, "ai-kinds.json")), "nothing moved")
+        with mock.patch.object(server, "AI_KINDS_ON", True):
+            self.assertEqual(server.cal_proposal()["kind"], "run-dev-build", "the history is there when it is turned on")
+
+    def test_the_map_prompt_has_no_ai_kinds_while_it_is_off_but_still_asks_for_kinds(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["run-dev-build"]}, fh)
+        sent = []
+        with mock.patch.object(server, "map_claude", side_effect=lambda p, i: (sent.append((p, i)), (None, "failed"))[1]):
+            server._make_map({"title": "T", "script": "Text", "created": 1, "session_id": self.CHAT}, "t", "k")
+        prompt, given = sent[0]
+        self.assertNotIn("<ai_kinds>", given)
+        self.assertIn('"kind"', prompt)
+        self.assertIn('"costly"', prompt)
 
 
 class MakeMap(unittest.TestCase):

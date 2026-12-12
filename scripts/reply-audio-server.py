@@ -3155,6 +3155,10 @@ def _strip_derived(groups):
 # applies (_map_owners); Keep asking starts its count over; Hold asks again after CAL_EVERY at the earliest.
 CAL_FILE = "calibration.json"
 AI_KINDS_FILE = "ai-kinds.json"
+# Experimental, off by default: moving kinds to the AI (the weekly proposal, ai-kinds.json, the AI's own picks
+# sent for moved questions). Off, ai-kinds.json is ignored and no proposal is made; the agree rate is still
+# recorded, so turning it on later has a history to propose from. REPLIES_AI_KINDS=1 turns it on.
+AI_KINDS_ON = os.environ.get("REPLIES_AI_KINDS", "") == "1"
 CAL_MAX = 500  # records kept, newest
 CAL_STREAK = 10
 CAL_EVERY = 7 * 86400
@@ -3177,7 +3181,9 @@ def _data_path(name):
 
 
 def ai_kinds():
-    """The kinds the reader has moved to the AI."""
+    """The kinds the reader has moved to the AI; none while moving kinds is off (AI_KINDS_ON)."""
+    if not AI_KINDS_ON:
+        return []
     got = load(_data_path(AI_KINDS_FILE))
     kinds = got.get("kinds") if isinstance(got, dict) else None
     return [k for k in dict.fromkeys(kinds) if isinstance(k, str) and _map_kind(k) == k][:500] if isinstance(kinds, list) else []
@@ -3288,6 +3294,8 @@ def _public_proposal(p):
 
 def cal_proposal(now=None):
     """The open proposal for the page, making one when one is due: at most one every CAL_EVERY."""
+    if not AI_KINDS_ON:
+        return None
     now = time.time() if now is None else now
     with _cal_lock:
         st = _cal_state()
@@ -3306,6 +3314,8 @@ def cal_proposal(now=None):
 
 def answer_proposal(req):
     """{kind, choice}: Move it, Keep asking or Hold, for the open proposal."""
+    if not AI_KINDS_ON:
+        return 404, {"error": "Moving kinds to the AI is off."}
     kind, choice = req.get("kind"), req.get("choice")
     if not isinstance(kind, str) or choice not in CAL_CHOICES:
         return 400, {"error": "Bad request."}
