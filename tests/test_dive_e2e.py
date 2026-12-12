@@ -2969,11 +2969,11 @@ class DiveEndToEnd(unittest.TestCase):
     def unrenderable(self, st):
         return self.software(st) and pct(self.steady(st), .5) > SW_UNRENDERABLE_P50_MS
 
-    def check_frames(self, st):
+    def check_frames(self, st, floor_ok=True):
         iv = self.steady(st)
         self.assertGreater(len(iv), 60, "enough frames to judge")
         p50, p95, p99, mx = pct(iv, .5), pct(iv, .95), pct(iv, .99), max(iv)
-        if self.software(st) and st["q"] < 1 and st["dpr"] <= 1:
+        if self.software(st) and st["q"] < 1 and st["dpr"] <= 1 and floor_ok:
             # stepped down as far as it goes (1 pixel per CSS px keeps text sharp): hold 24 fps, not 60
             print(f"  software renderer at its lowest resolution: 24 fps enforced, not 60", file=sys.stderr)
             self.assertLessEqual(p95, SW_FLOORED_P95_MS, f"p95={p95:.1f}")
@@ -3236,7 +3236,7 @@ class BrainEndToEnd(unittest.TestCase):
         if self.unrenderable(st) and not os.environ.get("REPLIES_E2E_STRICT"):
             print("  software renderer under 30 fps: frame timing reported, not enforced", file=sys.stderr)
         else:
-            self.check_frames(st)
+            self.check_frames(st, floor_ok=False)  # a phone is held to 60 fps even at its lowest resolution
             self.check_input(st)
         self.assertEqual(self.errors, [])
 

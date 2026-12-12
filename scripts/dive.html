@@ -2062,7 +2062,9 @@ function layout(){if(!G)return;const portrait=innerHeight>innerWidth,coarse=matc
   G.rot=!G.map&&portrait&&coarse&&ST.orient!=='locked';
   if(G.rot){stage.style.width=innerHeight+'px';stage.style.height=innerWidth+'px';stage.style.transform='rotate(90deg) translateY(-100%)'}
   else stage.style.cssText='';
-  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,SOFT_GL&&G.map?SOFT_DPR:3,Math.sqrt(6e6/Math.max(1,W*Hh))),d=Math.max(Math.min(full,1),full*G.q);
+  const W=stage.offsetWidth,Hh=stage.offsetHeight,full=Math.min(devicePixelRatio||1,3,Math.sqrt(6e6/Math.max(1,W*Hh)));
+  if(SOFT_GL&&G.map&&!G.soft){G.soft=true;G.q=Math.min(G.q,SOFT_DPR/full);ST.q=G.q}   // a map in software starts stepped down (see SOFT_GL)
+  const d=Math.max(Math.min(full,1),full*G.q);
   G.dpr=d;ST.dpr=d;const cw=Math.round(W*d),ch=Math.round(Hh*d);
   if(cv.width!==cw||cv.height!==ch){cv.width=fx.width=cw;cv.height=fx.height=ch}   // the same size keeps its bitmaps (a map opened in place)
   G.fxBox=null;G.W=W;G.H=Hh;G.bgFill=null;G.cache.clear(),G.shade.clear();computeSafe();G.dirty=true}
