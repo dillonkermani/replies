@@ -385,7 +385,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-mpnx[hidden]{display:none}
 .dv-mp .dv-mqs{margin-top:4px;gap:0}
 .dv-mp .dv-mclose[hidden]{display:none}
-.dv-mp .dv-mqgo{border-color:var(--m-up,#E0A458);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}.dv-mp .dv-mqgo:disabled{opacity:.5;cursor:default}
+.dv-mp .dv-mqgo,.dv-mp .dv-mctlb{border-color:var(--m-up,#E0A458);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}.dv-mp .dv-mqgo:disabled,.dv-mp .dv-mctlb:disabled{opacity:.5;cursor:default}
 .dv-mp .dv-mq{padding:14px 0 0;margin-top:14px;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--m-line,#262d36)}
 .dv-mp .dv-mq.dv-qf .dv-mqc{box-shadow:0 0 0 1px var(--dv-tone,var(--m-up,#E0A458))}
 .dv-mp .dv-mqc{margin:0;padding:0;background:none;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--m-mute,#9AA4B2);border-radius:3px}
@@ -472,6 +472,30 @@ html.dv-open,html.dv-open body{overflow:hidden}
 .dv-nxa .dv-nxgo{flex:1 1 9rem;border-color:color-mix(in srgb,var(--m-up,#E0A458) 70%,#000);background:var(--m-up,#E0A458);color:var(--m-on,#111418)}
 .dv-nxa button:active{transform:translateY(1px);border-bottom-width:2px}
 .dv-nxa button:focus-visible{outline:3px solid var(--dv-dec);outline-offset:2px}
+/* The AI's own work: no card to approve, only Stop (Undo once done). A thin card's helper notes, and the AI's pick
+   once you have chosen. The weekly proposal sits where the next-chat offer does, on the other side. */
+.dv-mctl{margin:14px 0 0;padding:10px 12px;border-radius:10px;border:1px solid var(--m-line,#2a313b)}.dv-mctl[hidden]{display:none}
+.dv-mctl p{margin:0;font-size:13.5px;line-height:1.45;color:var(--m-body,#C9D1D9)}
+.dv-mp .dv-mqb .ad{display:block;margin:2px 0 0 32px;font-size:11.5px;font-style:italic;color:var(--m-mute,#9AA4B2)}
+.dv-mp .dv-mqb .c.add i,.dv-mqfact i{font-size:11.5px;color:var(--m-mute,#9AA4B2)}
+.dv-mqfact,.dv-mqprep{margin:8px 0 0;font-size:12.5px;line-height:1.45;color:var(--m-body,#C9D1D9)}.dv-mqprep{color:var(--m-mute,#9AA4B2);font-style:italic}
+.dv-mqfact[hidden],.dv-mqprep[hidden]{display:none}
+.dv-mqlean .dv-mqsw{font:inherit;font-size:12.5px;font-weight:650;margin-left:6px;min-height:32px;padding:2px 10px;border-radius:8px;cursor:pointer;
+  border:1px solid var(--dv-tone,var(--m-up,#E0A458));background:transparent;color:var(--m-ink,#ECECEC)}
+.dv-prop{position:absolute;left:20px;bottom:calc(max(1.4vmin,env(safe-area-inset-bottom)) + 30px);width:var(--dv-cw,380px);max-width:calc(100% - 40px);box-sizing:border-box;z-index:6;
+  padding:12px 16px 14px;border-radius:10px;background:var(--m-card,#14181e);border:1px solid var(--m-line,#2a313b);border-top:2px solid var(--m-up,#E0A458);color:var(--m-body,#C9D1D9);
+  font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:0 12px 32px -18px var(--m-shadow,#000)}
+.dv-prop[hidden]{display:none}
+#dive.dv-narrow .dv-prop{left:0;right:0;bottom:0;width:auto;max-width:none;border-radius:14px 14px 0 0;border-bottom:0;padding:12px 16px max(16px,env(safe-area-inset-bottom))}
+.dv-prq{margin:3px 0 0;font:500 17px/1.3 "Iowan Old Style","Charter",Georgia,serif;color:var(--m-ink,#ECECEC);overflow-wrap:anywhere}
+.dv-prb{margin:4px 0 0;font-size:12.5px;line-height:1.4;color:var(--m-mute,#9AA4B2)}
+.dv-pro{display:grid;gap:6px;margin-top:8px}
+.dv-pro button{display:block;text-align:left;min-height:44px;padding:6px 10px;border-radius:10px;font:inherit;font-size:13px;cursor:pointer;
+  border:1px solid var(--m-line,#262d36);background:transparent;color:var(--m-body,#C9D1D9)}
+.dv-pro button b{display:block;color:var(--m-ink,#ECECEC);font-weight:650}.dv-pro span{display:block;font-size:12.5px;line-height:1.4}
+.dv-pro .p i{font-style:normal;color:var(--m-green,#83C167)}.dv-pro .c i{font-style:normal;color:var(--m-red,#d9776d)}
+.dv-prx{position:absolute;top:6px;right:8px;min-width:32px;min-height:32px;border:0;background:transparent;color:var(--m-mute,#9AA4B2);font-size:18px;cursor:pointer}
+.dv-prm{margin:6px 0 0;font-size:12.5px;color:var(--m-mute,#9AA4B2)}.dv-prm:empty{display:none}
 @media (prefers-reduced-motion:reduce){.dv-nxp{transform:none;transition:opacity 200ms linear}.dv-nxp.dv-in{transform:none}.dv-nxa button:active{transform:none}}
 @media (prefers-reduced-motion:reduce){.dv-mp .dv-mqb.dv-pop{animation:none}#dive .dv-mpf button:active:not(:disabled),.dv-mp .dv-mqb:active{transform:none}}
 .dv-gcr{display:flex;align-items:center;gap:6px;margin:-6px 0 12px;font-size:13px;font-weight:600;color:var(--m-ink,#ECECEC)}
@@ -537,6 +561,7 @@ html.dv-open,html.dv-open body{overflow:hidden}
     <div class="dv-mlo" hidden></div>
    </section>
    <div class="dv-mpin" hidden><button type="button" class="dv-mpib"></button></div>
+   <div class="dv-mctl" hidden><p class="dv-mctlt"></p><div class="dv-mqa"><button type="button" class="dv-mctlb"></button><span class="dv-mctls" role="status"></span></div></div>
    <div class="dv-mqs" hidden></div>
    <div class="dv-mpf"><p class="dv-mpfs" role="status" hidden></p>
     <div class="dv-mpfb"><button type="button" class="dv-mpd" aria-pressed="false">Mark done</button><button type="button" class="dv-msend" hidden>Send now</button><button type="button" class="dv-mpnx">Next decision ›</button></div></div>
@@ -564,6 +589,10 @@ html.dv-open,html.dv-open body{overflow:hidden}
   <div class="dv-nxp" hidden role="group" aria-label="Next chat">
    <p class="dv-nxk">Next: <b class="dv-nxh"></b></p><p class="dv-nxs"></p><p class="dv-nxw"></p>
    <div class="dv-nxa"><button type="button" class="dv-nxgo">Go to it</button><button type="button" class="dv-nxst">Stay</button></div>
+  </div>
+  <div class="dv-prop" hidden role="group" aria-label="Proposal">
+   <button type="button" class="dv-prx" aria-label="Not now" title="Not now: it stays open for later">×</button>
+   <p class="dv-nxk">Weekly check</p><h3 class="dv-prq"></h3><p class="dv-prb"></p><div class="dv-pro"></div><p class="dv-prm" role="status"></p>
   </div>
   <div class="dv-help"></div>
   <div class="dv-cap" aria-hidden="true"></div>
@@ -697,7 +726,7 @@ function blankG(o){return Object.assign({phase:'load',t:-PREROLL,dur:0,words:[],
 function setMode(map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);dv.classList.toggle('dv-map',map);H.tag.textContent=map?'MAP':'DIVE';
   dv.setAttribute('aria-label',map?'Map':'Dive into this reply');MP.el.hidden=true;QD.el.hidden=true;H.sendb.hidden=true;H.sendb.setAttribute('aria-expanded','false');
   HK.el.hidden=true;GC.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';
-  NX.el.hidden=true;H.chatb.hidden=true;H.chatb.setAttribute('aria-expanded','false');hideOffer();
+  NX.el.hidden=true;PR.el.hidden=true;H.chatb.hidden=true;H.chatb.setAttribute('aria-expanded','false');hideOffer();
   dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');MP.el.classList.remove('dv-open','dv-in');GC.el.classList.remove('dv-open','dv-in');
   H.prevb.title=map?'Previous decision (Shift+N)':'Previous (←)';H.nextb.title=map?'Next decision (N)':'Next (→)';
   H.playb.hidden=H.followb.hidden=map;H.findw.hidden=H.hideb.hidden=H.linkb.hidden=!map;
@@ -758,7 +787,7 @@ function exitDive(){if(!G)return;clearTimeout(TT.t);TT.hover=TT.byHover=TT.block
   if(document.fullscreenElement===dv)document.exitFullscreen().catch(()=>{});
   T.panel.hidden=true;H.tuneb.setAttribute('aria-pressed','false');
   if(g.map){clearTimeout(MP.el._rt);clearTimeout(GC.el._rt);MP.el.hidden=true;H.upb.hidden=true;GC.el.hidden=true;QD.el.hidden=true;HK.el.hidden=true;LGD.hidden=true;TIP.classList.remove('on');SRL.el.replaceChildren();SRL.sig='';setHashMap('');
-    NX.el.hidden=true;H.chatb.hidden=true;hideOffer();
+    NX.el.hidden=true;PR.el.hidden=true;H.chatb.hidden=true;hideOffer();
     dv.classList.remove('dv-focused','dv-narrow');cv.classList.remove('dv-dof','dv-hot');
     const fy=fx.getContext('2d');fy.setTransform(1,0,0,1,0,0);fy.clearRect(0,0,fx.width,fx.height);applyMapLook()}
   ST.phase='closed';if(g.btn&&g.btn.isConnected)g.btn.focus({preventScroll:true})}
@@ -984,7 +1013,9 @@ const numW=n=>NUMW[n]||String(n),capW=n=>{const w=numW(n);return w[0].toUpperCas
 const words=n=>n.it.action.split(/\s+/).filter(Boolean).length||99;
 const MP=(()=>{const el=q('.dv-mp'),f=s=>el.querySelector(s);return{el,x:f('.dv-mpx'),v:f('.dv-mpv'),w:f('.dv-mpw'),i:f('.dv-mpi'),g:f('.dv-mpg'),t:f('.dv-mpt'),s:f('.dv-mps'),b:f('.dv-mpb'),
   n:f('.dv-mpn'),nv:f('.dv-mpn span'),body:f('.dv-mpbody'),pts:f('.dv-mpp'),af:f('.dv-mpa'),afl:f('.dv-mpa>span'),au:f('.dv-mpu'),aul:f('.dv-mpu>span'),
-  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs'),send:f('.dv-msend'),st:f('.dv-mpst'),hd:f('.dv-mph'),bk:f('.dv-mpbk')}})();
+  links:f('.dv-mpl'),done:f('.dv-mpd'),nx:f('.dv-mpnx'),qs:f('.dv-mqs'),in:f('.dv-mpin'),inb:f('.dv-mpib'),lb:f('.dv-mlb'),lst:f('.dv-mlst'),lo:f('.dv-mlo'),dock:f('.dv-mpf'),fs:f('.dv-mpfs'),send:f('.dv-msend'),st:f('.dv-mpst'),hd:f('.dv-mph'),bk:f('.dv-mpbk'),
+  ctl:f('.dv-mctl'),ctlt:f('.dv-mctlt'),ctlb:f('.dv-mctlb'),ctls:f('.dv-mctls')}})();
+const PR=(()=>{const el=q('.dv-prop'),f=s=>el.querySelector(s);return{el,q:f('.dv-prq'),b:f('.dv-prb'),o:f('.dv-pro'),m:f('.dv-prm'),x:f('.dv-prx'),kind:'',away:''}})();
 const GC=(()=>{const el=q('.dv-gc'),f=s=>el.querySelector(s);return{el,x:f('.dv-gcx'),v:f('.dv-gcv'),w:f('.dv-gcw'),i:f('.dv-gci'),g:f('.dv-mpg'),t:f('.dv-gct'),r:f('.dv-gcr'),b:f('.dv-gcb'),l:f('.dv-gcl')}})();
 const QD=(()=>{const el=q('.dv-qd'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),send:f('.dv-qds'),m:f('.dv-qdm'),hh:f('.dv-qdhh'),h:f('.dv-qdh')}})();
 const NX=(()=>{const el=q('.dv-nq'),f=s=>el.querySelector(s);return{el,x:f('.dv-qdx'),c:f('.dv-qdc'),l:f('.dv-qdl'),list:[],at:0,by:'',backs:null}})();
@@ -1024,6 +1055,9 @@ async function launchMap(name,btn){if(G||!MAPNAME.test(name))return;
 const strv=v=>typeof v==='string'?v:'',arrv=v=>Array.isArray(v)?v:[];
 const partsOf=it=>it&&it.inside&&typeof it.inside==='object'?arrv(it.inside.groups).flatMap(g=>g&&Array.isArray(g.items)?g.items.filter(x=>x&&typeof x.id==='string'):[]):[];
 const mapSig=m=>JSON.stringify([m.title,m.summary,m.groups]);
+// the map less what a helper filled in on its thin cards: when only that changed, the open map takes it in quietly
+const FILLK=new Set(['prep','fact','added_cons','thin']);
+const coreSig=m=>JSON.stringify([m.title,m.summary,m.groups],(k,v)=>FILLK.has(k)||v&&typeof v==='object'&&v.added===true?undefined:v);
 function indexMap(m){const M=G.map;M.every=new Map();M.paths=new Map();M.ord=new Map();
   const walk=(groups,path)=>{for(const g of arrv(groups))for(const it of arrv(g&&g.items)){if(!it||typeof it.id!=='string'||M.every.has(it.id))continue;
     M.every.set(it.id,it);M.paths.set(it.id,path);M.ord.set(it.id,M.ord.size);const ps=it.inside&&arrv(it.inside.groups);if(ps&&ps.length)walk(ps,[...path,it.id])}};
@@ -1034,7 +1068,7 @@ function paintLegend(){const M=G.map,tones=[...new Set(M.groups.map(g=>g.tone))]
   LGD.replaceChildren(...tones.map(t=>key(TONE_LABEL[t].toLowerCase(),'',RTONE[t])),key('needs a decision','o'),
     ...([...M.items.values()].some(n=>n.parts)?[key('has parts inside','l')]:[]),key('closed','f'),
     ...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='doing')?[key('someone on it','wd')]:[]),...([...M.items.values()].some(n=>!n.done&&n.w&&n.w.dk==='you')?[key('needs you','wy')]:[]))}
-function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);
+function buildMap(m){const M=G.map;M.full=m;M.sig=mapSig(m);indexMap(m);PR.kind='';paintProposal(m.proposal);
   M.done=new Set(arrv(m.checked).filter(x=>M.every.has(x)));
   M.chat=m.chat&&typeof m.chat==='object'?{title:strv(m.chat.title),open:m.chat.open===true}:null;
   M.ans=new Map(arrv(m.answers).filter(a=>a&&M.every.has(a.item)).map(a=>[ansKey(a.item,a.q),a]));M.asig=JSON.stringify(arrv(m.answers));
@@ -1058,9 +1092,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
     for(const it of arr(g.items)){const iid=it&&str(it.id);if(!iid||M.items.has(iid))continue;
       const item={id:iid,title:str(it.title)||iid,subtitle:str(it.subtitle),badge:str(it.badge),action:str(it.action),body:str(it.body),
         points:arr(it.points).filter(p=>p&&typeof p==='string'),links:arr(it.links).filter(l=>l&&typeof l.url==='string'),after:arr(it.after).filter(a=>typeof a==='string'),
-        questions:arr(it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:str(x.header),question:x.question,multi:x.multi===true,
-          options:arr(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:str(o.gist),
-            pros:arr(o.pros).filter(p=>typeof p==='string'),cons:arr(o.cons).filter(p=>typeof p==='string'),when:str(o.when)}))})),
+        questions:qsFrom(it),owner:OWNERS.includes(it.owner)?it.owner:'',
         inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it),
         who:Object.fromEntries(['did','doing','will','decides'].map(k=>[k,str(it.who&&it.who[k]).trim()]).filter(([,v])=>v))};
       const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size,parts:partsOf(it).length});
@@ -1093,6 +1125,10 @@ async function pollMap(me){const M=G&&G.map;if(G!==me||!M||!M.full||document.hid
   M.polling=true;const seq=M.seq,cseq=M.cseq;let j=null;
   try{j=await getJSON('/api/map?name='+encodeURIComponent(M.name))}catch(_){}
   M.polling=false;if(G!==me||!j||!Array.isArray(j.groups))return;
+  paintProposal(j.proposal);
+  if(mapSig(j)!==M.sig&&coreSig(j)===coreSig(M.full)&&!typing()&&!M.sending){   // a helper finished a thin card
+    M.full=j;M.sig=mapSig(j);indexMap(j);for(const n of M.items.values()){const raw=M.every.get(n.ref);if(raw)n.it.questions=qsFrom(raw)}
+    if(M.panel&&!M.fill){M.qpanel=null;showPanel(M.panel)}}
   if(mapSig(j)!==M.sig){if(typing()||M.sending||seq!==M.seq||cseq!==M.cseq||M.cpend)return;   // try again next time
     const R=M.R,at=R.focus?R.focus.ref:'';M.full=j;M.sig=mapSig(j);indexMap(j);
     M.done=new Set(arrv(j.checked).filter(x=>M.every.has(x)));M.chat=j.chat&&typeof j.chat==='object'?{title:strv(j.chat.title),open:j.chat.open===true}:null;
@@ -1123,7 +1159,7 @@ function derive(){const M=G.map,its=[...M.items.values()];
   for(const n of its){n.deps=n.it.after.map(a=>M.items.get(a)).filter(p=>p&&p!==n);n.outs=[];n.rel=null}
   for(const n of its)for(const p of n.deps)if(!p.outs.includes(n))p.outs.push(n);
   for(const n of its){const it=n.it,a=it.action;n.need=n.deps.filter(p=>!p.done).length;
-    n.st=n.done?'done':n.need?'blocked':n.tone==='stop'||/\bhold\b/i.test(it.badge)||/^\s*(nothing until|on hold|parked)\b/i.test(a)?'hold'
+    n.st=n.done?'done':n.need?'blocked':it.owner==='ai'?'doing':n.tone==='stop'||/\bhold\b/i.test(it.badge)||/^\s*(nothing until|on hold|parked)\b/i.test(a)?'hold'
       :n.tone==='wait'||/^\s*(nothing|wait)\b/i.test(a)?'wait':n.dq&&n.dq.k==='open'||n.tone==='decide'&&!n.dq?'decide':'ready'}
   // a column: how many open items stand before it, at most (a loop in `after` counts once)
   const lay=new Map(),depth=n=>{if(lay.has(n))return lay.get(n);lay.set(n,0);let d=0;for(const p of n.deps)if(!p.done)d=Math.max(d,depth(p)+1);lay.set(n,d);return d};
@@ -1140,7 +1176,7 @@ function derive(){const M=G.map,its=[...M.items.values()];
   for(const n of its){n.crit=M.crit.has(n);n.val=10*n.unb+(n.crit?6:0)+(TONE_W[n.tone]??1)+(n.dq&&n.dq.k==='open'?1:0)}
   M.rank=its.filter(n=>!n.done).sort((a,b)=>b.val-a.val||words(a)-words(b)||a.idx-b.idx);
   const c=k=>its.filter(n=>n.st===k).length;
-  M.counts={ready:c('ready'),decide:c('decide'),waiting:c('wait'),hold:c('hold'),blocked:c('blocked'),path:M.critList.length,done:M.doneN,total:M.total}}
+  M.counts={doing:c('doing'),ready:c('ready'),decide:c('decide'),waiting:c('wait'),hold:c('hold'),blocked:c('blocked'),path:M.critList.length,done:M.doneN,total:M.total}}
 // what an item belongs with: everything it waits on and everything waiting on it, all the way along
 function relOf(f){if(f.rel)return f.rel;const r=new Set([f,...f.frees]),st=[f];
   while(st.length)for(const p of st.pop().deps)if(!r.has(p)){r.add(p);st.push(p)}return f.rel=r}
@@ -1172,7 +1208,7 @@ function refreshMap(snap){const M=G.map,R=M.R,f=M.find.split(/\s+/).filter(Boole
   else if(R.built){if(R.focus)G.fi=Math.max(0,R.ring.indexOf(R.focus));rRel(snap?0:420);if(moved)rRefit(true);else rGMode(R.cam)}
   G.fi=clamp(G.fi,0,Math.max(0,R.ring.length-1));
   paintHook();paintSR();G.dirty=true}
-const ST_LABEL={ready:'Ready',decide:'Decide',wait:'Waiting',hold:'On hold',blocked:'Blocked',done:'Done'};
+const ST_LABEL={doing:'AI doing',ready:'Ready',decide:'Decide',wait:'Waiting',hold:'On hold',blocked:'Blocked',done:'Done'};
 // Who moves an item, worked out from the whole map: who the reply names (`who`), what was sent from here (a
 // helper agent dispatched, answers queued or sent, and how delivery went), and for an item that waits, who
 // the first item in its way waits on, followed down the chain. k: did, doing, you, other, will, ready, hold;
@@ -1201,6 +1237,7 @@ function whoOf(n,seen){if(n.w)return n.w;const M=G.map,w=n.it.who||{},chat=M.cha
     const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p&&root!==n?` (held up by “${root.it.title}”)`:'';
     const why=rw?rw.s:loop?'these items wait on each other':'still open';
     return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${why}`,`waits on ${(root||p).it.title}: ${why}`,rw?rw.dk:'ready')}
+  if(n.st==='doing'){const nm=w.will||w.decides||'the AI';return R('doing',nm,`${capF(nm)} will do it itself: nothing to approve. Stop it below if it shouldn’t go ahead`,`${nm} does it`)}
   if(n.st==='wait'){const o=w.will||w.decides||'';return R('other',o||'others',o?`Waiting on ${o}`:'Waiting on someone outside this chat: the reply names no one',o?'waiting on '+o:'waiting on others')}
   if(n.st==='hold')return R('hold',w.will||'',`On hold${w.will?`: ${isYou(w.will)?'you pick':w.will+' picks'} it up after`:''}`,'on hold')
   if(w.will)return isYou(w.will)?R('you','you','Yours to do next','yours next'):R('will',w.will,`${w.will} will do it`,w.will+' will do it');
@@ -1276,7 +1313,7 @@ function reveal(el,on,delay,before){clearTimeout(el._rt);const R=G&&G.map&&G.map
   if(was&&!still){el.classList.remove('dv-in','dv-open');el._rt=setTimeout(show,Math.max(delay||0,260))}
   else if(delay>0)el._rt=setTimeout(show,delay);else show()}
 function showPanel(n,delay){const M=G.map,it=n.it,P=MP,el=t=>document.createElement(t),prev=M.panel,was=!P.el.hidden&&P.el.classList.contains('dv-open');
-  if(prev!==n)flushPend();M.panel=n;hideOffer();
+  if(prev!==n)flushPend();M.panel=n;hideOffer();PR.el.hidden=true;
   if(!QD.el.hidden){QD.el.hidden=true;H.sendb.setAttribute('aria-expanded','false');computeSafe()}
   if(!NX.el.hidden)showChats(false,true);
   if(!T.panel.hidden)showTune(false);hideGroup();
@@ -1324,7 +1361,7 @@ function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),
   if(d.options.length){const ul=mk('ul','dv-mlop');for(const o of d.options){const li=mk('li');li.append(mk('b','',o.label));
       if(o.when)li.append(mk('span','','Pick it when '+o.when.replace(/^pick (this|it) when\s*/i,'')));if(o.cost)li.append(mk('span','','Cost: '+o.cost));ul.append(li)}
     out.push(h('The options'),ul)}
-  if(d.pick)out.push(h('Claude would pick'),mk('p','dv-mlpk',d.pick));
+  if(d.pick)out.push(h('Claude would pick'),qsOf(n).some(x=>M.ans.has(ansKey(n.ref,x.id)))?mk('p','dv-mlpk',d.pick):mk('p','dv-mlpk dv-mlhid','Shown once you have chosen on this card, so the trade-offs come first.'));
   if(d.sources.length){const ul=mk('ul','dv-mlsrc');for(const t of d.sources)ul.append(mk('li','',t));out.push(h('Where it looked'),ul)}
   const ft=mk('div','dv-mlft'),ag=mk('button','dv-mlag','Explain again');ag.type='button';ag.setAttribute('aria-disabled',String(L.busy));ag.addEventListener('click',()=>learn(n,true));
   ft.append(ag,mk('span','',L.at?'Explained '+new Date(L.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));out.push(ft);
@@ -1414,7 +1451,7 @@ function hookFor(){const M=G.map,open=M.rank,dec=open.filter(n=>n.st==='decide')
     return{q:`${capW(ready.length)} ${ready.length===1?'is':'are'} ready to go. What’s the quickest win?`,n:quick,why:'the shortest next step'}}
   return{q:`${capW(open.length)} still open, none of them yours to move yet. What comes back first?`,n:open[0],why:ST_LABEL[open[0].st].toLowerCase()}}
 function paintHook(){const M=G.map;if(!M||HK.el.hidden&&!M.root)return;const c=M.counts,t=M.tour&&M.tour.steps[M.tour.i];
-  const parts=[[c.ready,'ready'],[c.decide,'to decide'],[c.waiting,'waiting'],[c.hold,'on hold'],[c.blocked,'blocked'],[c.path,'on the path','cp']].filter(p=>p[0]);
+  const parts=[[c.ready,'ready'],[c.decide,'to decide'],[c.doing,'AI doing'],[c.waiting,'waiting'],[c.hold,'on hold'],[c.blocked,'blocked'],[c.path,'on the path','cp']].filter(p=>p[0]);
   HK.c.replaceChildren();parts.forEach(([v,l,cl],i)=>{const b=document.createElement('b');b.textContent=String(v);if(cl)b.className=cl;HK.c.append(...(i?[' · ']:[]),b,' '+l)});
   HK.c.append((parts.length?' · ':''),`${M.doneN} of ${M.total} closed`);
   const h=M.hook=hookFor(),txt=t?t.t:h.q;
@@ -1437,6 +1474,7 @@ function tourSteps(){const M=G.map,vis=new Set(G.nodes),its=G.nodes.filter(n=>n.
   const cp=M.critList.filter(n=>vis.has(n));
   if(cp.length>=2)st.push({k:'The critical path',t:`The longest chain: ${numW(cp.length)} items, each waiting on the one before. Clearing ${cp[0].it.title} starts it moving.`,ns:cp});
   for(const [s,k,f] of [['decide','Decisions',n=>`${capW(n)} ${n===1?'waits':'wait'} on your call. Open one and press 1–4.`],['ready','Ready now',n=>`${capW(n)} ${n===1?'is':'are'} ready to do now.`],
+    ['doing','AI doing',n=>`${capW(n)} ${n===1?'is':'are'} the AI’s own work: nothing to approve. Stop one from its card if it shouldn’t go ahead.`],
     ['blocked','Blocked',n=>`${capW(n)} ${n===1?'waits':'wait'} on something else first.`],['wait','Waiting on others',n=>`${capW(n)} ${n===1?'is':'are'} in other hands: nothing to do yet.`],
     ['hold','On hold',n=>`${capW(n)} ${n===1?'is':'are'} parked.`]]){const ns=its.filter(n=>n.st===s);if(ns.length)st.push({k,t:f(ns.length),ns})}
   st.push({k:'The goal',t:`${M.doneN} of ${M.total} closed. Press N any time for the best next item.`,ns:[M.root]});
@@ -1465,7 +1503,15 @@ function decState(n){const M=G.map,qs=n.it.questions;if(!qs.length)return null;l
   return{k:'sent',t:'Sent'}}
 // Close it out: an item without decisions has a few ways to finish it, picked like a decision; sending one asks
 // the chat to dispatch a helper agent to do it. It never closes the item: the work does, at the next refresh.
-const CLOSE_ID='_close';
+const CLOSE_ID='_close',OWNERS=['ai','you','others'];
+// an item's decisions as the server sends them, in its neutral order, with what the helper added marked
+// (added: an option; addedCons: cons beside an option's own; fact: what the choice turns on) and where the helper is (prep)
+function qsFrom(it){return arrv(it&&it.questions).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:strv(x.header),question:x.question,multi:x.multi===true,
+  thin:x.thin===true,prep:['preparing','ready','failed'].includes(x.prep)?x.prep:'',fact:strv(x.fact),
+  options:arrv(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),added:o.added===true,
+    pros:arrv(o.pros).filter(p=>typeof p==='string'),cons:arrv(o.cons).filter(p=>typeof p==='string'),addedCons:arrv(o.added_cons).filter(p=>typeof p==='string'),when:strv(o.when)}))}))}
+// Stop and Undo: the AI's own work has no card to approve; these ask the chat to stop it, or undo it once done
+const CTL={id:'_ctl',header:'',question:'',multi:false,ctl:true,options:[{label:'Stop'},{label:'Undo'}]};
 function closeQ(it){const c=arrv(it&&it.close).filter(o=>o&&typeof o.label==='string');
   return c.length?{id:CLOSE_ID,header:'Close it out',question:'',multi:false,close:true,
     options:c.slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),
@@ -1475,8 +1521,8 @@ const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
 const SAY={id:'_say',header:'Note',question:'',multi:false,options:[]};
 // an answer's item and question, on any layer: n is its node when it is on the layer shown
 function ansRef(a){const M=G.map,it=M.every.get(a.item);if(!it)return null;
-  const x=a.q===SAY.id?SAY:a.q===CLOSE_ID?closeQ(it):arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
-function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);return i};
+  const x=a.q===SAY.id?SAY:a.q===CTL.id?(it.owner==='ai'?CTL:null):a.q===CLOSE_ID?closeQ(it):arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
+function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CTL.id?(it&&it.owner==='ai'?700:-1):a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);return i};
   return [...M.ans.values()].filter(a=>M.every.has(a.item)&&qi(a)>=0).sort((a,b)=>M.ord.get(a.item)-M.ord.get(b.item)||qi(a)-qi(b))}
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.q===SAY.id?`“${a.other}”`:a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
@@ -1496,20 +1542,25 @@ function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
     const h=mk('button','dv-mqh');h.type='button';h.append(mk('span','dv-mqc',x.header||'Decision'),mk('span','dv-mqst',''),mk('span','dv-mqsum',''));
     // the options side by side, Other last: one grid row each for the label, the gist, every pro and every con,
     // so pro 1 of each option lines up across, then pro 2, and so on (a phone stacks them)
-    const og=mk('div','dv-mqo'),mp=Math.max(0,...x.options.map(o=>o.pros.length)),mc=Math.max(0,...x.options.map(o=>o.cons.length)),row=(e,r)=>{e.style.gridRow=String(r);return e};
+    const og=mk('div','dv-mqo'),mp=Math.max(0,...x.options.map(o=>o.pros.length)),mc=Math.max(0,...x.options.map(o=>o.cons.length+(o.addedCons||[]).length)),row=(e,r)=>{e.style.gridRow=String(r);return e};
     og.setAttribute('role','group');og.setAttribute('aria-label',x.multi?'Options, pick any':'Options, pick one');
     og.style.setProperty('--n',String(x.options.length+1));og.style.setProperty('--r',String(3+mp+mc));
-    // every option laid out alike, as the reply states it: when to pick it, its pros, its cons (or that none
-    // were given); the lean comes after all of them, so the pick is made on the trade-offs, not on a badge
+    // every option laid out alike, in a neutral order (by label), as the reply states it: when to pick it, its pros,
+    // its cons (or that none were given), and what a helper added, marked as such. Claude's pick stays hidden until
+    // you have chosen (paintLean), so the pick is made on the trade-offs, not anchored on a lean
     x.options.forEach((o,oi)=>{const b=mk('button','dv-mqb');b.type='button';b.dataset.oi=oi;b.setAttribute('aria-pressed','false');
       const hd=mk('span','oh');hd.append(mk('span','k',String(oi+1)),mk('span','l',o.label));b.append(row(hd,1),row(mk('span','g',o.gist),2));
-      if(o.when){const w=mk('span','w');w.append(mk('b','','Pick if '),o.when);b.append(row(w,3))}
+      if(o.added)b.append(row(mk('span','ad','Added by a helper: every decision can wait'),3));
+      else if(o.when){const w=mk('span','w');w.append(mk('b','','Pick if '),o.when);b.append(row(w,3))}
       o.pros.forEach((t,i)=>{const l=mk('span','p');l.append(mk('b','','+ '),t);b.append(row(l,4+i))});
       o.cons.forEach((t,i)=>{const l=mk('span',i?'c':'c c0');l.append(mk('b','','− '),t);b.append(row(l,4+mp+i))});
-      if(!o.when&&!o.pros.length&&!o.cons.length&&!x.close)b.append(row(mk('span','p none','No trade-offs given'),4));
+      (o.addedCons||[]).forEach((t,i)=>{const l=mk('span',i+o.cons.length?'c add':'c c0 add');l.append(mk('b','','− '),t,mk('i','',' (added by a helper)'));b.append(row(l,4+mp+o.cons.length+i))});
+      if(!o.added&&!o.when&&!o.pros.length&&!o.cons.length&&!(o.addedCons||[]).length&&!x.close)b.append(row(mk('span','p none','No trade-offs given'),4));
       og.append(b)});
-    const recs=x.options.filter(o=>o.rec).map(o=>o.label),lean=mk('p','dv-mqlean');
-    if(recs.length){lean.append('Claude leans ',mk('b','',recs.join(' + ')),'. Weigh the trade-offs above first.')}else lean.textContent='No lean given: your call.';
+    const lean=mk('p','dv-mqlean'),fact=mk('p','dv-mqfact'),prep=mk('p','dv-mqprep');
+    fact.hidden=!x.fact;if(x.fact)fact.append(mk('b','','It turns on: '),x.fact,mk('i','',' (found by a helper)'));
+    prep.hidden=!x.prep||x.prep==='ready';prep.setAttribute('role','status');
+    prep.textContent=x.prep==='preparing'?'Being prepared: a helper is finding the missing trade-offs. You can pick now.':x.prep==='failed'?'A helper couldn’t fill in the missing trade-offs: weigh what is here.':'';
     const lo=mk('label','dv-mqf dv-mqoth'),oh=mk('span','oh');
     if(x.options.length)oh.append(mk('span','k',String(x.options.length+1)),mk('span','l',x.close?'Another way: say what to do':'Other: write your own'));else oh.append(mk('span','l','Your answer'));
     const ta=mk('textarea','dv-mqt');ta.maxLength=2000;ta.rows=2;lo.append(oh,ta);og.append(lo);
@@ -1517,7 +1568,7 @@ function buildQs(n){const M=G.map,qs=qsOf(n);M.qpanel=n;MP.qs.hidden=!qs.length;
     const acts=mk('div','dv-mqa'),cl=mk('button','dv-mqx',x.close?'Clear':'Clear answer');cl.type='button';
     if(x.close){const go=mk('button','dv-mqgo','Dispatch now');go.type='button';acts.append(go)}
     acts.append(cl,mk('span','dv-mqhint',''));
-    sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],og,lean,ln,acts);return sec}));
+    sec.append(h,...x.question?[mk('p','dv-mqq',x.question)]:[],fact,prep,og,lean,ln,acts);return sec}));
   syncQs(true)}
 // the panel follows the answers, leaving alone a field that is being typed in; with several questions one is in
 // hand at a time and the rest fold to a line, under a bar that fills as they are answered
@@ -1540,7 +1591,39 @@ function syncQs(fresh){const M=G&&G.map,n=M&&M.panel;if(!n||M.qpanel!==n)return;
     if(fresh||ae!==ni&&!M.pend.has(ni))ni.value=a?a.note:'';
     sec.querySelector('.dv-mqnote').hidden=!a&&!ni.value&&ae!==ni;   // a note goes with an answer, so it comes once there is one
     sec.querySelector('.dv-mqx').hidden=!a;if(a)sec.querySelector('.dv-mqhint').textContent='';
-    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);if(!fold)grow(ta)});paintAns(n);syncSend();paintNext()}
+    sec.classList.toggle('dv-qf',qi===M.qf&&n.it.questions.length>1);paintLean(sec,x,a);if(!fold)grow(ta)});paintAns(n);paintCtl(n);paintLearn(n);syncSend();paintNext()}
+// Claude's pick, shown only once you have chosen (an option or your own words), with its reason; you can switch to it
+function paintLean(sec,x,a){const el=sec.querySelector('.dv-mqlean');if(!el)return;const recs=x.options.filter(o=>o.rec);
+  if(!a){el.textContent=recs.length?'Claude’s pick shows once you choose: weigh the trade-offs first.':'No lean given: your call.';return}
+  if(!recs.length){el.textContent='Claude gave no pick: your call stands.';return}
+  const same=a.choice.length===recs.length&&recs.every(o=>a.choice.includes(o.label)),o=recs[0],why=[o.gist,o.when?'pick if '+o.when:''].filter(Boolean).join('; ');
+  el.replaceChildren('Claude’s pick: ',mk('b','',recs.map(r=>r.label).join(' + ')),why?` (${why}). `:'. ');
+  if(same)el.append('Same as yours.');else{const sw=mk('button','dv-mqsw','Switch to it');sw.type='button';el.append(sw)}}
+// the AI's own work: Stop while it is going, Undo once it is done, each sent to the chat at once
+function paintCtl(n){const M=G.map,el=MP.ctl,ai=n.it.owner==='ai';el.hidden=!ai;if(!ai)return;const a=M.ans.get(ansKey(n.ref,CTL.id)),act=n.done?'Undo':'Stop';
+  MP.ctlt.textContent=n.done?'Done by the AI. Undo asks the chat to take it back.':'The AI does this itself: nothing to approve. Stop asks the chat to stop it.';
+  MP.ctlb.textContent=M.sending?'Sending…':act;MP.ctlb.disabled=!M.chat||!!M.sending;
+  MP.ctlb.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':`Sends “${act}: ${n.it.title}” to the chat now`;
+  MP.ctls.textContent=a?(a.sent?`${a.choice[0]} sent · ${dlvText(a.delivery)}`:`${a.choice[0]} queued: not sent yet`):''}
+MP.ctlb.addEventListener('click',async ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||n.it.owner!=='ai'||M.sending)return;G.inputTs.push(ev.timeStamp);
+  const act=n.done?'Undo':'Stop';qSave(n,CTL,{choice:[act],other:'',note:''});const r=await sendAll();if(!r)return;
+  if(!r.ok&&G.map&&G.map.panel===n)MP.ctls.textContent=r.msg;toast(r.ok?`${act} sent to the chat`:'Not sent: still queued')});
+// the weekly proposal: a kind of card you always answer with Claude's pick, unchanged, can move to the AI. It
+// shows while no card or list is open, and × puts it away for this visit (it stays open on the Mac)
+function paintProposal(p){const M=G&&G.map;if(!M||!p||typeof p!=='object'||typeof p.kind!=='string'||PR.away===p.kind){PR.el.hidden=true;return}
+  if(M.panel||M.gpanel||!QD.el.hidden||!NX.el.hidden||!T.panel.hidden){PR.el.hidden=true;return}
+  if(PR.kind!==p.kind){PR.kind=p.kind;PR.q.textContent=strv(p.question);PR.b.textContent=strv(p.body);PR.m.textContent='';
+    PR.o.replaceChildren(...arrv(p.options).filter(o=>o&&typeof o.label==='string').map(o=>{const b=mk('button');b.type='button';b.dataset.c=o.label;
+      b.append(mk('b','',o.label),mk('span','',strv(o.gist)),...arrv(o.pros).filter(t=>typeof t==='string').map(t=>{const l=mk('span','p');l.append(mk('i','','+ '),t);return l}),
+        ...arrv(o.cons).filter(t=>typeof t==='string').map(t=>{const l=mk('span','c');l.append(mk('i','','− '),t);return l}));return b}))}
+  PR.el.hidden=false}
+PR.o.addEventListener('click',async ev=>{const b=ev.target.closest('button[data-c]'),kind=PR.kind;if(!b||!kind||b.disabled)return;G.inputTs.push(ev.timeStamp);
+  for(const x of PR.o.querySelectorAll('button'))x.disabled=true;let r=null,j=null;
+  try{r=await post('/api/proposal',JSON.stringify({kind,choice:b.dataset.c}),{'Content-Type':'application/json'});j=await r.json()}catch(_){}
+  for(const x of PR.o.querySelectorAll('button'))x.disabled=false;
+  if(r&&r.ok){PR.away=kind;PR.el.hidden=true;toast(b.dataset.c==='Move it'?`“${kind}” moved to the AI`:b.dataset.c==='Hold'?'Asked again in a week at the earliest':'Still yours to decide')}
+  else PR.m.textContent=j&&j.error||'Couldn’t reach your Mac.'});
+PR.x.addEventListener('click',()=>{PR.away=PR.kind;PR.el.hidden=true});
 // the strip at the top of a card with something to answer: not answered, part way, or answered and with what
 function paintAns(n){const M=G.map,el=MP.st,qs=n.it.questions.length?n.it.questions:qsOf(n),as=qs.map(x=>M.ans.get(ansKey(n.ref,x.id))).filter(Boolean),all=qs.length>0&&as.length===qs.length,
     close=!n.it.questions.length;el.hidden=!qs.length||(close||n.done)&&!all;if(el.hidden)return;   // a way to close it out is an offer, not a question: nothing is owed, nor on a closed item
@@ -1594,6 +1677,9 @@ MP.qs.addEventListener('click',ev=>{const M=G&&G.map,n=M&&M.panel,sec=ev.target.
   if(sec.classList.contains('dv-qc')){G.inputTs.push(ev.timeStamp);M.qf=qi;syncQs();const f=sec.querySelector('.dv-mqb[aria-pressed=true]')||sec.querySelector('.dv-mqb,.dv-mqt');
     if(f)f.focus({preventScroll:true});sec.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});return}
   M.qf=qi;
+  if(ev.target.closest('.dv-mqsw')){G.inputTs.push(ev.timeStamp);const x=qsOf(n)[qi],a=M.ans.get(ansKey(n.ref,x.id)),ta=sec.querySelector('.dv-mqt');
+    if(ta){clearTimeout(M.pend.get(ta));M.pend.delete(ta);ta.value=''}
+    qSave(n,x,{choice:x.options.filter(o=>o.rec).map(o=>o.label),other:'',note:a?a.note:''});return}
   const b=ev.target.closest('.dv-mqb');if(b){G.inputTs.push(ev.timeStamp);qPick(n,qi,+b.dataset.oi);return}
   const go=ev.target.closest('.dv-mqgo');if(go){G.inputTs.push(ev.timeStamp);sendAll().then(r=>{if(!r)return;const hint=sec.querySelector('.dv-mqhint');if(hint)hint.textContent=r.msg;
     toast(r.ok?'Sent: the chat dispatches a helper for it':'Not sent: still queued')});return}
@@ -1634,11 +1720,11 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
   QD.c.textContent=M.chat?`They go to ${M.chat.title?`“${M.chat.title}”`:'the chat that made this map'}${M.chat.open?'':', which is closed: it reopens to take them if it can'}.`
     :'This map doesn’t name a chat, so answers can’t be sent from here. They stay queued.';
   QD.l.replaceChildren(...qd.map(a=>{const r=ansRef(a);if(!r)return mk('li');const {it,x}=r,li=mk('li'),k=ansKey(a.item,a.q),t=strv(it.title)||it.id,
-      what=x===SAY?(a.choice[0]||'Reply'):x.close?'Close it out':(x.header?x.header+': ':'')+x.question;
+      what=x===SAY?(a.choice[0]||'Reply'):x===CTL?'Ask the chat to '+(a.choice[0]||'Stop').toLowerCase()+' it':x.close?'Close it out':(x.header?x.header+': ':'')+x.question;
     li.append(mk('b','',t),mk('i','',what),mk('span','a',ansText(a)));if(a.note)li.append(mk('span','n','Note: '+a.note));
     const acts=mk('div','acts'),e=mk('button','','Edit'),rm=mk('button','','Remove');e.type=rm.type='button';e.dataset.edit=rm.dataset.rm=k;
-    e.setAttribute('aria-label',`Edit on its card: ${t}, ${x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY?what:x.header||x.question}`);
-    acts.append(...x===SAY?[rm]:[e,rm]);li.append(acts);return li}));
+    e.setAttribute('aria-label',`Edit on its card: ${t}, ${x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY||x===CTL?what:x.header||x.question}`);
+    acts.append(...x===SAY||x===CTL?[rm]:[e,rm]);li.append(acts);return li}));
   if(!qd.length)QD.l.replaceChildren(mk('li','','Nothing queued. Answer a decision or pick a way to close an item out, and it waits here.'));
   QD.send.disabled=!qd.length||!M.chat||M.sending;QD.send.textContent=M.sending?'Sending…':qd.length?`Send all (${qd.length})`:'Send all';
   if(document.activeElement===QD.send&&QD.send.disabled)QD.x.focus({preventScroll:true});

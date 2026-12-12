@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
@@ -36,6 +37,7 @@ def load(name):
 
 hook = load("reply-audio")
 server = load("reply-audio-server")
+server.FILL_ON = False  # the background helper fill calls claude: only the tests that stub it turn it on
 _LOGS = tempfile.TemporaryDirectory()
 hook.LOG_PATH = os.path.join(_LOGS.name, "reply-audio.log")  # failures the tests provoke stay out of the real log
 
@@ -2040,9 +2042,9 @@ class MapRoutes(unittest.TestCase):
         self.assertEqual(beans["after"], ["water"])  # only ids that exist, never itself
         self.assertEqual(beans["who"], {"will": "Sam"})  # known roles with a name only; none at all leaves it out
         self.assertEqual(water, {"id": "water", "title": "Fix the hose", "subtitle": "", "badge": "", "action": "Buy a washer",
-                                 "body": "", "points": [], "links": [], "after": [],
-                                 "close": [{"label": "Do it now", "recommended": True, "gist": "Buy a washer"},
-                                           {"label": "Check it's done", "recommended": False, "gist": "Verify it, and say what you found"},
+                                 "body": "", "points": [], "links": [], "after": [], "owner": "you",
+                                 "close": [{"label": "Check it's done", "recommended": False, "gist": "Verify it, and say what you found"},
+                                           {"label": "Do it now", "recommended": True, "gist": "Buy a washer"},
                                            {"label": "Not needed", "recommended": False, "gist": "Drop it from the plan"}]})
 
     def test_ticks_persist_in_one_atomic_write(self):
@@ -2259,14 +2261,15 @@ class MapDecisions(unittest.TestCase):
         self.assertNotIn("close", items["old"], "a reference item has no ways of its own")
         self.assertNotIn("close", items["roof"], "deciding is how an item with decisions closes")
         self.assertEqual([o["label"] for o in items["door"]["close"]],
-                         ["Hang it now", "Ask Sam to hang it", "Wait for dry wood", "Skip"], "the map's own ways, unique, at most four")
-        first = items["door"]["close"][0]
+                         ["Ask Sam to hang it", "Hang it now", "Skip", "Wait for dry wood"],
+                         "the map's own ways, unique, at most four, in a neutral order: never the lean first")
+        first = items["door"]["close"][1]
         self.assertEqual((first["pros"], first["cons"], first["when"]), (["Done today"], ["Wood may still swell"], "the wood is dry"),
                          "a way to close it out keeps the trade-offs the reply gives")
-        self.assertEqual(items["plain"]["close"][0], {"label": "Do it now", "recommended": True, "gist": ""})
-        self.assertEqual(items["tap"]["close"][0], {"label": "Do it now", "recommended": True, "gist": "Buy a tap"},
+        self.assertEqual(items["plain"]["close"][1], {"label": "Do it now", "recommended": True, "gist": ""})
+        self.assertEqual(items["tap"]["close"][1], {"label": "Do it now", "recommended": True, "gist": "Buy a tap"},
                          "with none given: do the next step now, check it's done, or drop it")
-        self.assertEqual([o["label"] for o in items["tap"]["close"]], [server.MAP_CLOSE_FIRST["go"]] + [k for k, _ in server.MAP_CLOSE_DEFAULT])
+        self.assertEqual([o["label"] for o in items["tap"]["close"]], sorted([server.MAP_CLOSE_FIRST["go"]] + [k for k, _ in server.MAP_CLOSE_DEFAULT]))
         self.assertNotIn("questions", items["tap"], "the close-out's id is reserved")
         for bad in ({"choice": ["Hang it now", "Skip"]}, {"choice": ["Burn it"]}, {"choice": ["Skip"], "other": "and this"}):
             self.assertEqual(self.answer(dict({"item": "door", "q": "_close"}, **bad))[0], 400, bad)
@@ -2298,7 +2301,10 @@ class MapDecisions(unittest.TestCase):
         wait["groups"][0]["tone"] = "wait"
         wait["groups"][0]["items"][3].pop("close")
         self.put("shed", wait)
-        self.assertEqual(self.get_map("shed")[1]["groups"][0]["items"][3]["close"][0]["label"], "Follow it up")
+        self.assertNotIn("close", self.get_map("shed")[1]["groups"][0]["items"][3], "what waits on others isn't the reader's to close")
+        wait["groups"][0]["items"][3]["who"] = {"will": "you"}
+        self.put("shed", wait)
+        self.assertIn("Follow it up", [o["label"] for o in self.get_map("shed")[1]["groups"][0]["items"][3]["close"]])
 
     def test_learn_more_explains_a_card_from_its_project_read_only_and_keeps_the_answer(self):
         """POST /api/map/learn: the real handler and cleaner; only the model call (subprocess.run) is replaced."""
@@ -2494,7 +2500,7 @@ class MapDecisions(unittest.TestCase):
         self.answer({"item": "roof", "q": "q1", "choice": ["Metal"]})  # a change replaces the answer
         got = self.get_map("shed")[1]["answers"]
         self.assertEqual([(a["item"], a["choice"], a["other"], a["note"]) for a in got],
-                         [("roof", ["Metal"], "", ""), ("paint", ["Shelf", "Gutter"], "a hook", "")])  # map order, labels in option order
+                         [("roof", ["Metal"], "", ""), ("paint", ["Gutter", "Shelf"], "a hook", "")])  # map order, labels in option order (by label)
         self.assertEqual(self.saved(), [{k: v for k, v in a.items() if k != "delivery"} for a in got])
         self.assertEqual(sorted(os.listdir(self.maps)), ["shed.answers.json", "shed.json"], "no temp files left")
         self.assertEqual(self.answer({"item": "roof", "q": "q1", "clear": True})[1]["answers"][0]["item"], "paint")
@@ -2621,6 +2627,278 @@ class MapDecisions(unittest.TestCase):
         with self.fake_queue():
             self.call("/api/map/send", {"name": "shed", "chat": "9" * 8 + "-1111-2222-3333-444455556666"})
         self.assertEqual([c for _, _, c in self.sent], [self.CHAT])
+
+
+class DecideNotApprove(unittest.TestCase):
+    """Maps ask the reader only what is theirs to decide, through the real handler on a real socket: owners
+    worked out per item (no close-out on the AI's own work, Stop and Undo instead), options in a neutral
+    order with the lean kept on the answer, thin cards filled in by the helper (only subprocess.run, the
+    model call, is replaced), and the agree rate that proposes moving a kind of card to the AI."""
+    CHAT, MAP = MapDecisions.CHAT, MapDecisions.MAP
+    KEY = MapRoutes.KEY
+    put, call, get_map = MapRoutes.put, MapRoutes.call, MapRoutes.get_map
+    answer, send, fake_queue, saved = MapDecisions.answer, MapDecisions.send, MapDecisions.fake_queue, MapDecisions.saved
+
+    def setUp(self):
+        MapDecisions.setUp(self)
+        self.data = os.path.dirname(self.maps)
+
+    def owners(self, m):
+        return {it["id"]: it["owner"] for it in server._all_items(m["groups"])}
+
+    def test_owners_come_from_who_the_group_and_what_an_item_waits_on(self):
+        m = {"title": "Release", "chat": self.CHAT, "groups": [
+            {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                {"id": "pick", "title": "Pick a name", "action": "Choose one", "close": [{"label": "Name it now", "recommended": True}]},
+                {"id": "ask", "title": "Pick a branch", "who": {"doing": "Claude"}, "questions": [
+                    {"id": "q", "question": "Which branch?", "options": [{"label": "Main"}, {"label": "Dev"}]}]},
+                {"id": "sam", "title": "Sam picks the date", "who": {"decides": "Sam"}, "questions": [
+                    {"id": "q", "question": "Which date?", "options": [{"label": "Monday"}, {"label": "Friday"}]}]}]},
+            {"id": "ai", "title": "AI doing", "tone": "go", "items": [
+                {"id": "build", "title": "Run the build", "action": "Run it", "close": [{"label": "Run it now", "recommended": True}]},
+                {"id": "lint", "title": "Fix the lint", "action": "Fix it", "who": {"will": "the assistant"}}]},
+            {"id": "now", "title": "Do now", "tone": "go", "items": [
+                {"id": "old", "title": "An older map's next step", "action": "Merge it",
+                 "close": [{"label": "Merge it now", "recommended": True}]},
+                {"id": "agent", "title": "A subagent's work", "action": "Write it", "who": {"doing": "a subagent"}}]},
+            {"id": "wait", "title": "Waiting on others", "tone": "wait", "items": [
+                {"id": "review", "title": "Review by Sam", "action": "Wait"},
+                {"id": "promise", "title": "Reply to the review", "action": "Answer it", "who": {"will": "Claude"}}]},
+            {"id": "stop", "title": "Blocked or not doing", "tone": "stop", "items": [
+                {"id": "deploy", "title": "Deploy after the build", "action": "Deploy", "after": ["build"]},
+                {"id": "parked", "title": "Parked after merged work", "action": "Nothing", "after": ["shipped"]},
+                {"id": "mine", "title": "Unblock by hand", "action": "Ask for access", "who": {"will": "you"}}]},
+            {"id": "done", "title": "Done, for reference", "tone": "info", "items": [
+                {"id": "shipped", "title": "Shipped the fix", "badge": "Merged", "who": {"did": "Claude"}},
+                {"id": "lone", "title": "Done by you", "who": {"did": "you"}, "close": [{"label": "Look at it"}]}]}]}
+        self.put("rel", m)
+        code, got = self.get_map("rel")
+        self.assertEqual(code, 200)
+        self.assertEqual(self.owners(got), {
+            "pick": "you", "ask": "you", "sam": "others", "build": "ai", "lint": "ai", "old": "you", "agent": "ai",
+            "review": "others", "promise": "ai", "deploy": "ai", "parked": "others", "mine": "you", "shipped": "ai", "lone": "you"})
+        items = {it["id"]: it for it in server._all_items(got["groups"])}
+        for iid in ("build", "lint", "agent", "promise", "deploy", "review", "parked", "shipped"):
+            self.assertNotIn("close", items[iid], f"{iid}: no card for work the reader doesn't move")
+        self.assertIn("questions", items["ask"], "a question is the reader's even while the AI works on the item")
+        self.assertEqual([o["label"] for o in items["pick"]["close"]], ["Check it's done", "Name it now", "Not needed"],
+                         "a lone way to close it out is no choice: the defaults join it")
+        self.assertEqual([o["label"] for o in items["old"]["close"]], ["Check it's done", "Merge it now", "Not needed"])
+        self.assertEqual([o["label"] for o in items["mine"]["close"]], ["Check it's done", "Not needed", "Unblock it"])
+        self.assertNotIn("close", items["lone"], "a done item gets no lone close-out")
+        self.assertNotIn("_close", json.dumps(got), "no private field reaches the page")
+
+    def test_the_ai_own_work_offers_stop_and_undo_through_the_answer_pipeline(self):
+        self.put("rel", {"title": "Release", "chat": self.CHAT, "groups": [
+            {"id": "ai", "title": "AI doing", "tone": "go", "items": [{"id": "build", "title": "Run the dev build", "action": "Run it"}]},
+            {"id": "you", "title": "Needs you", "tone": "decide", "items": [{"id": "name", "title": "Pick a name", "action": "Choose"}]},
+            {"id": "done", "title": "Done, for reference", "tone": "info", "items": [
+                {"id": "merged", "title": "Merged the docs change", "badge": "Merged", "who": {"did": "the assistant"}}]}]})
+        for bad in ({"item": "name", "q": "_ctl", "choice": ["Stop"]}, {"item": "build", "q": "_ctl", "choice": ["Stop", "Undo"]},
+                    {"item": "build", "q": "_ctl", "choice": ["Stop"], "other": "now"}, {"item": "build", "q": "_ctl", "choice": ["Pause"]},
+                    {"item": "build", "q": "_close", "choice": ["Do it now"]}):
+            self.assertEqual(self.answer(bad, name="rel")[0], 400, bad)
+        self.assertEqual(self.answer({"item": "build", "q": "_ctl", "choice": ["Stop"]}, name="rel")[0], 200)
+        self.assertEqual(self.answer({"item": "merged", "q": "_ctl", "choice": ["Undo"]}, name="rel")[0], 200)
+        m = server.read_map("rel")
+        self.assertEqual(server.map_closed(m, [], server._map_answers("rel", m)), {"merged"}, "Stop never closes an item")
+        with self.fake_queue():
+            self.assertEqual(self.send(name="rel")[0], 200)
+        self.assertEqual(self.sent[0][1], "\n".join([
+            'Stop or undo requests from the map "Release" (2):', "1. Stop: Run the dev build", "2. Undo: Merged the docs change",
+            server.MAP_SEND_FOOT_CTL]))
+        self.assertEqual(self.sent[0][2], self.CHAT, "to the map's own chat")
+
+    def test_options_come_in_a_neutral_order_and_each_answer_says_if_it_matched_the_lean(self):
+        self.put("shed", {"title": "Shed", "chat": self.CHAT, "groups": [{"id": "you", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "roof", "title": "Pick the roof", "questions": [{"id": "q", "question": "Which roof?", "kind": "Pick roof", "options": [
+                {"label": "Zinc", "recommended": True, "cons": ["Costly"]}, {"label": "Felt", "cons": ["Short life"]},
+                {"label": "Hold for now", "cons": ["Rain gets in"]}]}]},
+            {"id": "door", "title": "Hang the door", "action": "Hang it", "kind": "hang-door", "close": [
+                {"label": "Hang it now", "recommended": True}, {"label": "Ask a friend"}]}]}]})
+        got = {it["id"]: it for it in self.get_map("shed")[1]["groups"][0]["items"]}
+        self.assertEqual([o["label"] for o in got["roof"]["questions"][0]["options"]], ["Felt", "Hold for now", "Zinc"], "never the lean first")
+        self.assertNotIn("kind", got["roof"]["questions"][0], "a kind is kebab-case or nothing")
+        self.assertNotIn("thin", got["roof"]["questions"][0], "every option has a con and there is a way to hold off")
+        self.assertEqual([o["label"] for o in got["door"]["close"]], ["Ask a friend", "Hang it now"])
+        self.answer({"item": "roof", "q": "q", "choice": ["Felt"]})
+        self.answer({"item": "door", "q": "_close", "choice": ["Hang it now"]})
+        self.assertEqual([(a["item"], a["lean"]) for a in self.get_map("shed")[1]["answers"]], [("roof", False), ("door", True)])
+        self.answer({"item": "roof", "q": "q", "choice": ["Zinc"]})  # switched once Claude's pick was shown
+        self.assertEqual(self.saved()[0]["lean"], True)
+        with open(os.path.join(self.data, "calibration.json")) as fh:
+            recs = json.load(fh)["records"]
+        self.assertEqual([(r["kind"], r["matched_lean"], r["unchanged"]) for r in recs], [("hang-door", True, True)],
+                         "only cards with a kind are counted")
+        self.answer({"item": "door", "q": "_close", "choice": ["Hang it now"], "note": "mind the hinge"})
+        with open(os.path.join(self.data, "calibration.json")) as fh:
+            recs = json.load(fh)["records"]
+        self.assertEqual([(r["matched_lean"], r["unchanged"]) for r in recs], [(True, False)],
+                         "one record per card: a later note takes back unchanged, never adds it")
+
+    def kinds_map(self, n, kind, costly=False, extra=()):
+        items = [{"id": f"i{k}", "title": f"Step {k}", "action": "Go", "kind": kind, **({"costly": True} if costly else {}),
+                  "close": [{"label": "Do it", "recommended": True}, {"label": "Skip it"}]} for k in range(n)]
+        return {"title": kind, "chat": self.CHAT, "groups": [{"id": "you", "title": "Needs you", "tone": "decide", "items": items + list(extra)}]}
+
+    def test_ten_unchanged_lean_picks_in_a_row_propose_moving_the_kind_to_the_ai_once_a_week(self):
+        self.put("runs", self.kinds_map(10, "run-dev-build"))
+        self.put("posts", self.kinds_map(12, "post-release-notes", costly=True))
+        for k in range(12):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="posts")
+        for k in range(9):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="runs")
+        self.assertNotIn("proposal", self.get_map("runs")[1], "nine in a row isn't ten; a costly kind is never proposed")
+        self.answer({"item": "i9", "q": "_close", "choice": ["Do it"]}, name="runs")
+        prop = self.get_map("runs")[1]["proposal"]
+        self.assertEqual(prop["kind"], "run-dev-build")
+        self.assertEqual([o["label"] for o in prop["options"]], ["Hold", "Keep asking", "Move it"])
+        self.assertTrue(all(o["pros"] and o["cons"] for o in prop["options"]), "each with its pros and cons")
+        self.assertEqual(self.get_map("posts")[1]["proposal"], prop, "the same one wherever the page looks")
+        self.assertEqual(self.call("/api/proposal", {"kind": "other-kind", "choice": "Move it"})[0], 409)
+        self.assertEqual(self.call("/api/proposal", {"kind": "run-dev-build", "choice": "Sure"})[0], 400)
+        self.assertEqual(self.call("/api/proposal", {"kind": "run-dev-build", "choice": "Move it"}), (200, {"kinds": ["run-dev-build"]}))
+        with open(os.path.join(self.data, "ai-kinds.json")) as fh:
+            self.assertEqual(json.load(fh)["kinds"], ["run-dev-build"])
+        self.assertNotIn("proposal", self.get_map("runs")[1])
+        got = self.get_map("runs")[1]["groups"][0]["items"]
+        self.assertEqual({(it["owner"], "close" in it) for it in got}, {("ai", False)}, "a moved kind is the AI's own work")
+        q = {"id": "q", "question": "Build now?", "options": [{"label": "Yes"}, {"label": "No"}]}
+        self.put("mix", {"title": "Mix", "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "a", "title": "Moved kind", "questions": [dict(q, kind="run-dev-build")]},
+            {"id": "b", "title": "Moved kind, costly this time", "questions": [dict(q, kind="run-dev-build", costly=True)]}]}]})
+        got = {it["id"]: it for it in self.get_map("mix")[1]["groups"][0]["items"]}
+        self.assertNotIn("questions", got["a"])
+        self.assertIn("questions", got["b"], "a costly card is always asked")
+        # the next kind to qualify waits for the week to pass
+        self.put("tests", self.kinds_map(10, "run-unit-tests"))
+        for k in range(10):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="tests")
+        self.assertIsNone(server.cal_proposal())
+        week = time.time() + server.CAL_EVERY + 1
+        self.assertEqual(server.cal_proposal(week)["kind"], "run-unit-tests")
+        self.assertEqual(self.call("/api/proposal", {"kind": "run-unit-tests", "choice": "Keep asking"})[0], 200)
+        self.assertIsNone(server.cal_proposal(week + server.CAL_EVERY + 1), "Keep asking starts its count over")
+
+    def test_one_changed_pick_breaks_the_run(self):
+        self.put("runs", self.kinds_map(11, "run-dev-build"))
+        for k in range(11):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Skip it" if k == 5 else "Do it"]}, name="runs")
+        self.assertIsNone(server.cal_proposal(), "five unchanged after the change")
+
+    def thin_map(self):
+        opt = lambda label, cons=(): {"label": label, "gist": label + " it", "cons": list(cons)}
+        q = lambda qid, opts, **kw: dict({"id": qid, "question": f"Question {qid}?", "options": opts}, **kw)
+        return {"title": "Thin", "summary": "Cards to fill", "chat": self.CHAT, "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "a", "title": "Pick a cache", "questions": [q("q", [opt("Redis", ["Another service"]), opt("Memory")], recommended=True)]},
+            {"id": "b", "title": "Pick a queue", "questions": [q("q", [opt("Kafka"), opt("Files", ["Slow"])])]},
+            {"id": "c", "title": "Pick a store", "questions": [q("q", [opt("Postgres")])]},
+            {"id": "d", "title": "Full card", "questions": [q("q", [opt("Ship", ["Risk"]), opt("Hold off", ["Delay"])])]},
+            {"id": "e", "title": "No way to hold", "questions": [q("q", [opt("Left", ["Far"]), opt("Right", ["Steep"])])]}]}]}
+
+    def wait_fills(self):
+        for _ in range(200):
+            if not server._filling:
+                return
+            time.sleep(.02)
+        self.fail("the helper never finished")
+
+    def test_thin_cards_are_filled_by_the_learn_sandbox_two_at_a_time_and_kept_by_signature(self):
+        work = os.path.join(self.home, "work")
+        os.makedirs(work)
+        proj = os.path.join(self.home, "projects", "-work")
+        os.makedirs(proj)
+        with open(os.path.join(proj, self.CHAT + ".jsonl"), "w") as fh:
+            fh.write(json.dumps({"type": "user", "cwd": work}) + "\n")
+        self.put("thin", self.thin_map())
+        calls, gate = [], threading.Event()
+        answer = {"fact": "The cache must survive a restart.", "cons": [
+            {"label": "Memory", "cons": ["Lost on restart", ""]}, {"label": "Redis", "cons": ["Not missing: ignored"]},
+            {"label": "Invented", "cons": ["Not an option"]}, {"label": "Kafka", "cons": []}]}
+
+        def run(args, **kw):
+            calls.append((args, kw))
+            gate.wait(5)
+            return mock.Mock(returncode=0, stdout="Found:\n" + json.dumps(answer), stderr="")
+        with mock.patch.object(server, "FILL_ON", True), mock.patch.dict(server._cwds, clear=True), \
+                mock.patch.object(server.subprocess, "run", side_effect=run), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                got = self.get_map("thin")[1]
+                qs = {it["id"]: it["questions"][0] for it in got["groups"][0]["items"]}
+                for _ in range(100):
+                    if len(calls) == 2:
+                        break
+                    time.sleep(.02)
+                self.assertEqual(len(calls), 2, "at most two at once")
+                self.assertEqual({k: (q.get("thin"), q.get("prep")) for k, q in qs.items()},
+                                 {"a": (True, "preparing"), "b": (True, "preparing"), "c": (True, "preparing"),
+                                  "d": (None, None), "e": (True, "ready")})
+                self.assertEqual([o["label"] for o in qs["e"]["options"]], ["Left", "Right", "Hold / discuss first"],
+                                 "a way to hold off is added at once, last, marked as the helper's; no model needed for that")
+                self.assertTrue(qs["e"]["options"][-1]["added"])
+                self.assertEqual(self.answer({"item": "a", "q": "q", "choice": ["Hold / discuss first"]}, name="thin")[0], 200,
+                                 "a card being prepared can be answered as it is")
+                args, kw = calls[0]
+                self.assertEqual(args[args.index("--tools") + 1], "Read,Grep,Glob")
+                self.assertEqual(args[args.index("--permission-mode") + 1], "dontAsk")
+                self.assertIn("--restricted", args)
+                self.assertNotIn("--allowedTools", args)
+                perms = json.loads(args[args.index("--settings") + 1])["permissions"]
+                self.assertTrue(perms["blockReadsOutsideWorkingDirectories"])
+                self.assertEqual(perms["deny"], server.LEARN_DENY + [f"Read(/{os.path.dirname(server.ROOT)}/**)"], "the Learn more sandbox, exactly")
+                self.assertEqual(kw["cwd"], work)
+                with open(server.FILL_PROMPT_FILE, encoding="utf-8") as fh:
+                    self.assertEqual(args[args.index("--system-prompt") + 1], fh.read())
+                self.assertIn('<missing_cons>\n["Memory"]\n</missing_cons>', [c[1]["input"] for c in calls if "Pick a cache" in c[1]["input"]][0])
+            finally:
+                gate.set()
+                self.wait_fills()
+            self.get_map("thin")  # the third starts on the page's next look
+            self.wait_fills()
+            self.assertEqual(len(calls), 3)
+            got = self.get_map("thin")[1]
+            self.wait_fills()
+            self.assertEqual(len(calls), 3, "a filled card isn't filled again")
+            qa = got["groups"][0]["items"][0]["questions"][0]
+            self.assertEqual(qa["prep"], "ready")
+            self.assertEqual(qa["fact"], "The cache must survive a restart.")
+            opts = {o["label"]: o for o in qa["options"]}
+            self.assertEqual(opts["Memory"]["added_cons"], ["Lost on restart"])
+            self.assertNotIn("added_cons", opts["Redis"], "an option with cons of its own gets none added")
+            qb = got["groups"][0]["items"][1]["questions"][0]
+            self.assertEqual(([o.get("added_cons") for o in qb["options"] if o["label"] == "Kafka"], qb["prep"]), ([None], "ready"),
+                             "nothing found stays empty")
+            # a refresh that rewords a card has it filled afresh; a failure is kept and not retried at once
+            m = self.thin_map()
+            m["groups"][0]["items"][0]["questions"][0]["question"] = "Which cache, now?"
+            self.put("thin", m)
+            answer = "no json here"
+            self.get_map("thin")
+            self.wait_fills()
+            self.assertEqual(len(calls), 4)
+            got = self.get_map("thin")[1]
+            self.wait_fills()
+            self.assertEqual((len(calls), got["groups"][0]["items"][0]["questions"][0]["prep"]), (4, "failed"))
+            # the map the model is given to refresh never carries what a read added
+            sent = []
+            with mock.patch.object(server, "map_claude", side_effect=lambda p, i: (sent.append(i), (None, "failed"))[1]):
+                server.write_json(os.path.join(self.data, "ai-kinds.json"), {"kinds": ["run-dev-build", "Bad Kind"]})
+                server._make_map({"title": "Thin", "script": "Text", "created": 1, "session_id": self.CHAT}, "thin", "k",
+                                 previous=server.read_map("thin"))
+            prev = sent[0].split("<previous_map>")[1].split("</previous_map>")[0]
+            self.assertNotIn("Hold / discuss first", prev)
+            for k in ('"owner"', '"thin"', '"prep"', '"fact"', "added_cons"):
+                self.assertNotIn(k, prev)
+            self.assertIn('<ai_kinds>\n["run-dev-build"]\n</ai_kinds>', sent[0])
+        with open(os.path.join(self.maps, "thin.fill.json")) as fh:
+            self.assertEqual(sorted(json.load(fh)), ["a", "b", "c"])
+
+    def test_the_helper_stays_off_when_turned_off(self):
+        self.put("thin", self.thin_map())
+        with mock.patch.object(server.subprocess, "run", side_effect=AssertionError("no model call")):
+            got = self.get_map("thin")[1]
+        q = got["groups"][0]["items"][0]["questions"][0]
+        self.assertEqual((q["thin"], q.get("prep")), (True, None))
 
 
 class MakeMap(unittest.TestCase):

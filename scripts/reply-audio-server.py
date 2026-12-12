@@ -1558,6 +1558,24 @@ MAP_CLOSE_DEFAULT = (("Check it's done", "Verify it, and say what you found"), (
 # Who moves an item: the person, team or agent the reply names for each role ("you" is the reader). The
 # page adds what it knows live (a helper dispatched from the map, answers queued or sent).
 MAP_WHO_ROLES = ("did", "doing", "will", "decides")
+# Who owns an item, worked out on the server so every map, old or new, reads the same way: "ai" (the assistant
+# or its agents do it themselves), "you" (the reader acts or decides) or "others". Only "you" items get a way
+# to close them out: a card for the AI's own work only asks the reader to approve it. An "ai" item offers
+# Stop, and Undo once it is done, instead (MAP_CTL), sent to the chat like any answer.
+MAP_OWNERS = ("ai", "you", "others")
+_WHO_YOU = re.compile(r"you|me|yourself", re.I)  # fullmatch: the reader
+_WHO_AI = re.compile(r"\b(?:ai|claude|assistant|agents?|subagents?|helper(?: agent)?s?|bots?)\b", re.I)
+_GROUP_AI = re.compile(r"\b(?:ai|claude|assistant|agents?)\b", re.I)  # a `go` group named for the AI's work
+MAP_KIND = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")  # fullmatch: a card's kind, e.g. merge-pr-dev
+MAP_KIND_CHARS = 40
+MAP_CTL = "_ctl"
+MAP_CTL_Q = {"id": MAP_CTL, "header": "", "question": "", "multi": False, "options": [
+    {"label": "Stop", "recommended": False, "gist": "Stop this work now and say where it was left", "pros": [], "cons": [], "when": ""},
+    {"label": "Undo", "recommended": False, "gist": "Undo it and say what was undone", "pros": [], "cons": [], "when": ""}]}
+# A full decision card has a way to hold off. One that has none gets this one, marked as the helper's.
+MAP_HOLD = re.compile(r"\b(?:hold|discuss|defer|park|pause|wait)\b", re.I)
+MAP_HOLD_OPTION = {"label": "Hold / discuss first", "recommended": False, "gist": "Don't act yet: talk it through first",
+                   "pros": [], "cons": [], "when": "", "added": True}
 
 
 def _map_who(raw):
@@ -1565,6 +1583,21 @@ def _map_who(raw):
     if not isinstance(raw, dict):
         return {}
     return {k: v for k in MAP_WHO_ROLES if (v := _map_text(raw.get(k), 60))}
+
+
+def _who_owner(name):
+    """The owner a `who` name stands for: the reader, the assistant (or an agent of it), or someone else."""
+    return "you" if _WHO_YOU.fullmatch(name.strip()) else "ai" if _WHO_AI.search(name) else "others"
+
+
+def _map_kind(v):
+    v = _map_text(v, MAP_KIND_CHARS + 1).lower()
+    return v if len(v) <= MAP_KIND_CHARS and MAP_KIND.fullmatch(v) else ""
+
+
+def _by_label(opts):
+    """Options in a neutral order that never puts the lean first: by label, any the helper added last."""
+    return sorted(opts, key=lambda o: (o.get("added") is True, o["label"].casefold(), o["label"]))
 _maps_lock = threading.Lock()
 
 
@@ -1620,14 +1653,20 @@ def _map_questions(v):
             if len(opts) == MAP_MAX_OPTIONS:
                 break
         out.append({"id": qid, "header": _map_text(q.get("header"), 40), "question": text,
-                    "multi": q.get("multi") is True, "options": opts})
+                    "multi": q.get("multi") is True, "options": _by_label(opts)})
+        kind = _map_kind(q.get("kind"))
+        if kind:  # only on questions that have one, as for `who`
+            out[-1]["kind"] = kind
+        if q.get("costly") is True:
+            out[-1]["costly"] = True
     return out
 
 
 def _map_close(v, action, tone):
-    """An item's ways to close it out: up to MAP_MAX_CLOSE, each label unique, or (if the map gives
-    none) take its next step (by its group's tone), check it's done, or drop it. A reference item
-    (tone info: done work, or a system's parts) has none of its own."""
+    """An item's ways to close it out: up to MAP_MAX_CLOSE, each label unique, in a neutral order. A lone
+    way (doing its action) is no choice, so the defaults join it: take its next step (by its group's tone),
+    check it's done, or drop it; with none at all, those three. A reference item (tone info: done work,
+    or a system's parts) has none of its own. Only an item the reader owns is asked for."""
     out, labels = [], set()
     for o in _map_list(v):
         label = _map_text(o.get("label"), 120) if isinstance(o, dict) else ""
@@ -1638,15 +1677,18 @@ def _map_close(v, action, tone):
                         "pros": lines("pros"), "cons": lines("cons"), "when": _map_text(o.get("when"), 300)})
         if len(out) == MAP_MAX_CLOSE:
             break
-    if out or tone not in MAP_CLOSE_FIRST:
-        return out
-    return [{"label": MAP_CLOSE_FIRST[tone], "recommended": True, "gist": action[:300]}] + \
-        [{"label": k, "recommended": False, "gist": g} for k, g in MAP_CLOSE_DEFAULT]
+    if len(out) > 1 or tone not in MAP_CLOSE_FIRST:
+        return _by_label(out) if len(out) > 1 else []
+    if not out:
+        out = [{"label": MAP_CLOSE_FIRST[tone], "recommended": True, "gist": action[:300]}]
+    return _by_label(out + [{"label": k, "recommended": False, "gist": g} for k, g in MAP_CLOSE_DEFAULT if k not in labels])
 
 
 def _close_q(it):
-    return {"id": MAP_CLOSE, "header": "Close it out", "question": "", "multi": False,
-            "options": [dict({"pros": [], "cons": [], "when": ""}, **o) for o in it["close"]]}
+    q = {"id": MAP_CLOSE, "header": "Close it out", "question": "", "multi": False,
+         "options": [dict({"pros": [], "cons": [], "when": ""}, **o) for o in it["close"]]}
+    q.update({k: it[k] for k in ("kind", "costly") if k in it})  # the item's kind is its close-out's
+    return q
 
 
 def _clean_groups(raw, ids, depth):
@@ -1676,13 +1718,17 @@ def _clean_groups(raw, ids, depth):
             who = _map_who(it.get("who"))
             if who:  # only on items that name someone
                 items[-1]["who"] = who
+            kind = _map_kind(it.get("kind"))
+            if kind:  # its close-out's kind
+                items[-1]["kind"] = kind
+            if it.get("costly") is True:
+                items[-1]["costly"] = True
             questions = _map_questions(it.get("questions"))
             if questions:  # only on items that have them, so a map without decisions reads as before
                 items[-1]["questions"] = questions
-            else:  # deciding closes an item with decisions; any other item has ways to close it out
-                close = _map_close(it.get("close"), items[-1]["action"], tone)
-                if close:
-                    items[-1]["close"] = close
+            # deciding closes an item with decisions; any other item the reader owns has ways to close it
+            # out, settled once every item's owner is known (_map_owners)
+            items[-1]["_close"], items[-1]["_tone"], items[-1]["_group"] = it.get("close"), tone, _map_text(g.get("title"), 200)
             inside = it.get("inside")
             if isinstance(inside, dict) and depth < MAP_MAX_DEPTH:
                 parts = _clean_groups(inside.get("groups"), ids, depth + 1)
@@ -1703,6 +1749,65 @@ def _all_items(groups):
                 yield from _all_items(it["inside"]["groups"])
 
 
+def _map_owners(groups, kinds=()):
+    """Set each item's `owner`, and with it what the reader is asked. A question of a kind the reader moved
+    to the AI (ai-kinds.json), unless it is costly, is dropped; only an item the reader owns keeps a way to
+    close it out. The owner is the first of these that holds:
+    - an item with questions: whoever decides them (`who.decides`), else the reader (questions are only
+      written where the reader has a choice, so they are never dropped for want of a name);
+    - whoever is working on it now (`who.doing`);
+    - whoever will do it, decides it or did it, as the reply names them; a close-out of a kind moved to
+      the AI makes it the AI's, unless someone else is named;
+    - its group: the AI's work ("AI doing": tone go, titled for the AI), or the reader's (tone decide);
+    - waiting on an open item: that item's owner, followed along `after` as the page's whoOf does;
+    - else by tone: go (an older map's "Do now") is the reader's; wait, stop and info are others'."""
+    every = {it["id"]: it for it in _all_items(groups)}
+    moved = lambda k, costly: bool(k) and k in kinds and not costly
+    for it in every.values():
+        qs = [q for q in it.get("questions") or [] if not moved(q.get("kind"), q.get("costly"))]
+        if qs:
+            it["questions"] = qs
+        else:
+            it.pop("questions", None)
+    shut = lambda it: bool(MAP_CLOSED_BADGE.fullmatch(it["badge"]))
+
+    def own(it, seen):
+        if "owner" in it:
+            return it["owner"]
+        who = it.get("who") or {}
+        if it.get("questions"):
+            o = _who_owner(who["decides"]) if who.get("decides") else "you"
+        elif who.get("doing"):
+            o = _who_owner(who["doing"])
+        else:
+            named = next((who[k] for k in ("will", "decides", "did") if who.get(k)), "")
+            o = _who_owner(named) if named else None
+            if moved(it.get("kind"), it.get("costly")) and o != "others":
+                o = "ai"
+            if o is None:
+                tone = it["_tone"]
+                dep = next((every[a] for a in it["after"] if not shut(every[a])), None)
+                if tone == "go" and _GROUP_AI.search(it["_group"]):
+                    o = "ai"
+                elif tone == "decide":
+                    o = "you"
+                elif dep is not None and dep["id"] not in seen and not shut(it):
+                    o = own(dep, seen | {it["id"]})
+                else:
+                    o = "you" if tone == "go" else "others"
+        it["owner"] = o
+        return o
+    for it in every.values():
+        own(it, frozenset())
+    for it in every.values():
+        raw, tone = it.pop("_close"), it.pop("_tone")
+        it.pop("_group")
+        if it["owner"] == "you" and not it.get("questions"):
+            close = _map_close(raw, it["action"], tone)
+            if close:
+                it["close"] = close
+
+
 def clean_map(m):
     """The map with only the known fields, each the right type and length; None if it isn't a map.
     An item id counts once (the first) across every layer, and `after` keeps only ids that exist.
@@ -1714,18 +1819,26 @@ def clean_map(m):
     groups = _clean_groups(m["groups"], ids, 1)
     for it in _all_items(groups):
         it["after"] = [a for a in dict.fromkeys(it["after"]) if a in ids and a != it["id"]]
+    _map_owners(groups, ai_kinds())
     chat = m.get("chat")
     return {"title": _map_text(m.get("title"), 200) or "Map", "updated": _map_text(m.get("updated"), 40),
             "summary": _map_text(m.get("summary"), 1000), "groups": groups,
             "chat": chat if isinstance(chat, str) and SESSION_ID.match(chat) else "", "auto": m.get("auto") is True}
 
 
-def read_map(name):
+def read_map(name, todo=None):
+    """The map, cleaned, with what the helper has filled in on its thin cards (_apply_fills). `todo`, a
+    list, gets the thin cards still waiting for the helper."""
     data = _map_bytes(name, ".json")
     try:
-        return clean_map(json.loads(data)) if data is not None else None
+        m = clean_map(json.loads(data)) if data is not None else None
     except (ValueError, RecursionError):  # bad JSON or text, or nested too deep
         return None
+    if m:
+        got = _apply_fills(name, m)
+        if todo is not None:
+            todo.extend(got)
+    return m
 
 
 def _map_ids(m):
@@ -1807,15 +1920,20 @@ def _map_chat(chat):
 
 
 def get_map(name):
-    m = read_map(name)
+    todo = []
+    m = read_map(name, todo)
     if not m:
         return 404, {"error": "Not found."}
     NEXT.saw(m["chat"])  # the page has this map open: its chat's responses are seen
+    start_fills(name, m, todo)  # opening a map is what has its thin cards filled in
     ids = _map_ids(m)
     with _maps_lock:
         m["checked"] = [x for x in _map_checks(name) if x in ids]
         m["answers"] = _public_answers(_map_answers(name, m))
     m["chat"] = _map_chat(m["chat"])
+    prop = cal_proposal()
+    if prop:
+        m["proposal"] = prop
     return 200, m
 
 
@@ -1827,16 +1945,19 @@ def _map_question(m, item_id, qid):
         if it["id"] == item_id:
             if qid == MAP_CLOSE:
                 return _close_q(it) if it.get("close") else None
+            if qid == MAP_CTL:
+                return MAP_CTL_Q if it.get("owner") == "ai" else None
             return MAP_SAY_Q if qid == MAP_SAY else next((q for q in it.get("questions") or [] if q["id"] == qid), None)
     return None
 
 
 def _question_order(m):
-    """Every answerable (item, question) in map order: an item's decisions or its close-out, then its
-    note on an item."""
+    """Every answerable (item, question) in map order: an item's decisions or its close-out, its Stop or
+    Undo (the AI's own work), then its note on an item."""
     return {(it["id"], q["id"]): n for n, (it, q) in enumerate(
         (it, q) for it in _all_items(m["groups"])
-        for q in (it.get("questions") or []) + ([_close_q(it)] if it.get("close") else []) + [MAP_SAY_Q])}
+        for q in (it.get("questions") or []) + ([_close_q(it)] if it.get("close") else [])
+        + ([MAP_CTL_Q] if it.get("owner") == "ai" else []) + [MAP_SAY_Q])}
 
 
 def _map_answers(name, m):
@@ -1860,13 +1981,14 @@ def _map_answers(name, m):
         other, note = _map_text(a.get("other"), MAP_ANSWER_CHARS), _map_text(a.get("note"), MAP_ANSWER_CHARS)
         if a["q"] == MAP_CLOSE and not choice and not other:  # a refresh reworded the pick: keep it, as words
             other = next((_map_text(x, MAP_ANSWER_CHARS) for x in _map_list(a.get("choice")) if isinstance(x, str) and x.strip()), "")
-        if not choice and not other or a["q"] == MAP_SAY and not (choice and other):
+        if not choice and not other or a["q"] == MAP_SAY and not (choice and other) or a["q"] == MAP_CTL and not choice:
             continue
         sent = a.get("sent")
         sent = {"at": sent.get("at"), "rid": sent.get("rid")} \
             if isinstance(sent, dict) and RESP_ID.match(str(sent.get("rid") or "")) else None
         keep[(a["item"], a["q"])] = {"item": a["item"], "q": a["q"], "choice": choice, "other": other, "note": note,
-                                     "at": a.get("at") if isinstance(a.get("at"), (int, float)) else 0, "sent": sent}
+                                     "at": a.get("at") if isinstance(a.get("at"), (int, float)) else 0, "sent": sent,
+                                     "lean": a.get("lean") if a.get("lean") in (True, False) else None}
     return sorted(keep.values(), key=lambda a: order[(a["item"], a["q"])])
 
 
@@ -1916,6 +2038,8 @@ def answer_map(name, req):
                 return 400, {"error": "Pick one kind."}
             if not other:
                 return 400, {"error": "Write something to send."}
+        elif qid == MAP_CTL and (len(choice) != 1 or other):  # Stop or Undo, nothing else
+            return 400, {"error": "Pick Stop or Undo."}
         elif not q["multi"] and (len(choice) > 1 or choice and other):
             return 400, {"error": "Pick one answer."}
         if not choice and not other:
@@ -1926,13 +2050,16 @@ def answer_map(name, req):
         if not clear and prev and (prev["choice"], prev["other"], prev["note"]) == (choice, other, note):
             return 200, {"answers": _public_answers(saved)}  # the same answer again stays as it was, sent or not
         answers = [a for a in saved if a is not prev]
+        lean = _lean_matched(q, choice, other)
         if not clear:  # a changed answer is queued again, even if an earlier one was sent
             answers.append({"item": item_id, "q": qid, "choice": choice, "other": other, "note": note,
-                            "at": time.time(), "sent": None})
+                            "at": time.time(), "sent": None, "lean": lean})
             order = _question_order(m)
             answers.sort(key=lambda a: order[(a["item"], a["q"])])
         _write_answers(name, answers)
         decided = not clear and _map_decided(m, _map_checks(name), answers)
+    if not clear and qid not in (MAP_SAY, MAP_CTL):
+        cal_record(name, item_id, q, lean, lean is True and not other and not note)
     if decided:
         NEXT.poke("answered")  # nothing left to decide on this map: what needs the operator next may have changed
     return 200, {"answers": _public_answers(answers)}
@@ -1953,6 +2080,8 @@ def _answer_lines(n, it, q, a, room=None):
     """One answer as it reads in the chat. `room` shortens the question to fit one message."""
     if q["id"] == MAP_SAY:
         return [f"{n}. {it['title']} — {MAP_SAY_HEAD[a['choice'][0]]}:", f"   {a['other']}"]
+    if q["id"] == MAP_CTL:
+        return [f"{n}. {a['choice'][0]}: {it['title']}"] + ([f"   Note: {a['note']}"] if a["note"] else [])
     if q["id"] == MAP_CLOSE:
         o = next((o for o in q["options"] if a["choice"] and o["label"] == a["choice"][0]), None)
         how = f'{o["label"]} ({o["gist"]})' if o and o["gist"] else o["label"] if o else f'"{a["other"]}"'
@@ -1972,6 +2101,7 @@ MAP_SEND_FOOT_CLOSE = ("Act on these in order. For each close-out, dispatch a su
                        "anything needing my confirmation, ask.")
 MAP_SEND_FOOT_SAY = ("Act on these in order: answer my questions, check what I asked you to verify and say what you "
                      "found; anything needing my confirmation, ask.")
+MAP_SEND_FOOT_CTL = "Stop means stop that work now and say where it was left; Undo means undo it and say what you undid."
 
 
 def map_messages(m, queued):
@@ -1980,10 +2110,14 @@ def map_messages(m, queued):
     items = {it["id"]: it for it in _all_items(m["groups"])}
     total, title = len(queued), m["title"]
     says, closes = sum(a["q"] == MAP_SAY for a in queued), sum(a["q"] == MAP_CLOSE for a in queued)
-    kinds = [k for k, c in (("decisions", total - says - closes), ("close-outs", closes), ("notes", says)) if c]
+    ctls = sum(a["q"] == MAP_CTL for a in queued)
+    kinds = [k for k, c in (("decisions", total - says - closes - ctls), ("close-outs", closes), ("stop or undo requests", ctls),
+                            ("notes", says)) if c]
     kinds = kinds or ["decisions"]
     what = (", ".join(kinds[:-1]) + " and " + kinds[-1] if len(kinds) > 1 else kinds[0]).capitalize()
     foot = MAP_SEND_FOOT_CLOSE if closes else MAP_SEND_FOOT_SAY if says else MAP_SEND_FOOT
+    if ctls:
+        foot = MAP_SEND_FOOT_CTL if ctls == total else foot + " " + MAP_SEND_FOOT_CTL
     head = lambda a, b, k, kk: f'{what} from the map "{title}" ({total}):' if kk == 1 \
         else f'{what} {a}–{b} of {total} from the map "{title}" (part {k} of {kk}):'
     width = lambda lines: len(clean_response("\n".join(lines)))
@@ -2324,6 +2458,7 @@ def _make_map(e, name, key, previous=None, auto=False, chat=None):
             parts.append(f"<questions>\n{json.dumps(questions, ensure_ascii=False)}\n</questions>")
         if previous:
             prev = json.loads(json.dumps({k: previous[k] for k in ("title", "summary", "groups")}))
+            _strip_derived(prev["groups"])
             with _maps_lock:  # what is ticked or badged finished goes with it, so the model keeps it done; an item
                 # closed only by its answers or its parts isn't flagged, so clearing one still opens it again
                 shut = set(_map_checks(name)) | {it["id"] for it in _all_items(previous["groups"])
@@ -2332,6 +2467,9 @@ def _make_map(e, name, key, previous=None, auto=False, chat=None):
                 if it["id"] in shut:
                     it["done"] = True
             parts.append(f"<previous_map>\n{json.dumps(prev, ensure_ascii=False)}\n</previous_map>")
+        moved = ai_kinds()
+        if moved:
+            parts.append(f"<ai_kinds>\n{json.dumps(moved)}\n</ai_kinds>")
         out, why = map_claude(prompt, f"<{tag}>\n" + "\n".join(parts) + f"\n</{tag}>")
         if out is None:
             return 504 if why == "timeout" else 502, {
@@ -2688,6 +2826,324 @@ def learn_map(name, item_id, again=False):
     finally:
         with _learning_lock:
             _learning.discard(key)
+
+
+# Only full cards reach the reader. A decision card is thin when it has fewer than 2 options, an option
+# with no cons, or no way to hold off. A thin card gets a way to hold off at once ("Hold / discuss first",
+# when there is room for it), and, when options or cons are missing, a helper fills it in: the Learn more
+# sandbox (_learn_claude: read-only, the chat's own folder, nothing at all for ~ or above) with
+# fill-prompt.txt, which adds the missing cons and the one fact the choice turns on, and invents nothing
+# (an empty con stays empty). It runs when a map holding the card is opened (GET /api/map), FILL_MAX at
+# once across all maps (a card past the cap waits for the page's next look), and the answer is kept
+# in <name>.fill.json by the card's signature, so a card the map's refresh rewords is filled afresh.
+# Until then the card says it is being prepared, and its options can be picked as they are.
+# What the helper added is marked: `added` on an option, `added_cons` beside an option's own cons, `fact`
+# on the question. REPLIES_CARD_FILL=0 turns the helper off (thin cards still get the hold option).
+FILL_PROMPT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fill-prompt.txt")
+FILL_ON = os.environ.get("REPLIES_CARD_FILL", "") != "0"
+FILL_MAX = 2
+FILL_RETRY = 900  # a fill that failed is tried again on a look this long after
+FILL_MAX_SAVED = 40  # cards kept per map
+FILL_DERIVED = ("owner", "thin", "prep", "fact")  # what a read adds to a map, kept out of the model's <previous_map>
+_filling = set()
+_filling_lock = threading.Lock()
+
+
+def _thin(q):
+    """(the helper is needed: fewer than 2 options or one without cons, there is no way to hold off)."""
+    real = [o for o in q["options"] if not o.get("added")]
+    return (len(real) < 2 or any(not o["cons"] for o in real),
+            not any(MAP_HOLD.search(o["label"]) for o in real))
+
+
+def _fill_sig(it, q):
+    core = [it["title"], q["header"], q["question"],
+            [[o["label"], o["gist"], o["pros"], o["cons"], o["when"]] for o in q["options"] if not o.get("added")]]
+    return hashlib.sha256(json.dumps(core, ensure_ascii=False).encode()).hexdigest()[:20]
+
+
+def _fill_saved(name):
+    """{item id: {question id: {"sig", "at", "fill"} or {"sig", "failed"}}}. Read without _maps_lock: it is
+    written in one replace, and read_map, which reads it, is called with the lock held."""
+    data = _map_bytes(name, ".fill.json")
+    try:
+        got = json.loads(data) if data is not None else {}
+    except (ValueError, RecursionError):
+        got = {}
+    return got if isinstance(got, dict) else {}
+
+
+def clean_fill(raw, missing):
+    """The helper's answer: the fact (or "") and cons only for options in `missing` (those without any),
+    each at most 3; None if it isn't an answer at all."""
+    if not isinstance(raw, dict):
+        return None
+    cons = []
+    for x in _map_list(raw.get("cons"))[:MAP_MAX_OPTIONS * 2]:
+        label = _map_text(x.get("label"), 120) if isinstance(x, dict) else ""
+        lines = [t for t in (_map_text(c, 200) for c in _map_list(x.get("cons"))[:3]) if t] if label else []
+        if label in missing and lines and all(c["label"] != label for c in cons):
+            cons.append({"label": label, "cons": lines})
+    return {"fact": _map_text(raw.get("fact"), 300), "cons": cons}
+
+
+def _apply_fills(name, m):
+    """Mark each thin card (`thin`) and fill in what is known: the hold option, then the helper's cons and
+    fact once it has them. `prep` says where the helper is: ready, preparing (running or waiting for a
+    slot), failed (tried again after FILL_RETRY). Returns the cards still to fill:
+    [(item id, question id, signature, the question as the map has it)]."""
+    saved, todo = None, []
+    for it in _all_items(m["groups"]):
+        for q in it.get("questions") or []:
+            helper, nohold = _thin(q)
+            if not (helper or nohold):
+                continue
+            q["thin"] = True
+            sig, orig = _fill_sig(it, q), json.loads(json.dumps(q))
+            if nohold and len(q["options"]) < MAP_MAX_OPTIONS:
+                q["options"].append(dict(MAP_HOLD_OPTION))
+            if not helper:
+                q["prep"] = "ready"
+                continue
+            saved = _fill_saved(name) if saved is None else saved
+            got = (saved.get(it["id"]) or {}) if isinstance(saved.get(it["id"]), dict) else {}
+            got = got.get(q["id"]) if isinstance(got.get(q["id"]), dict) and got[q["id"]].get("sig") == sig else {}
+            missing = {o["label"] for o in q["options"] if not o["cons"] and not o.get("added")}
+            fill = clean_fill(got.get("fill"), missing)
+            if fill is not None:
+                added = {c["label"]: c["cons"] for c in fill["cons"]}
+                for o in q["options"]:
+                    if o["label"] in added:
+                        o["added_cons"] = added[o["label"]]
+                if fill["fact"]:
+                    q["fact"] = fill["fact"]
+                q["prep"] = "ready"
+                continue
+            failed = got.get("failed")
+            if type(failed) in (int, float) and time.time() - failed < FILL_RETRY \
+                    and f"{name}/{it['id']}/{q['id']}" not in _filling:
+                q["prep"] = "failed"
+            elif FILL_ON:
+                q["prep"] = "preparing"
+                todo.append((it["id"], q["id"], sig, orig))
+    return todo
+
+
+def start_fills(name, m, todo):
+    """Start the helper on the thin cards `todo` (from read_map), as many as there are free slots."""
+    if not FILL_ON:
+        return
+    for item_id, qid, sig, q in todo:
+        key = f"{name}/{item_id}/{qid}"
+        with _filling_lock:
+            if key in _filling:
+                continue
+            if len(_filling) >= FILL_MAX:
+                return
+            _filling.add(key)
+        threading.Thread(target=_fill_run, args=(name, item_id, q, sig, _learn_card(m, item_id), key), daemon=True).start()
+
+
+def _fill_run(name, item_id, q, sig, card, key):
+    """One card, filled in by the helper and saved, or saved as failed, by its signature."""
+    try:
+        m = read_map(name)
+        if not m:
+            return
+        missing = [o["label"] for o in q["options"] if not o["cons"] and not o.get("added")]
+        fill = None
+        try:
+            with open(FILL_PROMPT_FILE, encoding="utf-8") as fh:
+                prompt = fh.read()
+        except OSError:
+            prompt = ""
+        if prompt:
+            folder = _learn_folder(m.get("chat"))
+            real = [{k: o[k] for k in ("label", "gist", "pros", "cons", "when")} for o in q["options"] if not o.get("added")]
+            parts = [f"<map>\n{json.dumps({'title': m['title'], 'summary': m['summary']}, ensure_ascii=False)}\n</map>",
+                     f"<card>\n{json.dumps(card or {}, ensure_ascii=False)}\n</card>",
+                     f"<question>\n{json.dumps({'question': q['question'], 'options': real}, ensure_ascii=False)}\n</question>",
+                     f"<missing_cons>\n{json.dumps(missing, ensure_ascii=False)}\n</missing_cons>"]
+            text = _map_reply(name, m)
+            if text:
+                parts.append(f"<reply>\n{text}\n</reply>")
+            parts.append(f"<project>{folder}</project>" if folder else "<project>none: use the card and reply only</project>")
+            out, _ = _learn_claude(prompt, "\n".join(parts), folder)
+            fill = clean_fill(_map_from_model(out), set(missing)) if out is not None else None
+        now = time.time()
+        entry = {"sig": sig, "at": now, "fill": fill} if fill is not None else {"sig": sig, "at": now, "failed": now}
+        os.makedirs(MAPS_DIR, exist_ok=True)
+        with _maps_lock:
+            ids, saved = _map_ids(read_map(name) or {"groups": []}), _fill_saved(name)
+            flat = [(i, x, e) for i, qs in saved.items() if i in ids and isinstance(qs, dict)
+                    for x, e in qs.items() if isinstance(e, dict) and (i, x) != (item_id, q["id"])]
+            flat.sort(key=lambda r: r[2].get("at") if type(r[2].get("at")) in (int, float) else 0, reverse=True)
+            out = {}
+            for i, x, e in flat[:FILL_MAX_SAVED - 1] + [(item_id, q["id"], entry)]:
+                out.setdefault(i, {})[x] = e
+            write_json(os.path.join(MAPS_DIR, name + ".fill.json"), out)
+    finally:
+        with _filling_lock:
+            _filling.discard(key)
+
+
+def _strip_derived(groups):
+    """A map as it is written, without what a read adds to it (owners, the helper's fills)."""
+    for it in _all_items(groups):
+        for k in FILL_DERIVED:
+            it.pop(k, None)
+        for q in it.get("questions") or []:
+            for k in FILL_DERIVED:
+                q.pop(k, None)
+            q["options"] = [o for o in q["options"] if not o.get("added")]
+            for o in q["options"]:
+                o.pop("added_cons", None)
+    return groups
+
+
+# Agree rate (D1+D6). Each answer to a question or close-out that has a `kind` adds a record to
+# <data folder>/calibration.json: {kind, matched_lean, unchanged, costly, card, at}. One record per card: the
+# first pick counts, made before Claude's pick was shown; changing it later can only take back "unchanged"
+# (picked the lean, with no words of your own and no note). When a kind that was never costly has
+# CAL_STREAK unchanged picks in a row, the map page proposes, at most once every CAL_EVERY, moving it to the
+# AI. Move it adds the kind to <data folder>/ai-kinds.json, which the map prompt is given and the server
+# applies (_map_owners); Keep asking starts its count over; Hold asks again after CAL_EVERY at the earliest.
+CAL_FILE = "calibration.json"
+AI_KINDS_FILE = "ai-kinds.json"
+CAL_MAX = 500  # records kept, newest
+CAL_STREAK = 10
+CAL_EVERY = 7 * 86400
+CAL_CHOICES = {"Move it": "move", "Keep asking": "keep", "Hold": "hold"}
+_cal_lock = threading.Lock()
+
+
+def _data_path(name):
+    """A file in the data folder, beside maps/ (MAPS_DIR moves with it in tests)."""
+    return os.path.join(os.path.dirname(MAPS_DIR), name)
+
+
+def ai_kinds():
+    """The kinds the reader has moved to the AI."""
+    got = load(_data_path(AI_KINDS_FILE))
+    kinds = got.get("kinds") if isinstance(got, dict) else None
+    return [k for k in dict.fromkeys(kinds) if isinstance(k, str) and _map_kind(k) == k][:500] if isinstance(kinds, list) else []
+
+
+def _lean_matched(q, choice, other):
+    """Whether a pick is Claude's: True or False, or None when the card has no lean."""
+    recs = [o["label"] for o in q["options"] if o.get("recommended")]
+    if not recs or q["id"] in (MAP_SAY, MAP_CTL):
+        return None
+    return bool(choice) and set(choice) == set(recs)
+
+
+def _cal_state():
+    st = load(_data_path(CAL_FILE))
+    st = st if isinstance(st, dict) else {}
+    recs = [r for r in _map_list(st.get("records")) if isinstance(r, dict) and isinstance(r.get("kind"), str)
+            and isinstance(r.get("card"), str) and type(r.get("at")) in (int, float)]
+    p = st.get("proposal")
+    answered = st.get("answered") if isinstance(st.get("answered"), dict) else {}
+    return {"records": recs, "proposal": p if isinstance(p, dict) and isinstance(p.get("kind"), str) else None,
+            "last": st.get("last") if type(st.get("last")) in (int, float) else 0,
+            "answered": {k: v for k, v in answered.items() if isinstance(v, dict) and type(v.get("at")) in (int, float)}}
+
+
+def _cal_write(st):
+    os.makedirs(os.path.dirname(_data_path(CAL_FILE)), exist_ok=True)
+    st["records"] = st["records"][-CAL_MAX:]
+    write_json(_data_path(CAL_FILE), st)
+
+
+def cal_record(name, item_id, q, lean, unchanged):
+    """Count one answer towards its kind's agree rate (a card without a kind isn't counted)."""
+    kind = q.get("kind") or ""
+    if not kind:
+        return
+    card = hashlib.sha256(f"{name}\n{item_id}\n{q['id']}".encode()).hexdigest()[:16]
+    with _cal_lock:
+        st = _cal_state()
+        prev = next((r for r in st["records"] if r["card"] == card), None)
+        if prev:
+            prev["unchanged"] = prev.get("unchanged") is True and unchanged
+            prev["costly"] = prev.get("costly") is True or q.get("costly") is True
+        else:
+            st["records"].append({"kind": kind, "matched_lean": lean, "unchanged": unchanged,
+                                  "costly": q.get("costly") is True, "card": card, "at": time.time()})
+        _cal_write(st)
+
+
+def _cal_candidate(st, moved):
+    """The kind to propose, or None: never costly, not moved yet, CAL_STREAK unchanged picks in a row at the
+    end (counted from its last Keep asking), the longest such run first."""
+    by, best = {}, None
+    for r in sorted(st["records"], key=lambda r: r["at"]):
+        by.setdefault(r["kind"], []).append(r)
+    for kind, rs in sorted(by.items()):
+        if kind in moved or any(r.get("costly") is True for r in rs):
+            continue
+        said = st["answered"].get(kind) or {}
+        if said.get("choice") == "keep":
+            rs = [r for r in rs if r["at"] > said["at"]]
+        run = 0
+        for r in reversed(rs):
+            if r.get("unchanged") is not True:
+                break
+            run += 1
+        if run >= CAL_STREAK and (best is None or run > best[0]):
+            best = (run, kind)
+    return best[1] if best else None
+
+
+def _public_proposal(p):
+    kind = p["kind"]
+    return {"kind": kind, "question": f"Move “{kind}” to the AI?",
+            "body": f"You picked Claude’s choice, unchanged, on the last {CAL_STREAK} or more “{kind}” cards. "
+                    "Moved, the AI does these itself and tells you after, instead of asking first.",
+            "options": [  # a neutral order, by label, as on every card
+                {"label": "Hold", "gist": "Decide later", "pros": ["Nothing changes now"],
+                 "cons": ["It asks again in a week at the earliest"]},
+                {"label": "Keep asking", "gist": "These stay your call", "pros": ["You still see each one before it happens"],
+                 "cons": ["The clicks go on", "Its count starts over"]},
+                {"label": "Move it", "gist": "The AI does these itself and reports back",
+                 "pros": ["No more cards of this kind"],
+                 "cons": ["You see each one only after it is done", "A wrong call is caught later, not before"]}]}
+
+
+def cal_proposal(now=None):
+    """The open proposal for the page, making one when one is due: at most one every CAL_EVERY."""
+    now = time.time() if now is None else now
+    with _cal_lock:
+        st = _cal_state()
+        p = st["proposal"]
+        if p is None:
+            if now - st["last"] < CAL_EVERY:
+                return None
+            kind = _cal_candidate(st, set(ai_kinds()))
+            if not kind:
+                return None
+            p = st["proposal"] = {"kind": kind, "at": now}
+            st["last"] = now
+            _cal_write(st)
+        return _public_proposal(p)
+
+
+def answer_proposal(req):
+    """{kind, choice}: Move it, Keep asking or Hold, for the open proposal."""
+    kind, choice = req.get("kind"), req.get("choice")
+    if not isinstance(kind, str) or choice not in CAL_CHOICES:
+        return 400, {"error": "Bad request."}
+    with _cal_lock:
+        st = _cal_state()
+        if not st["proposal"] or st["proposal"]["kind"] != kind:
+            return 409, {"error": "That proposal is no longer open."}
+        if CAL_CHOICES[choice] == "move":
+            kinds = ai_kinds()
+            write_json(_data_path(AI_KINDS_FILE), {"kinds": kinds + [kind] if kind not in kinds else kinds})
+        st["answered"][kind] = {"choice": CAL_CHOICES[choice], "at": time.time()}
+        st["proposal"] = None
+        _cal_write(st)
+    return 200, {"kinds": ai_kinds()}
 
 
 def chat_map(sid):
@@ -4568,7 +5024,7 @@ class Handler(BaseHTTPRequestHandler):
             code, out = self._stt(body)
         elif path in ("/api/respond", "/api/respond/cancel", "/api/respond/retry", "/api/heard", "/api/marks",
                       "/api/newchat", "/api/fs", "/api/style", "/api/voice", "/api/automap", "/api/brief/check", "/api/map/check",
-                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/next", "/api/map/chat",
+                      "/api/map/answer", "/api/map/send", "/api/map/make", "/api/map/learn", "/api/proposal", "/api/next", "/api/map/chat",
                       "/api/play", "/api/play/claim", "/api/play/result", "/api/voice/now") \
                 or path in TODO_POSTS:
             try:
@@ -4596,6 +5052,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, out = send_map(req.get("name"))
             elif path == "/api/map/learn":
                 code, out = learn_map(req.get("name"), req.get("id"), req.get("again", False))
+            elif path == "/api/proposal":
+                code, out = answer_proposal(req)
             elif path == "/api/map/make":
                 code, out = make_map(req.get("entry"), req.get("remake", False))
             elif path == "/api/next":
