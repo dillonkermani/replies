@@ -300,7 +300,8 @@ def brain_maps():
     q = lambda qid, text: {"id": qid, "header": "", "question": text, "options": [{"label": "Yes"}, {"label": "No"}]}
     porch = {"title": "Porch lights", "updated": "2099-01-02T09:00:00Z", "chat": brain_sid("b1"), "summary": "Two calls left.", "groups": [
         {"id": "d", "title": "Needs you", "tone": "decide", "items": [
-            {"id": "bulb", "title": "Pick a bulb", "action": "Warm or cool", "questions": [q("q", "Warm light?")],
+            {"id": "bulb", "title": "Pick a bulb", "action": "Warm or cool", "questions": [{"id": "q", "question": "Which light?", "options": [
+                {"label": "Warm", "recommended": True, "gist": "Softer at night", "cons": ["Dimmer"]}, {"label": "Cool", "gist": "Brighter", "cons": ["Harsh"]}]}],
              "links": [{"label": "PR 12", "url": BRAIN_PR}]},
             {"id": "timer", "title": "Timer or sensor", "questions": [q("q", "A motion sensor?")]}]},
         {"id": "g", "title": "AI doing", "tone": "go", "items": [{"id": "wire", "title": "Run the wire", "who": {"doing": "a helper"}}]},
@@ -3059,7 +3060,7 @@ class BrainEndToEnd(unittest.TestCase):
                 fh.write("#!/bin/sh\n" + script)
             os.chmod(os.path.join(fake, tool), 0o755)
         cls.port = free_pair()
-        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0",
+        env = dict(os.environ, HOME=home, REPLIES_HOME=data, REPLIES_REQUIRE_KEY="0", REPLIES_NEXT_MODEL="0", REPLIES_CARD_FILL="0",
                    PATH=fake + os.pathsep + os.environ.get("PATH", ""))
         cls.log = open(os.path.join(cls.tmp, "server.log"), "w")
         cls.proc = subprocess.Popen([sys.executable, "-I", SERVER, str(cls.port)], env=env, stdout=cls.log, stderr=cls.log)
@@ -3238,6 +3239,45 @@ class BrainEndToEnd(unittest.TestCase):
         else:
             self.check_frames(st, floor_ok=False)  # a phone is held to 60 fps even at its lowest resolution
             self.check_input(st)
+        self.assertEqual(self.errors, [])
+
+    def test_a_chat_opened_from_the_ring_asks_only_what_you_decide(self):
+        """A chat's map opened from the ring is the same map as anywhere: a "Needs you" card keeps Claude's pick
+        hidden until you choose, and the AI's own work has Stop, not a card to approve."""
+        page = self.phone("/#brain")
+        wait_js(page, "__dive.brain().on&&__dive.brain().rows.length>0", 8000)
+        self.settle(page)
+        self.tap_chat(page, "b1b1b1b1")
+        self.settle(page)
+        self.assertTrue(page.is_hidden(".dv-prop"), "nothing over the ring")
+        page.tap(".dv-gcl .dv-bo")
+        wait_js(page, "!__dive.brain().on&&__dive.map().name==='chat-b1b1b1b1'", 5000)
+        self.settle(page)
+        self.assertEqual([g["title"] for g in page.evaluate("__dive.map().groups")], ["Needs you", "AI doing", "Done, for reference"])
+
+        def open_item(ref):
+            page.keyboard.press("KeyO")
+            self.settle(page)
+            r = page.evaluate(f"__dive.rect({json.dumps(ref)})")
+            self.assertIsNotNone(r, ref)
+            page.touchscreen.tap(r["x"] + r["w"] / 2, r["y"] + r["h"] / 2)
+        open_item("bulb")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mq")
+        self.assertTrue(page.is_hidden(".dv-mctl"), "a decision of yours has no Stop")
+        self.assertEqual(page.locator(".dv-mq .dv-mqb .l").all_inner_texts()[:2], ["Cool", "Warm"], "a neutral order, never the lean first")
+        lean = page.inner_text(".dv-mq .dv-mqlean")
+        self.assertIn("shows once you choose", lean)
+        self.assertNotIn("Warm", lean, "Claude's pick stays hidden until you choose")
+        page.tap(".dv-mq .dv-mqb >> nth=0")
+        wait_js(page, "document.querySelector('.dv-mq .dv-mqlean').textContent.includes('Claude’s pick: Warm')", 3000)
+        page.keyboard.press("Escape")
+        open_item("wire")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mctl:not([hidden])")
+        self.assertEqual(page.inner_text(".dv-mctlb"), "Stop")
+        self.assertEqual(page.locator(".dv-mp .dv-mclose").count(), 0, "no close-out card on the AI's own work")
+        self.assertEqual(page.locator(".dv-mp .dv-mq").count(), 0)
+        self.big(page, ".dv-mctlb")
+        self.assertTrue(page.is_hidden(".dv-prop"))
         self.assertEqual(self.errors, [])
 
     def test_old_and_new_links_open_where_they_point(self):
