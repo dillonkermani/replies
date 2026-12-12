@@ -1520,6 +1520,91 @@ class DiveEndToEnd(unittest.TestCase):
         self.assertEqual(self.errors, [])
         ctx.close()
 
+    def test_a_question_of_a_moved_kind_reaches_the_chat_as_the_ai_pick_once_with_stop_or_undo(self):
+        """A kind of question the reader moved to the AI has no card: the AI's own pick goes to the chat once,
+        and the item says so, with Stop or Undo. Reloading never sends it again."""
+        name, maps = "ai-picks", os.path.join(self.data, "maps")
+        kinds = os.path.join(self.data, "ai-kinds.json")
+        with open(kinds, "w") as fh:
+            json.dump({"kinds": ["pick-paint-finish"]}, fh)
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Hall", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                    {"id": "paint", "title": "Paint the hall", "questions": [{"id": "q", "question": "Which finish?", "kind": "pick-paint-finish",
+                     "options": [{"label": "Matt", "recommended": True, "cons": ["Marks"]}, {"label": "Gloss", "cons": ["Shows dents"]}]}]}]}]}, fh)
+        before = {n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n}
+        mine = lambda: sorted(n for n in os.listdir(os.path.join(self.data, "r")) if ".resp-" in n and n not in before)
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".checks.json", ".answers.json", ".auto.json")] + [kinds]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+            for n in mine():
+                os.remove(os.path.join(self.data, "r", n))
+        self.addCleanup(cleanup)
+        ctx, page = self.map_page(f"/#map={name}")
+        self.assertEqual(len(mine()), 1, "sent when the map is opened")
+        with open(os.path.join(self.data, "r", mine()[0])) as fh:
+            r = json.load(fh)
+        self.assertEqual(r["session_id"], SID)
+        self.assertIn("Your own pick: Matt", r["text"])
+        self.click_ref(page, "paint")
+        page.wait_for_selector(".dv-mp:not([hidden]) .dv-mctl:not([hidden])")
+        self.assertEqual(page.locator(".dv-mp .dv-mq").count(), 0, "no card for the reader")
+        self.assertIn("answered it itself", page.inner_text(".dv-mp"))
+        self.assertNotIn("nothing to approve", page.inner_text(".dv-mp"))
+        self.assertIn("“Which finish?”: Matt (sent to the chat)", page.inner_text(".dv-mctlt"))
+        self.assertEqual(page.inner_text(".dv-mctlb"), "Stop")
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(len(mine()), 1, "never sent again on a reload or a poll")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
+    def test_learn_more_shows_claude_pick_only_once_every_question_on_the_card_is_answered(self):
+        """Learn more's pick names one option of one question; it stays hidden until each question on the card
+        has the reader's own answer, not just the first."""
+        name, maps = "learn-two", os.path.join(self.data, "maps")
+        learns = os.path.join(self.fake, "claude.learns")
+
+        def cleanup():
+            for f in [os.path.join(maps, name + x) for x in (".json", ".learn.json", ".answers.json")] + [learns]:
+                try:
+                    os.remove(f)
+                except FileNotFoundError:
+                    pass
+        cleanup()
+        self.addCleanup(cleanup)
+        opt = lambda label, rec=False: {"label": label, "recommended": rec, "cons": ["Some cost"]}
+        with open(os.path.join(maps, name + ".json"), "w") as fh:
+            json.dump({"title": "Release train", "updated": "2099-01-02T09:00:00Z", "chat": SID, "groups": [
+                {"id": "you", "title": "Needs you", "tone": "decide", "items": [
+                    {"id": "notes", "title": "Write release notes", "questions": [
+                        {"id": "who", "question": "Who writes them?", "options": [opt("Draft them now", True), opt("Hand to Sam"), opt("Hold off")]},
+                        {"id": "when", "question": "When?", "options": [opt("Monday", True), opt("Friday"), opt("Hold off")]}]}]}]}, fh)
+
+        def answer(q, label):
+            req = urllib.request.Request(f"{self.base}/api/map/answer", method="POST", headers={"Content-Type": "application/json", "X-Replies": "1"},
+                                         data=json.dumps({"name": name, "item": "notes", "q": q, "choice": [label]}).encode())
+            urllib.request.urlopen(req).close()
+
+        def pick_text():
+            self.click_ref(page, "notes")
+            page.click(".dv-mp:not([hidden]) .dv-mlb")
+            page.wait_for_selector(".dv-mlo:not([hidden]) .dv-mlpk", timeout=15000)
+            return page.inner_text(".dv-mlpk")
+        answer("who", "Hand to Sam")
+        ctx, page = self.map_page(f"/#map={name}")
+        self.assertIn("Shown once you have chosen on every question", pick_text(), "one answer of two is not enough")
+        answer("when", "Friday")
+        page.reload()
+        self.wait_map(page)
+        self.assertEqual(pick_text(), "Draft them now: the train is merged.")
+        self.assertEqual(self.errors, [])
+        ctx.close()
+
     def test_the_ai_own_work_has_stop_not_a_card_and_claude_pick_shows_after_you_choose(self):
         """An item the AI does itself has no card to approve, only Stop, sent to the chat at once. A decision's
         options come in a neutral order, a thin one gains a way to hold off marked as the helper's, and

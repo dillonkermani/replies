@@ -2763,9 +2763,11 @@ class DecideNotApprove(unittest.TestCase):
         self.assertNotIn("proposal", self.get_map("runs")[1])
         got = self.get_map("runs")[1]["groups"][0]["items"]
         self.assertEqual({(it["owner"], "close" in it) for it in got}, {("ai", False)}, "a moved kind is the AI's own work")
-        q = {"id": "q", "question": "Build now?", "options": [{"label": "Yes"}, {"label": "No"}]}
+        q = {"id": "q", "question": "Build now?", "options": [{"label": "Yes", "recommended": True}, {"label": "No"}]}
         self.put("mix", {"title": "Mix", "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
             {"id": "a", "title": "Moved kind", "questions": [dict(q, kind="run-dev-build")]},
+            {"id": "e", "title": "Moved kind, no pick of its own", "questions": [
+                dict(q, kind="run-dev-build", options=[{"label": "Yes"}, {"label": "No"}])]},
             {"id": "b", "title": "Moved kind, costly this time", "questions": [dict(q, kind="run-dev-build", costly=True)]},
             {"id": "c", "title": "Costly item, moved question", "kind": "ship-it", "costly": True,
              "questions": [dict(q, kind="run-dev-build")]}]},
@@ -2779,6 +2781,9 @@ class DecideNotApprove(unittest.TestCase):
         self.assertEqual((got["a"]["owner"], "close" in got["a"]), ("ai", False),
                          "an item whose questions all moved is the AI's work, not a close-out for the reader")
         self.assertIn("questions", got["b"], "a costly card is always asked")
+        self.assertEqual((got["e"]["owner"], "auto" in got["e"]), ("you", False),
+                         "with no recommended option the AI has no pick to give: the reader is asked")
+        self.assertEqual(got["d"]["auto"][0]["id"], "q", "a parked item's moved question is answered by the AI too")
         # the next kind to qualify waits for the week to pass
         self.put("tests", self.kinds_map(10, "run-unit-tests"))
         for k in range(10):
@@ -2790,7 +2795,10 @@ class DecideNotApprove(unittest.TestCase):
         self.assertIsNone(server.cal_proposal(week + server.CAL_EVERY + 1), "Keep asking starts its count over")
 
     def test_a_kind_named_for_costly_work_is_never_proposed_even_unflagged(self):
-        for kind in ("deploy-prod", "send-customer-email", "pay-invoice", "merge-pr-master"):
+        for kind in ("deploy-prod", "send-customer-email", "pay-invoice", "merge-pr-master",
+                     "force-push-branch", "git-reset-hard", "drop-table", "delete-rows", "reset-data",
+                     "approve-pr", "merge-to-test", "merge-into-master", "notify-team", "message-reviewer", "ping-owner",
+                     "slack-update", "deploy-dev", "rollout-service", "migrate-db"):
             self.assertTrue(server.CAL_COSTLY_KIND.search(kind), kind)
         for kind in ("run-dev-build", "run-unit-tests", "merge-pr-dev"):
             self.assertFalse(server.CAL_COSTLY_KIND.search(kind), kind)
@@ -2804,6 +2812,120 @@ class DecideNotApprove(unittest.TestCase):
         for k in range(11):
             self.answer({"item": f"i{k}", "q": "_close", "choice": ["Skip it" if k == 5 else "Do it"]}, name="runs")
         self.assertIsNone(server.cal_proposal(), "five unchanged after the change")
+
+    def moved_map(self):
+        q = lambda kind, opts, **kw: dict({"id": "q", "header": "Paint", "question": "Which paint?", "kind": kind, "options": opts}, **kw)
+        both = [{"label": "Matt", "recommended": True, "cons": ["Marks"]}, {"label": "Gloss", "cons": ["Shows dents"]}]
+        return {"title": "Hall", "chat": self.CHAT, "groups": [{"id": "g", "title": "Needs you", "tone": "decide", "items": [
+            {"id": "paint", "title": "Paint the hall", "questions": [q("pick-paint", both)]},
+            {"id": "nopick", "title": "Paint the stairs", "questions": [q("pick-paint", [dict(o, recommended=False) for o in both])]},
+            {"id": "dear", "title": "Paint the door", "questions": [q("pick-paint", both, costly=True)]},
+            {"id": "sams", "title": "Paint Sam's room", "who": {"decides": "Sam"}, "questions": [q("pick-paint", both)]}]}]}
+
+    def test_a_question_of_a_moved_kind_is_answered_by_the_ai_with_its_own_pick_once(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        with self.fake_queue():
+            got = self.get_map("hall")[1]
+        items = {it["id"]: it for it in got["groups"][0]["items"]}
+        self.assertEqual((items["paint"]["owner"], "questions" in items["paint"], [q["id"] for q in items["paint"]["auto"]]),
+                         ("ai", False, ["q"]), "the AI's own work now, with no card for the reader")
+        for kept in ("nopick", "dear", "sams"):  # no pick of its own, costly, or someone else's to decide
+            self.assertIn("questions", items[kept], kept)
+            self.assertNotIn("auto", items[kept], kept)
+        self.assertEqual(len(self.sent), 1, "sent at once, through the same path as the reader's answers")
+        self.assertEqual(self.sent[0][1:], ("\n".join([
+            'Your own picks from the map "Hall" (1):', "1. Paint the hall — Paint: Which paint?", "   Your own pick: Matt",
+            server.MAP_SEND_FOOT_AI]), self.CHAT))
+        self.assertEqual([(a["item"], a["choice"], a.get("by"), bool(a["sent"])) for a in got["answers"]],
+                         [("paint", ["Matt"], "ai", True)])
+        with self.fake_queue():
+            for _ in range(3):  # polls
+                self.get_map("hall")
+            self.put("hall", self.moved_map())  # a refresh of the same map
+            self.get_map("hall")
+            os.remove(os.path.join(self.maps, "hall.answers.json"))  # a refresh that dropped it, then brought it back
+            again = self.get_map("hall")[1]
+        self.assertEqual(len(self.sent), 1, "once per question: never again on a poll or a refresh")
+        self.assertEqual(again["answers"], [], "nothing queued again either")
+        self.assertEqual(self.answer({"item": "paint", "q": "q", "choice": ["Gloss"]}, name="hall")[0], 409,
+                         "the reader doesn't answer it over the AI: Stop or Undo is the way back")
+        self.assertEqual(self.answer({"item": "paint", "q": "_ctl", "choice": ["Undo"]}, name="hall")[0], 200)
+        with open(os.path.join(self.data, "calibration.json")) as fh:
+            recs = json.load(fh)["records"]
+        self.assertEqual([(r["kind"], r.get("by"), r["unchanged"]) for r in recs], [("pick-paint", "ai", False)])
+        st = server._cal_state()
+        st["records"] = [dict(recs[0], card=f"c{k}", at=k + 1) for k in range(server.CAL_STREAK + 2)]
+        self.assertIsNone(server._cal_candidate(st, set()), "the AI's own answers never count towards a run")
+
+    def test_an_answer_the_ai_could_not_send_stays_queued_and_goes_once_on_the_next_look(self):
+        with open(os.path.join(self.data, "ai-kinds.json"), "w") as fh:
+            json.dump({"kinds": ["pick-paint"]}, fh)
+        self.put("hall", self.moved_map())
+        with self.fake_queue(fail_after=0):
+            got = self.get_map("hall")[1]
+        self.assertEqual([(a["item"], a.get("by"), a["sent"]) for a in got["answers"]], [("paint", "ai", None)])
+        with self.fake_queue():
+            self.get_map("hall")
+            self.get_map("hall")
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("Your own pick: Matt", self.sent[0][1])
+
+    def test_move_it_is_refused_when_the_kind_was_flagged_costly_after_it_was_proposed(self):
+        self.put("runs", self.kinds_map(10, "run-dev-build"))
+        for k in range(10):
+            self.answer({"item": f"i{k}", "q": "_close", "choice": ["Do it"]}, name="runs")
+        self.assertEqual(server.cal_proposal()["kind"], "run-dev-build")
+        self.put("runs2", self.kinds_map(1, "run-dev-build", costly=True))
+        self.answer({"item": "i0", "q": "_close", "choice": ["Do it"]}, name="runs2")
+        code, out = self.call("/api/proposal", {"kind": "run-dev-build", "choice": "Move it"})
+        self.assertEqual(code, 409)
+        self.assertIn("costly", out["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.data, "ai-kinds.json")), "nothing moved")
+        self.assertIsNone(server.cal_proposal(), "and the proposal is closed")
+
+    def test_only_the_assistant_and_its_own_agents_are_the_ai(self):
+        for name in ("Claude", "the AI", "the assistant", "a subagent", "two subagents", "the agent", "a helper agent",
+                     "helpers", "AI assistant"):
+            self.assertEqual(server._who_owner(name), "ai", name)
+        for name in ("the support agent", "a travel agent", "Sam's agent", "the estate agents", "Sam", "the ops team"):
+            self.assertEqual(server._who_owner(name), "others", name)
+
+    def test_a_reserved_id_is_never_a_question_id(self):
+        opts = [{"label": "Yes", "cons": ["a"]}, {"label": "No", "cons": ["b"]}]
+        got = server._map_questions([{"id": i, "question": "Go?", "options": opts} for i in ("_ctl", "_close", "_say", "_x", "ok")])
+        self.assertEqual([q["id"] for q in got], ["ok"])
+
+    def test_the_fill_cache_keeps_under_its_byte_cap_dropping_cards_off_the_map_first(self):
+        entry = lambda at: {"sig": "s", "at": at, "fill": {"fact": "x" * 400, "cons": []}}
+        saved = {f"gone{k}": {"q": entry(k)} for k in range(10)}
+        saved.update({f"live{k}": {"q": entry(100 + k)} for k in range(10)})
+        live = {(f"live{k}", "q") for k in range(10)} | {("new", "q")}
+        size = lambda d: len(json.dumps(d, ensure_ascii=False).encode())
+        with mock.patch.object(server, "FILL_MAX_BYTES", size(saved) // 2):
+            out = server._fill_keep(saved, live, ("new", "q"), entry(200))
+            self.assertLessEqual(size(out), server.FILL_MAX_BYTES)
+        self.assertEqual(out["new"]["q"], entry(200), "the card just filled is kept whole")
+        self.assertTrue(all(f"live{k}" in out for k in range(10)), "every card on the map keeps its place")
+        gone = sorted(int(i[4:]) for i in out if i.startswith("gone"))
+        self.assertEqual(gone, list(range(10 - len(gone), 10)), "the oldest cards off the map go first")
+        with mock.patch.object(server, "FILL_MAX_BYTES", 2000):
+            out = server._fill_keep(saved, live, ("new", "q"), entry(200))
+        self.assertTrue(all(i.startswith("live") or i == "new" for i in out), "past every gone card")
+        self.assertEqual(out["live0"]["q"], {"sig": "s", "at": 100, "skipped": True},
+                         "the oldest live cards keep only a mark, so they are never filled again")
+        # a skipped card is never refilled: the cap never brings back the refill loop
+        self.put("thin", self.thin_map())
+        todo = []
+        with mock.patch.object(server, "FILL_ON", True):
+            server.read_map("thin", todo)
+            sig = next(t[2] for t in todo if t[0] == "b")
+            with open(os.path.join(self.maps, "thin.fill.json"), "w") as fh:
+                json.dump({"b": {"q": {"sig": sig, "at": 1, "skipped": True}}}, fh)
+            todo = []
+            server.read_map("thin", todo)
+        self.assertEqual([t[0] for t in todo], ["a", "c"], "b, skipped, is never filled again; the others still are")
 
     def thin_map(self):
         opt = lambda label, cons=(): {"label": label, "gist": label + " it", "cons": list(cons)}

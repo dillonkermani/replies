@@ -77,7 +77,9 @@ Return ONLY one JSON object, no prose and no code fence:
   costly: policy, legal or clinical; irreversible; outward-facing (posts, emails, other people's pull
   requests); production; or spending money.
 - Sometimes <ai_kinds> follows the input: kinds the reader has moved to the assistant. Work of those
-  kinds that isn't costly is the assistant's own: put it in "AI doing", with no "close" or question.
+  kinds that isn't costly is the assistant's own: put it in "AI doing", with no "close". A decision of
+  those kinds is still written as a question, with its "kind" and the option the reply recommends marked
+  "recommended": the reader is not asked it; the assistant's pick is sent to the chat for it.
 - Accuracy comes first. Every title, action, fact, number, name, link, pro, con and "when" must be stated
   in the reply. Keep names, numbers and versions exact. Never guess, add steps, or invent pros, cons or
   reasons, and never soften a con or inflate a pro: leave a list empty when the reply gives none (the page

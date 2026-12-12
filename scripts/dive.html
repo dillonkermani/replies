@@ -1092,7 +1092,7 @@ function drawLayer(o){const M=G.map,str=strv,arr=arrv;o=o||{};let id=0;
     for(const it of arr(g.items)){const iid=it&&str(it.id);if(!iid||M.items.has(iid))continue;
       const item={id:iid,title:str(it.title)||iid,subtitle:str(it.subtitle),badge:str(it.badge),action:str(it.action),body:str(it.body),
         points:arr(it.points).filter(p=>p&&typeof p==='string'),links:arr(it.links).filter(l=>l&&typeof l.url==='string'),after:arr(it.after).filter(a=>typeof a==='string'),
-        questions:qsFrom(it),owner:OWNERS.includes(it.owner)?it.owner:'',
+        questions:qsFrom(it),auto:autoFrom(it),owner:OWNERS.includes(it.owner)?it.owner:'',
         inside:partsOf(it).length?it.inside:null,closeQ:closeQ(it),
         who:Object.fromEntries(['did','doing','will','decides'].map(k=>[k,str(it.who&&it.who[k]).trim()]).filter(([,v])=>v))};
       const n=node({kind:'mitem',ref:iid,it:item,tone:gn.tone,group:gn,idx:M.items.size,parts:partsOf(it).length});
@@ -1237,7 +1237,9 @@ function whoOf(n,seen){if(n.w)return n.w;const M=G.map,w=n.it.who||{},chat=M.cha
     const loop=root&&root.need&&seen.has(root),rw=!root||loop?null:root.w||whoOf(root,seen),via=root&&root!==p&&root!==n?` (held up by “${root.it.title}”)`:'';
     const why=rw?rw.s:loop?'these items wait on each other':'still open';
     return R('blocked',rw?rw.who:'',`Waits for “${p.it.title}”${via}: ${why}`,`waits on ${(root||p).it.title}: ${why}`,rw?rw.dk:'ready')}
-  if(n.st==='doing'){const nm=w.will||w.decides||'the AI';return R('doing',nm,`${capF(nm)} will do it itself: nothing to approve. Stop it below if it shouldn’t go ahead`,`${nm} does it`)}
+  if(n.st==='doing'){const nm=w.will||w.decides||'the AI';
+    if(n.it.auto.length)return R('doing',nm,`${capF(nm)} answered it itself with its own pick, as you asked for this kind, and the chat acts on it. Stop or undo it below`,`${nm} answered it`);
+    return R('doing',nm,`${capF(nm)} will do it itself: nothing to approve. Stop it below if it shouldn’t go ahead`,`${nm} does it`)}
   if(n.st==='wait'){const o=w.will||w.decides||'';return R('other',o||'others',o?`Waiting on ${o}`:'Waiting on someone outside this chat: the reply names no one',o?'waiting on '+o:'waiting on others')}
   if(n.st==='hold')return R('hold',w.will||'',`On hold${w.will?`: ${isYou(w.will)?'you pick':w.will+' picks'} it up after`:''}`,'on hold')
   if(w.will)return isYou(w.will)?R('you','you','Yours to do next','yours next'):R('will',w.will,`${w.will} will do it`,w.will+' will do it');
@@ -1361,7 +1363,7 @@ function paintLearn(n){const M=G.map;if(!M||M.panel!==n)return;const L=lrnOf(n),
   if(d.options.length){const ul=mk('ul','dv-mlop');for(const o of d.options){const li=mk('li');li.append(mk('b','',o.label));
       if(o.when)li.append(mk('span','','Pick it when '+o.when.replace(/^pick (this|it) when\s*/i,'')));if(o.cost)li.append(mk('span','','Cost: '+o.cost));ul.append(li)}
     out.push(h('The options'),ul)}
-  if(d.pick)out.push(h('Claude would pick'),qsOf(n).some(x=>M.ans.has(ansKey(n.ref,x.id)))?mk('p','dv-mlpk',d.pick):mk('p','dv-mlpk dv-mlhid','Shown once you have chosen on this card, so the trade-offs come first.'));
+  if(d.pick)out.push(h('Claude would pick'),qsOf(n).every(x=>M.ans.has(ansKey(n.ref,x.id)))?mk('p','dv-mlpk',d.pick):mk('p','dv-mlpk dv-mlhid','Shown once you have chosen on every question on this card, so the trade-offs come first.'));
   if(d.sources.length){const ul=mk('ul','dv-mlsrc');for(const t of d.sources)ul.append(mk('li','',t));out.push(h('Where it looked'),ul)}
   const ft=mk('div','dv-mlft'),ag=mk('button','dv-mlag','Explain again');ag.type='button';ag.setAttribute('aria-disabled',String(L.busy));ag.addEventListener('click',()=>learn(n,true));
   ft.append(ag,mk('span','',L.at?'Explained '+new Date(L.at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''));out.push(ft);
@@ -1510,6 +1512,10 @@ function qsFrom(it){return arrv(it&&it.questions).filter(x=>x&&typeof x.id==='st
   thin:x.thin===true,prep:['preparing','ready','failed'].includes(x.prep)?x.prep:'',fact:strv(x.fact),
   options:arrv(x.options).filter(o=>o&&typeof o.label==='string').slice(0,4).map(o=>({label:o.label,rec:o.recommended===true,gist:strv(o.gist),added:o.added===true,
     pros:arrv(o.pros).filter(p=>typeof p==='string'),cons:arrv(o.cons).filter(p=>typeof p==='string'),addedCons:arrv(o.added_cons).filter(p=>typeof p==='string'),when:strv(o.when)}))}))}
+// the questions the AI answers itself (a kind you moved to it): no card, its own pick goes to the chat once
+function autoFrom(it){return arrv(it&&it.auto).filter(x=>x&&typeof x.id==='string'&&typeof x.question==='string').map(x=>({id:x.id,header:strv(x.header),question:x.question,
+  picks:arrv(x.options).filter(o=>o&&o.recommended===true&&typeof o.label==='string').map(o=>o.label)}))}
+const stoppable=it=>!!it&&(it.owner==='ai'||arrv(it.auto).length>0);
 // Stop and Undo: the AI's own work has no card to approve; these ask the chat to stop it, or undo it once done
 const CTL={id:'_ctl',header:'',question:'',multi:false,ctl:true,options:[{label:'Stop'},{label:'Undo'}]};
 function closeQ(it){const c=arrv(it&&it.close).filter(o=>o&&typeof o.label==='string');
@@ -1521,8 +1527,9 @@ const qsOf=n=>n.it.closeQ?n.it.questions.concat([n.it.closeQ]):n.it.questions;
 const SAY={id:'_say',header:'Note',question:'',multi:false,options:[]};
 // an answer's item and question, on any layer: n is its node when it is on the layer shown
 function ansRef(a){const M=G.map,it=M.every.get(a.item);if(!it)return null;
-  const x=a.q===SAY.id?SAY:a.q===CTL.id?(it.owner==='ai'?CTL:null):a.q===CLOSE_ID?closeQ(it):arrv(it.questions).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
-function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CTL.id?(it&&it.owner==='ai'?700:-1):a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);return i};
+  const x=a.q===SAY.id?SAY:a.q===CTL.id?(stoppable(it)?CTL:null):a.q===CLOSE_ID?closeQ(it):arrv(it.questions).concat(arrv(it.auto)).find(y=>y&&y.id===a.q);return x?{n:M.items.get(a.item)||null,it,x}:null}
+function ansInOrder(){const M=G.map,qi=a=>{const it=M.every.get(a.item),i=a.q===SAY.id?1e3:a.q===CTL.id?(stoppable(it)?700:-1):a.q===CLOSE_ID?(it&&closeQ(it)?500:-1):arrv(it&&it.questions).findIndex(y=>y&&y.id===a.q);
+    if(i<0&&a.by==='ai'){const j=arrv(it&&it.auto).findIndex(y=>y&&y.id===a.q);return j<0?-1:600+j}return i};
   return [...M.ans.values()].filter(a=>M.every.has(a.item)&&qi(a)>=0).sort((a,b)=>M.ord.get(a.item)-M.ord.get(b.item)||qi(a)-qi(b))}
 const queuedAns=()=>G&&G.map?ansInOrder().filter(a=>!a.sent):[];
 const ansText=a=>a.q===SAY.id?`“${a.other}”`:a.choice.join(' + ')+(a.other?(a.choice.length?'; ':'')+`Other: “${a.other}”`:'');
@@ -1600,12 +1607,15 @@ function paintLean(sec,x,a){const el=sec.querySelector('.dv-mqlean');if(!el)retu
   el.replaceChildren('Claude’s pick: ',mk('b','',recs.map(r=>r.label).join(' + ')),why?` (${why}). `:'. ');
   if(same)el.append('Same as yours.');else{const sw=mk('button','dv-mqsw','Switch to it');sw.type='button';el.append(sw)}}
 // the AI's own work: Stop while it is going, Undo once it is done, each sent to the chat at once
-function paintCtl(n){const M=G.map,el=MP.ctl,ai=n.it.owner==='ai';el.hidden=!ai;if(!ai)return;const a=M.ans.get(ansKey(n.ref,CTL.id)),act=n.done?'Undo':'Stop';
-  MP.ctlt.textContent=n.done?'Done by the AI. Undo asks the chat to take it back.':'The AI does this itself: nothing to approve. Stop asks the chat to stop it.';
+function paintCtl(n){const M=G.map,el=MP.ctl,ai=stoppable(n.it);el.hidden=!ai;if(!ai)return;const a=M.ans.get(ansKey(n.ref,CTL.id)),act=n.done?'Undo':'Stop';
+  const au=n.it.auto.map(x=>{const b=M.ans.get(ansKey(n.ref,x.id)),pick=(b&&b.choice.length?b.choice:x.picks).join(' + ');
+    return `“${x.header||x.question}”: ${pick} (${b&&b.sent?'sent to the chat':'not sent yet'})`});
+  MP.ctlt.textContent=au.length?`The AI answered this itself, as you asked for this kind: ${au.join('; ')}. ${act} asks the chat to ${n.done?'take it back':'stop it'}.`
+    :n.done?'Done by the AI. Undo asks the chat to take it back.':'The AI does this itself: nothing to approve. Stop asks the chat to stop it.';
   MP.ctlb.textContent=M.sending?'Sending…':act;MP.ctlb.disabled=!M.chat||!!M.sending;
   MP.ctlb.title=!M.chat?'This map doesn’t name a chat, so nothing can be sent from here':`Sends “${act}: ${n.it.title}” to the chat now`;
   MP.ctls.textContent=a?(a.sent?`${a.choice[0]} sent · ${dlvText(a.delivery)}`:`${a.choice[0]} queued: not sent yet`):''}
-MP.ctlb.addEventListener('click',async ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||n.it.owner!=='ai'||M.sending)return;G.inputTs.push(ev.timeStamp);
+MP.ctlb.addEventListener('click',async ev=>{const M=G&&G.map,n=M&&M.panel;if(!n||M.fill||!stoppable(n.it)||M.sending)return;G.inputTs.push(ev.timeStamp);
   const act=n.done?'Undo':'Stop';qSave(n,CTL,{choice:[act],other:'',note:''});const r=await sendAll();if(!r)return;
   if(!r.ok&&G.map&&G.map.panel===n)MP.ctls.textContent=r.msg;toast(r.ok?`${act} sent to the chat`:'Not sent: still queued')});
 // the weekly proposal: a kind of card you always answer with Claude's pick, unchanged, can move to the AI. It
@@ -1720,11 +1730,11 @@ function paintQueue(){const M=G.map,all=ansInOrder(),qd=all.filter(a=>!a.sent);
   QD.c.textContent=M.chat?`They go to ${M.chat.title?`“${M.chat.title}”`:'the chat that made this map'}${M.chat.open?'':', which is closed: it reopens to take them if it can'}.`
     :'This map doesn’t name a chat, so answers can’t be sent from here. They stay queued.';
   QD.l.replaceChildren(...qd.map(a=>{const r=ansRef(a);if(!r)return mk('li');const {it,x}=r,li=mk('li'),k=ansKey(a.item,a.q),t=strv(it.title)||it.id,
-      what=x===SAY?(a.choice[0]||'Reply'):x===CTL?'Ask the chat to '+(a.choice[0]||'Stop').toLowerCase()+' it':x.close?'Close it out':(x.header?x.header+': ':'')+x.question;
+      what=x===SAY?(a.choice[0]||'Reply'):x===CTL?'Ask the chat to '+(a.choice[0]||'Stop').toLowerCase()+' it':x.close?'Close it out':(a.by==='ai'?'The AI’s own pick: ':'')+(x.header?x.header+': ':'')+x.question;
     li.append(mk('b','',t),mk('i','',what),mk('span','a',ansText(a)));if(a.note)li.append(mk('span','n','Note: '+a.note));
     const acts=mk('div','acts'),e=mk('button','','Edit'),rm=mk('button','','Remove');e.type=rm.type='button';e.dataset.edit=rm.dataset.rm=k;
     e.setAttribute('aria-label',`Edit on its card: ${t}, ${x.header||x.question}`);rm.setAttribute('aria-label',`Remove: ${t}, ${x===SAY||x===CTL?what:x.header||x.question}`);
-    acts.append(...x===SAY||x===CTL?[rm]:[e,rm]);li.append(acts);return li}));
+    acts.append(...a.by==='ai'?[]:x===SAY||x===CTL?[rm]:[e,rm]);li.append(acts);return li}));
   if(!qd.length)QD.l.replaceChildren(mk('li','','Nothing queued. Answer a decision or pick a way to close an item out, and it waits here.'));
   QD.send.disabled=!qd.length||!M.chat||M.sending;QD.send.textContent=M.sending?'Sending…':qd.length?`Send all (${qd.length})`:'Send all';
   if(document.activeElement===QD.send&&QD.send.disabled)QD.x.focus({preventScroll:true});
