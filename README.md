@@ -99,6 +99,7 @@ view with no voice. Put it in the data folder's `maps` folder, as `maps/<name>.j
 name is lowercase letters, digits and dashes (up to 40). The data folder holds `heard.json` and
 `r/`: it is the Data folder setting, or the plugin's own folder. The **Maps** button in the header
 opens all your chats as one map (see [All your chats](#all-your-chats)), and each chat's maps from there.
+A map that names no chat (no `chat` field) is not on that ring: open it by its link, below.
 A map opened from the page (the **Maps** button, a reply's **Open map** or
 **Map ready**, or a finished **Make map**) always opens in a new tab, so the replies page stays where
 it was; only if the browser blocks new tabs does it open on the page. A link opens one directly: add `map=<name>` to the link's `#` part, as in `…/#k=<key>&map=<name>`.
