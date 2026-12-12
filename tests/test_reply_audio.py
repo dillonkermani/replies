@@ -4445,6 +4445,16 @@ class Brain(unittest.TestCase):
         self.assertNotIn(f[:8], self.rows(self.T + 24 * 3600 + 1), "a day on, it is gone")
         self.assertIn(self.B[:8], self.rows(self.T + 30 * 24 * 3600), "one still waiting on you never fades")
 
+    def test_a_closed_chat_with_work_ready_to_start_still_waits_on_you(self):
+        f = "0f" * 4 + "-1111-2222-3333-444455556666"
+        self.put_map("chat-0f0f0f0f", f, "Gate hinge", [{"id": "g", "title": "Go", "tone": "go", "items": [{"id": "oil", "title": "Oil the hinge"}]}])
+        self.reply("20990101-000200-ffffff", f, self.T)   # its last reply, then the chat closed
+        self.assertTrue(server.next_score(next(c for c in server.next_inputs(self.T + 3600, every=True) if c["chat"] == f))[1],
+                        "Next chat counts it as waiting on you")
+        row = self.rows(self.T + 3600)[f[:8]]
+        self.assertEqual((row["open"], row["settled"]), (False, False))
+        self.assertIn(f[:8], self.rows(self.T + 30 * 24 * 3600), "so it never fades out of the ring")
+
     def test_a_chats_living_map_is_its_own_and_its_earlier_maps_are_history(self):
         self.put_map("r-20990101-000000-aaaaaa", self.A, "Shed: first pass", [{"id": "g", "title": "Go", "tone": "go", "items": [{"id": "x", "title": "X"}]}])
         a = self.rows()[self.A[:8]]

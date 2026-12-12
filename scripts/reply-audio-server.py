@@ -4105,7 +4105,8 @@ def brain_rows(now=None):
     for c in chats:
         t = _next_totals(c)
         score, _ = next_score(c)
-        waits = bool(t["decisions"] or c["cards"] or t["queued"] or t["failed"] or t["you"] or c["back"] or c["asking"])
+        waits = bool(t["decisions"] or c["cards"] or t["queued"] or t["failed"] or t["you"] or c["back"] or c["asking"]
+                     or t["ready"] and not c["busy"])
         last = max([c["last_reply"]] + [mtimes[x["name"]] for x in c["maps"]])
         if not c["open"] and not waits and now - last >= BRAIN_SETTLED_AGE:
             continue  # settled a day ago: out of the ring
