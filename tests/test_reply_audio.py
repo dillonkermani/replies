@@ -393,6 +393,7 @@ class RetryStuckResponses(unittest.TestCase):
         self.box_rows = 0  # when set, the box shows only its last rows of text, as Claude scrolls a tall one
         self.folded = 0  # when set, Claude folded that many leading characters into "[Pasted text #1]"
         self.vt_gaps = False  # when set, Rex's vt capture draws the typed text's spaces as cursor moves
+        self.name = ""  # when set, the chat's name, which Claude draws in the line above the box
         self.question_opens_while_typing = False
         self.submitted, self.started, self.rex_calls = [], [], []
         self.new_session_ok, self.tmux_session_alive = True, True
@@ -436,21 +437,23 @@ class RetryStuckResponses(unittest.TestCase):
             return self.screen
         # cmux sends plain text, so Claude's dim suggestion reads like typed text; tmux and Rex (vt) keep the dim code
         dim = styled and self.kind in ("tmux", "rex")
+        top = f"{self.RULE} {self.name} ─" if self.name else self.RULE
+        gaps = (lambda t: t.replace(" ", "\x1b[1C")) if self.vt_gaps and styled and self.kind == "rex" else str
+        top = gaps(top)
         shown = self.typed or (self.suggestion and ("\x1b[2m" + self.suggestion + "\x1b[0m" if dim
                                                     else self.suggestion))
         if self.typed and self.folded:
             shown = "[Pasted text #1]" + self.typed[self.folded:]
-        if self.typed and self.vt_gaps and styled and self.kind == "rex":
-            shown = shown.replace(" ", "\x1b[1C")
         if self.typed and self.box_rows:
             rows = [shown[i:i + 30] for i in range(0, len(shown), 30)]
             if len(rows) > self.box_rows:
                 hidden, rows = len(rows) - self.box_rows, rows[-self.box_rows:]
-                body = "\n".join("  " + r for r in rows)
+                body = "\n".join("  " + gaps(r) for r in rows)
                 more = f" ↑ {hidden} more "  # dim, so tmux and Rex (vt) keep only the rule around it
                 more = f"\x1b[2m{more}\x1b[0m" if dim else more
-                return f"───{more}{self.RULE}\n{body}\n{self.RULE}\n"
-        return f"{self.RULE}\n❯ {shown}\n{self.RULE}\n" if shown else f"{self.RULE}\n❯\n{self.RULE}\n"
+                return f"───{more}{top}\n{body}\n{self.RULE}\n"
+        shown = gaps(shown) if self.typed else shown
+        return f"{top}\n❯ {shown}\n{self.RULE}\n" if shown else f"{top}\n❯\n{self.RULE}\n"
 
     def type_text(self, text):
         self.typed = text if not self.typed else text + self.typed if self.cursor_at_start else self.typed + text
@@ -605,6 +608,34 @@ class RetryStuckResponses(unittest.TestCase):
     def test_a_rex_box_read_without_its_spaces_is_sent(self):
         self.kind, self.vt_gaps = "rex", True
         self.put()
+        self.assertEqual(self.deliver()["status"], "sent")
+        self.assertEqual(self.submitted, [self.MESSAGE])
+
+    def test_a_named_chat_is_typed_into(self):
+        # Claude draws a named chat's name in the line above its box: "──── my chat ─"
+        for kind in ("rex", "tmux", "cmux"):
+            for name in ("repo-cleanup-skill", "my long chat name"):
+                for gaps in (False, True):
+                    for rows in (0, 3):
+                        with self.subTest(kind=kind, name=name, vt_gaps=gaps, box_rows=rows):
+                            self.kind, self.name, self.vt_gaps, self.box_rows = kind, name, gaps, rows
+                            self.submitted = []
+                            self.put(text=self.LONG.strip())
+                            self.assertEqual(self.deliver()["status"], "sent")
+                            self.assertEqual(self.submitted, ["From the replies panel: " + self.LONG.strip()])
+
+    def test_a_draft_in_a_named_chat_is_still_held(self):
+        for kind in ("rex", "tmux", "cmux"):
+            with self.subTest(kind=kind):
+                self.kind, self.name, self.typed = kind, "my-chat", "my own half-written thought"
+                self.put()
+                r = self.deliver()
+                self.assertEqual((r["status"], r["hold"], self.submitted), ("queued", "draft", []))
+
+    def test_a_named_cmux_chat_showing_a_suggestion_can_be_retried(self):
+        self.name = "my-chat"
+        self.assertTrue(server.public_resp(self.held_by_a_suggestion())["retryable"])
+        self.assertEqual(self.post_retry(), 200)
         self.assertEqual(self.deliver()["status"], "sent")
         self.assertEqual(self.submitted, [self.MESSAGE])
 

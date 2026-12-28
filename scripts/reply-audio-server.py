@@ -516,11 +516,16 @@ def terminal_message(title, text):
         else f"From the replies panel: {text}"
 
 
+def box_edge(ln):
+    """True for the line above or below a chat's input box. It can carry text between its ends: the
+    chat's name once it has one ("──── my-chat ─"), or what a scrolled box hides ("─── ↑ 3 more ────")."""
+    return len(ln) > 10 and ln[0] == ln[-1] == "─"
+
+
 def prompt_is_empty(screen):
     """True when the chat's input box is on screen with nothing typed in it."""
     lines = [ln.strip() for ln in screen.splitlines()]
-    rule = lambda ln: len(ln) > 10 and set(ln) == {"─"}
-    return any(ln == "❯" and rule(lines[i - 1]) and rule(lines[i + 1])
+    return any(ln == "❯" and box_edge(lines[i - 1]) and box_edge(lines[i + 1])
                for i, ln in enumerate(lines) if 0 < i < len(lines) - 1)
 
 
@@ -626,7 +631,6 @@ def press(term, key):
     return cmux("send-key", "--surface", term["surface"], key.lower())
 
 
-BOX_EDGE = re.compile(r"─+(?: [↑↓] \d+ more ─+)?")  # a scrolled box marks what's out of sight (plain text only)
 FOLDED_PASTE = re.compile(r"\[Pastedtext#\d+(?:\+\d+lines)?\]")  # spaces already taken out
 
 
@@ -642,9 +646,8 @@ def box_holds(screen, message):
     want, lines = flat(message), [ln.strip() for ln in screen.splitlines()]
     if any(ln.startswith("❯") and flat(ln[1:]).startswith(want[:20]) for ln in lines):
         return True
-    edge = lambda ln: len(ln) > 10 and BOX_EDGE.fullmatch(ln)
     for i, ln in enumerate(lines):
-        end = next((j for j in range(i + 1, len(lines)) if edge(lines[j])), None) if edge(ln) else None
+        end = next((j for j in range(i + 1, len(lines)) if box_edge(lines[j])), None) if box_edge(ln) else None
         if end is None or end == i + 1:
             continue
         text = flat(" ".join(lines[i + 1:end]))
@@ -662,10 +665,9 @@ def prompt_box(screen, one_line=False):
     a ❯ line under a rule, closed by a rule below (right below it when one_line, the shape of an
     empty box showing Claude's suggestion, which a list of options doesn't have)."""
     lines = [ln.strip() for ln in (screen or "").splitlines()]
-    rule = lambda ln: len(ln) > 10 and set(ln) == {"─"}
     for i, ln in enumerate(lines):
-        if ln.startswith("❯") and 0 < i and rule(lines[i - 1]):
-            end = next((j for j in range(i + 1, len(lines)) if rule(lines[j])), None)
+        if ln.startswith("❯") and 0 < i and box_edge(lines[i - 1]):
+            end = next((j for j in range(i + 1, len(lines)) if box_edge(lines[j])), None)
             if end is not None and (end == i + 1 or not one_line):
                 return " ".join(" ".join([ln[1:]] + lines[i + 1:end]).split())
     return None
